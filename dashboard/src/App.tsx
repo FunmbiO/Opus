@@ -16,6 +16,8 @@ import { Palette, type Command } from "./components/Palette";
 import { DraftDrawer } from "./components/Drawer";
 import { OMark } from "./components/OMark";
 import { InstallTip } from "./components/InstallTip";
+import { NotificationCentre, type NoteActions } from "./components/NotificationCentre";
+import { disablePush, enablePush, resync } from "./push";
 import { DEMO_BUILD, EMBED } from "./mode";
 import { Boot } from "./components/Boot";
 import { calcTotals, money } from "./format";
@@ -56,6 +58,7 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [seed, setSeed] = useState("");
   const [boot, setBoot] = useState(shouldBoot);
+  const [bell, setBell] = useState(false);
 
   useEffect(() => {
     const el = document.documentElement;
@@ -111,6 +114,30 @@ export default function App() {
     return () => { document.removeEventListener("visibilitychange", back); window.removeEventListener("pageshow", back); };
   }, [refresh]);
 
+  // Tapping a push notification while Opus is already open sends it here, so it jumps to the right page.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const f = (e: MessageEvent) => {
+      if (e.data?.type !== "opus-open-tab") return;
+      if (TABS.some((x) => x.id === e.data.tab)) setTab(e.data.tab as Tab);
+      void refresh();
+    };
+    navigator.serviceWorker.addEventListener("message", f);
+    return () => navigator.serviceWorker.removeEventListener("message", f);
+  }, [refresh]);
+
+  // The number on the home-screen icon. Cleared when everything is read.
+  const unread = s?.notifications?.unread ?? 0;
+  useEffect(() => {
+    const nav = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    if (DEMO_BUILD || !nav.setAppBadge) return;
+    void (unread > 0 ? nav.setAppBadge(unread) : nav.clearAppBadge?.())?.catch(() => {});
+  }, [unread]);
+
+  // If this phone's push address changed since last time, tell Opus once so alerts keep arriving.
+  const live = s?.mode === "live" && !needAuth;
+  useEffect(() => { if (live) void resync().then((n) => { if (n) setS(n); }).catch(() => {}); }, [live]);
+
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 3200); };
 
   /** Runs on the agent when live. In the demo it just updates what you see. */
@@ -131,7 +158,7 @@ export default function App() {
     setBusy(key);
     try {
       setS(s.mode === "demo" ? local(s) : await live());
-      say(msg);
+      if (msg) say(msg);
       return true;
     } catch (e) {
       say(e instanceof ApiError || e instanceof Error ? e.message : "That didn't work. Try again.");
@@ -267,7 +294,17 @@ export default function App() {
     ask: (q) => { setTab("ask"); setSeed(q); },
   };
   const askOpus = (q: string) => { setTab("ask"); setSeed(q); };
+  const noteActions: NoteActions = {
+    busy,
+    read: (ids) => { void exec("notes", () => req("POST", "notifications/read", ids ? { ids } : {}), (p) => ({ ...p, notifications: { ...p.notifications, unread: ids ? Math.max(0, p.notifications.unread - ids.length) : 0, items: p.notifications.items.map((i) => (!ids || ids.includes(i.id) ? { ...i, read: true } : i)) } }), ""); },
+    clear: () => { void exec("notes", () => req("DELETE", "notifications"), (p) => ({ ...p, notifications: { ...p.notifications, unread: 0, items: [] } }), "Cleared"); },
+    savePrefs: (prefs) => { void exec("notes", () => req("PUT", "notifications/prefs", prefs), (p) => ({ ...p, notifications: { ...p.notifications, prefs } }), ""); },
+    enable: () => { void exec("push", () => enablePush(), (p) => p, "Alerts are on for this device."); },
+    disable: () => { void exec("push", () => disablePush(), (p) => p, "Alerts are off for this device."); },
+    test: () => { void exec("test", () => req("POST", "push/test"), (p) => p, "Test sent. It should arrive in a few seconds."); },
+  };
   const commands: Command[] = [
+    { id: "bell", label: `Notifications${unread ? ` (${unread} unread)` : ""}`, group: "Pages", icon: "bell", run: () => setBell(true) },
     ...TABS.map((t, i) => ({ id: `go-${t.id}`, label: `Go to ${t.label}`, group: "Pages", icon: t.icon, hint: String(i + 1), run: () => setTab(t.id) })),
     { id: "scan", label: "Scan for client inquiries", group: "Actions", icon: "refresh", run: () => { setTab("clients"); clientActions.scan(); } },
     ...s.clients.map((c) => ({ id: `cl-${c.id}`, label: c.name || c.email, group: "Clients", icon: "clients", run: () => setTab("clients") })),
@@ -297,6 +334,7 @@ export default function App() {
           <div className="ss-bar"><i style={{ width: `${Math.min(100, (s.spend.monthUsd / s.spend.targetUsd) * 100)}%` }} /></div>
         </div>
         <div className="side-tools">
+          <button onClick={() => setBell(true)} className="kbtn" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}><Icon name="bell" size={15} />Notifications{unread > 0 && <b className="badge">{unread}</b>}</button>
           <button onClick={() => setPalette(true)} className="kbtn"><Icon name="search" size={15} />Search or jump <kbd>Ctrl K</kbd></button>
           <button onClick={cycleTheme} className="kbtn" aria-label="Change theme"><Icon name={theme === "light" ? "sun" : "moon"} size={15} />Theme: {theme}</button>
         </div>
@@ -308,7 +346,7 @@ export default function App() {
       <main>
         <div className="topbar">
           <div className="brand"><OMark bold size={36} />Opus</div>
-          <div><button className="icon-btn" onClick={() => { void refresh(); say("Refreshed"); }} aria-label="Refresh"><Icon name="refresh" /></button><button className="icon-btn" onClick={() => setPalette(true)} aria-label="Search"><Icon name="search" /></button><button className="icon-btn" onClick={cycleTheme} aria-label="Change theme"><Icon name={theme === "light" ? "sun" : "moon"} /></button></div>
+          <div><button className="icon-btn bell-btn" onClick={() => setBell(true)} aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}><Icon name="bell" />{unread > 0 && <b className="badge">{unread}</b>}</button><button className="icon-btn" onClick={() => { void refresh(); say("Refreshed"); }} aria-label="Refresh"><Icon name="refresh" /></button><button className="icon-btn" onClick={() => setPalette(true)} aria-label="Search"><Icon name="search" /></button><button className="icon-btn" onClick={cycleTheme} aria-label="Change theme"><Icon name={theme === "light" ? "sun" : "moon"} /></button></div>
         </div>
         {!EMBED && <InstallTip />}
         {s.mode === "live" && !s.security.passwordSet && (
@@ -355,6 +393,7 @@ export default function App() {
               </button>
             ))}
             <div className="sheet-sep" />
+            <button role="menuitem" className="sheet-item" onClick={() => { setMore(false); setBell(true); }}><Icon name="bell" size={22} /><span>Notifications</span>{unread > 0 && <b className="badge">{unread}</b>}</button>
             <button role="menuitem" className="sheet-item" onClick={() => { setMore(false); setPalette(true); }}><Icon name="search" size={22} /><span>Search or jump</span></button>
             <button role="menuitem" className="sheet-item" onClick={() => { void refresh(); setMore(false); }}><Icon name="refresh" size={22} /><span>Refresh</span></button>
             <button role="menuitem" className="sheet-item" onClick={cycleTheme}><Icon name={theme === "light" ? "sun" : "moon"} size={22} /><span>Theme: {theme}</span></button>
@@ -363,6 +402,7 @@ export default function App() {
         </div>
       )}
 
+      {bell && <NotificationCentre s={s} a={noteActions} go={(t) => { if (TABS.some((x) => x.id === t)) setTab(t as Tab); }} onClose={() => setBell(false)} />}
       {palette && <Palette commands={commands} onClose={() => setPalette(false)} onAsk={askOpus} />}
       {draft && <DraftDrawer draft={draft} now={s.now} onClose={() => setDraft(null)} onDismiss={() => { const id = draft.id; setDraft(null); run(`d${id}`, `drafts/${id}/dismiss`, (p) => ({ ...p, drafts: p.drafts.filter((x) => x.id !== id) }), "Removed from the list"); }} />}
 

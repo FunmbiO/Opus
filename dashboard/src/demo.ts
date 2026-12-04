@@ -88,6 +88,17 @@ export function demoState(): State {
     jaded: defaults as unknown as JadedSettings,
     subscriptions: audit.subscriptions as Sub[],
     approvals: (audit.approvals as Partial<Approval>[]).map((a) => ({ status: "pending", ...a })) as Approval[],
+    notifications: {
+      unread: 2, devices: 0, telegram: false,
+      prefs: { kinds: { approval: true, client: true, money: true, security: true, system: true }, quiet: { on: true, from: "22:00", to: "07:00" }, tz: "UTC", hideDetails: false },
+      items: [
+        { id: 5, ts: h(0.2), kind: "client", title: "Opus", body: "New inquiry from Taylor Brooks for a June wedding", tab: "clients", urgent: true, read: false },
+        { id: 4, ts: h(1.5), kind: "approval", title: "Opus", body: "Needs your decision: Cancel the unused streaming plan", tab: "approvals", urgent: false, read: false },
+        { id: 3, ts: h(5), kind: "money", title: "Opus", body: "$58.40 at Esso", tab: "budget", urgent: false, read: true },
+        { id: 2, ts: h(26), kind: "approval", title: "Opus", body: "Draft ready for review: Re: Venue walkthrough", tab: "today", urgent: false, read: true },
+        { id: 1, ts: h(50), kind: "security", title: "Opus", body: "10 wrong sign-in tries from 203.0.113.9. It is locked out for a minute.", tab: "activity", urgent: true, read: true },
+      ],
+    },
     alerts: audit.alerts as Alert[],
     activity: [
       { id: 7, ts: h(0.2), kind: "triage", job: "triage", summary: "Sorted 14 new emails. 2 need a reply." },
