@@ -262,6 +262,14 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS notifications_ts ON notifications (id DESC);
 
+-- Shops you told Opus to always or never alert you about. Your word beats Opus's own judgement.
+CREATE TABLE IF NOT EXISTS money_rules (
+  merchant_key TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  level TEXT NOT NULL,         -- never | always
+  created_at TEXT NOT NULL
+);
+
 -- One row per phone or browser that said yes to push. The endpoint is the address of that device's push service.
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   endpoint TEXT PRIMARY KEY,
@@ -272,6 +280,16 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   last_ok_at TEXT
 );
 `);
+
+/** Adds a column to an existing table if it is not there yet (CREATE TABLE IF NOT EXISTS never changes an old table). */
+function addColumn(table: string, column: string, ddl: string) {
+  const have = (db.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[]).some((c) => c.name === column);
+  if (!have) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+}
+addColumn("notifications", "why", "TEXT");     // one line on why Opus decided this was (or was not) worth a buzz
+addColumn("notifications", "ref", "TEXT");     // the shop this is about, so you can say "stop telling me about this one"
+addColumn("notifications", "ref_label", "TEXT");
+addColumn("notifications", "level", "TEXT");   // urgent | notify | quiet (money alerts only)
 
 export const nowIso = () => new Date().toISOString();
 
