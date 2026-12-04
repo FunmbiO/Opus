@@ -13,6 +13,7 @@ import { securityInfo } from "./auth.js";
 import { keyMode } from "./crypto.js";
 import { getPrefs, listNotifications, unreadCount } from "./notifications.js";
 import { deviceCount } from "./push.js";
+import { shopRules } from "./moneyalerts.js";
 
 /** Builds the JSON the dashboard reads. Shape matches dashboard/src/types.ts. */
 
@@ -107,7 +108,8 @@ export function buildState() {
     jaded: getSettings(),
     notifications: {
       unread: unreadCount(),
-      items: listNotifications(50).map((n) => ({ id: n.id, ts: n.ts, kind: n.kind, title: n.title, body: n.body, tab: n.tab, urgent: n.urgent === 1, read: n.read_at !== null })),
+      items: listNotifications(50).map((n) => ({ id: n.id, ts: n.ts, kind: n.kind, title: n.title, body: n.body, tab: n.tab, urgent: n.urgent === 1, read: n.read_at !== null, why: n.why, level: n.level, shop: n.ref ? { key: n.ref, label: n.ref_label ?? n.ref } : null })),
+      rules: shopRules().map((r) => ({ key: r.merchant_key, label: r.label, level: r.level })),
       prefs: getPrefs(),
       devices: deviceCount(),
       telegram: !!(config.telegram.botToken && config.telegram.chatId),

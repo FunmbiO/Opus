@@ -20,6 +20,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { AuthError, changePassword, createSession, endOtherSessions, endSession, passwordSet, sessionValid, setPassword, verifyPassword } from "./auth.js";
 import { notify } from "./notify.js";
 import { clearNotifications, markRead, raise, setPrefs } from "./notifications.js";
+import { setShopRule } from "./moneyalerts.js";
 import { addDevice, publicKey, PushError, removeDevice } from "./push.js";
 import { Gate, RateLimiter, classify, clientIp, hostAllowed, isDirectLocal, publicMessage, safeJoin, setSecurityHeaders } from "./security.js";
 import { cleanName, deleteFile, extOf, MAX_UPLOAD_BYTES, mimeOf, readFile, saveFile, UPLOAD_TYPES } from "./files.js";
@@ -276,6 +277,17 @@ export function startServer(deps: Deps) {
             markRead(Array.isArray(b.ids) ? b.ids.filter((n): n is number => typeof n === "number").slice(0, 200) : undefined);
             return json(res, 200, buildState());
           }
+          // "Never alert me about this shop" / "always" / undo. Your word beats Opus's own judgement.
+          if (req.method === "POST" && (c = /^\/api\/notifications\/(\d+)\/shop$/.exec(path))) {
+            const b = await body();
+            const n = get<{ ref: string | null; ref_label: string | null }>("SELECT ref, ref_label FROM notifications WHERE id = ?", Number(c[1]));
+            if (!n?.ref) return json(res, 404, { error: "That alert isn't about a particular shop." });
+            if (b.rule !== "never" && b.rule !== "always" && b.rule !== "clear") return json(res, 400, { error: "Choose never, always or clear." });
+            setShopRule(n.ref, n.ref_label ?? n.ref, b.rule);
+            markRead([Number(c[1])]);
+            return json(res, 200, buildState());
+          }
+          if (req.method === "POST" && path === "/api/notifications/rules/remove") { const b = await body(); setShopRule(String(b.key ?? ""), "", "clear"); return json(res, 200, buildState()); }
           if (req.method === "DELETE" && path === "/api/notifications") { clearNotifications(); return json(res, 200, buildState()); }
           if (req.method === "PUT" && path === "/api/notifications/prefs") { setPrefs(await body()); return json(res, 200, buildState()); }
         } catch (e) {
