@@ -16,14 +16,22 @@ export type Kind = (typeof KINDS)[number];
 export const TABS = ["today", "clients", "ask", "budget", "subs", "approvals", "activity"] as const;
 export type Tab = (typeof TABS)[number];
 
+export type MoneyMode = "smart" | "all" | "big";
+export interface MoneyPrefs {
+  /** smart: Opus decides what matters. all: every transaction. big: only charges at or above bigOver. */
+  mode: MoneyMode;
+  bigOver: number;
+  types: { spending: boolean; income: boolean; bills: boolean; budget: boolean };
+}
 export interface Prefs {
   kinds: Record<Kind, boolean>;
+  money: MoneyPrefs;
   quiet: { on: boolean; from: string; to: string };
   tz: string;
   /** Lock screens show a plain heading instead of the details (client names, shops, amounts). */
   hideDetails: boolean;
 }
-const DEFAULTS: Prefs = { kinds: { approval: true, client: true, money: true, security: true, system: true }, quiet: { on: false, from: "22:00", to: "07:00" }, tz: "UTC", hideDetails: false };
+const DEFAULTS: Prefs = { kinds: { approval: true, client: true, money: true, security: true, system: true }, money: { mode: "smart", bigOver: config.plaid.alertOver > 0 ? config.plaid.alertOver : 200, types: { spending: true, income: true, bills: true, budget: true } }, quiet: { on: false, from: "22:00", to: "07:00" }, tz: "UTC", hideDetails: false };
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const validTz = (z: unknown): z is string => { if (typeof z !== "string" || z.length > 64) return false; try { new Intl.DateTimeFormat("en", { timeZone: z }); return true; } catch { return false; } };
@@ -42,8 +50,13 @@ export function normalise(raw: unknown): Prefs {
   for (const k of KINDS) if (typeof r.kinds?.[k] === "boolean") kinds[k] = r.kinds[k];
   kinds.security = true;
   const q = r.quiet;
+  const m = (r.money ?? {}) as Partial<MoneyPrefs>;
+  const bigOver = typeof m.bigOver === "number" && Number.isFinite(m.bigOver) ? Math.min(100_000, Math.max(0, Math.round(m.bigOver))) : DEFAULTS.money.bigOver;
+  const types = { ...DEFAULTS.money.types };
+  for (const k of Object.keys(types) as (keyof MoneyPrefs["types"])[]) if (typeof m.types?.[k] === "boolean") types[k] = m.types[k];
   return {
     kinds,
+    money: { mode: m.mode === "all" || m.mode === "big" || m.mode === "smart" ? m.mode : "smart", bigOver, types },
     quiet: { on: q?.on === true, from: typeof q?.from === "string" && HHMM.test(q.from) ? q.from : DEFAULTS.quiet.from, to: typeof q?.to === "string" && HHMM.test(q.to) ? q.to : DEFAULTS.quiet.to },
     tz: validTz(r.tz) ? r.tz : DEFAULTS.tz,
     hideDetails: r.hideDetails === true,
@@ -62,7 +75,7 @@ export function inQuietHours(p: Prefs, at = new Date()): boolean {
 }
 
 // ---- the inbox -----------------------------------------------------------------------------------------
-export interface Row { id: number; ts: string; kind: Kind; title: string; body: string; tab: Tab | null; urgent: number; read_at: string | null }
+export interface Row { id: number; ts: string; kind: Kind; title: string; body: string; tab: Tab | null; urgent: number; read_at: string | null; why: string | null; ref: string | null; ref_label: string | null; level: string | null }
 const KEEP = 200;
 
 export const unreadCount = () => get<{ n: number }>("SELECT COUNT(*) AS n FROM notifications WHERE read_at IS NULL")!.n;
@@ -80,20 +93,33 @@ export const resetBurst = () => { recent = []; };
 
 const PRIVATE_TITLE: Record<Kind, string> = { approval: "Needs your decision", client: "Client update", money: "Spending alert", security: "Security alert", system: "Opus" };
 
-export interface Raise { kind: Kind; title: string; body: string; tab?: Tab | null; urgent?: boolean }
-export interface Outcome { id: number; pushed: number; via: "push" | "telegram" | "inbox"; why?: "muted" | "quiet" | "burst" | "mock" | "no-device" }
+export interface Raise {
+  kind: Kind; title: string; body: string; tab?: Tab | null; urgent?: boolean;
+  /** Why Opus decided this was worth (or not worth) a buzz. Shown under the alert. */
+  why?: string;
+  /** The shop this is about, so you can tune it from the bell. */
+  ref?: { key: string; label: string };
+  /** Money alerts only. "quiet" saves it to the bell already read and never pushes. */
+  level?: "urgent" | "notify" | "quiet";
+}
+export interface Outcome { id: number; pushed: number; via: "push" | "telegram" | "inbox"; why?: "muted" | "quiet" | "burst" | "mock" | "no-device" | "silent" }
 
 export async function raise(n: Raise): Promise<Outcome> {
   const prefs = getPrefs();
   const kind: Kind = (KINDS as readonly string[]).includes(n.kind) ? n.kind : "system";
   const tab = n.tab && (TABS as readonly string[]).includes(n.tab) ? n.tab : null;
-  const urgent = n.urgent === true;
+  const level = n.level === "urgent" || n.level === "notify" || n.level === "quiet" ? n.level : null;
+  const urgent = n.urgent === true || level === "urgent";
+  const silent = level === "quiet";
+  const why = n.why ? cleanForLog(n.why, 140) : null;
+  const ref = n.ref ? cleanForLog(n.ref.key, 80) : null;
   const title = cleanForLog(n.title, 120), body = cleanForLog(n.body, 300);
   const muted = !prefs.kinds[kind];
-  // A muted kind still lands in the inbox, already read, so it never badges.
-  const id = Number(run("INSERT INTO notifications (ts, kind, title, body, tab, urgent, read_at) VALUES (?, ?, ?, ?, ?, ?, ?)", nowIso(), kind, title, body, tab, urgent ? 1 : 0, muted ? nowIso() : null).lastInsertRowid);
+  // A muted kind, or one Opus judged not worth a buzz, still lands in the inbox, already read, so it never badges.
+  const id = Number(run("INSERT INTO notifications (ts, kind, title, body, tab, urgent, read_at, why, ref, ref_label, level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", nowIso(), kind, title, body, tab, urgent ? 1 : 0, muted || silent ? nowIso() : null, why, ref, n.ref ? cleanForLog(n.ref.label, 80) : null, level).lastInsertRowid);
   run("DELETE FROM notifications WHERE id <= ?", id - KEEP);
   if (muted) return { id, pushed: 0, via: "inbox", why: "muted" };
+  if (silent) return { id, pushed: 0, via: "inbox", why: "silent" };
   if (config.mock) return { id, pushed: 0, via: "inbox", why: "mock" };
   if (!urgent && inQuietHours(prefs)) return { id, pushed: 0, via: "inbox", why: "quiet" };
   const now = Date.now();
