@@ -11,6 +11,8 @@ import { listNotes } from "./notes.js";
 import { backupStatus } from "./backups.js";
 import { securityInfo } from "./auth.js";
 import { keyMode } from "./crypto.js";
+import { getPrefs, listNotifications, unreadCount } from "./notifications.js";
+import { deviceCount } from "./push.js";
 
 /** Builds the JSON the dashboard reads. Shape matches dashboard/src/types.ts. */
 
@@ -103,6 +105,13 @@ export function buildState() {
     security: { ...securityInfo(), encryption: keyMode() },
     files: listFiles(40).map((f) => ({ id: f.id, name: f.name, kind: f.kind, size: f.size, source: f.source, createdAt: f.created_at })),
     jaded: getSettings(),
+    notifications: {
+      unread: unreadCount(),
+      items: listNotifications(50).map((n) => ({ id: n.id, ts: n.ts, kind: n.kind, title: n.title, body: n.body, tab: n.tab, urgent: n.urgent === 1, read: n.read_at !== null })),
+      prefs: getPrefs(),
+      devices: deviceCount(),
+      telegram: !!(config.telegram.botToken && config.telegram.chatId),
+    },
     alerts: all<{ id: string; severity: string; title: string; detail: string }>("SELECT id, severity, title, detail FROM alerts WHERE dismissed = 0"),
     activity: all<{ id: number; ts: string; kind: string; job: string; summary: string }>(
       "SELECT id, ts, kind, job, summary FROM activity WHERE kind != 'model' ORDER BY id DESC LIMIT 60",

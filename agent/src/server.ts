@@ -19,6 +19,8 @@ import { backupNow } from "./backups.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { AuthError, changePassword, createSession, endOtherSessions, endSession, passwordSet, sessionValid, setPassword, verifyPassword } from "./auth.js";
 import { notify } from "./notify.js";
+import { clearNotifications, markRead, raise, setPrefs } from "./notifications.js";
+import { addDevice, publicKey, PushError, removeDevice } from "./push.js";
 import { Gate, RateLimiter, classify, clientIp, hostAllowed, isDirectLocal, publicMessage, safeJoin, setSecurityHeaders } from "./security.js";
 import { cleanName, deleteFile, extOf, MAX_UPLOAD_BYTES, mimeOf, readFile, saveFile, UPLOAD_TYPES } from "./files.js";
 
@@ -257,6 +259,28 @@ export function startServer(deps: Deps) {
           if (b.confirmed !== true) return json(res, 400, { error: "Confirm the delete first." });
           if (!deleteClient(Number(c[1]))) return json(res, 404, { error: "That client is already gone." });
           return json(res, 200, buildState());
+        }
+
+        // ---- Notifications: the inbox (the bell) and which phones get pushes ----
+        try {
+          if (req.method === "GET" && path === "/api/push/key") return json(res, 200, { key: publicKey() });
+          if (req.method === "POST" && path === "/api/push/subscribe") { const b = await body(); addDevice(b.subscription as never, b.label); return json(res, 200, buildState()); }
+          if (req.method === "POST" && path === "/api/push/unsubscribe") { const b = await body(); removeDevice(b.endpoint); return json(res, 200, buildState()); }
+          if (req.method === "POST" && path === "/api/push/test") {
+            const r = await raise({ kind: "system", title: "Opus", body: "Test alert. If you can read this on your phone, notifications work.", tab: "activity", urgent: true });
+            if (r.via === "inbox") return json(res, 409, { error: r.why === "no-device" ? "No phone has alerts turned on yet." : "The test landed in the inbox but could not be sent to a phone." });
+            return json(res, 200, buildState());
+          }
+          if (req.method === "POST" && path === "/api/notifications/read") {
+            const b = await body();
+            markRead(Array.isArray(b.ids) ? b.ids.filter((n): n is number => typeof n === "number").slice(0, 200) : undefined);
+            return json(res, 200, buildState());
+          }
+          if (req.method === "DELETE" && path === "/api/notifications") { clearNotifications(); return json(res, 200, buildState()); }
+          if (req.method === "PUT" && path === "/api/notifications/prefs") { setPrefs(await body()); return json(res, 200, buildState()); }
+        } catch (e) {
+          if (e instanceof PushError) return json(res, 400, { error: e.message });
+          throw e;
         }
 
         // ---- Budget, bills and savings (you edit these; Opus only reads them) ----
