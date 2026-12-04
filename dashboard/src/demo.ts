@@ -89,12 +89,15 @@ export function demoState(): State {
     subscriptions: audit.subscriptions as Sub[],
     approvals: (audit.approvals as Partial<Approval>[]).map((a) => ({ status: "pending", ...a })) as Approval[],
     notifications: {
-      unread: 2, devices: 0, telegram: false,
-      prefs: { kinds: { approval: true, client: true, money: true, security: true, system: true }, quiet: { on: true, from: "22:00", to: "07:00" }, tz: "UTC", hideDetails: false },
+      unread: 3, devices: 0, telegram: false,
+      rules: [{ key: "starbucks", label: "Starbucks", level: "never" }],
+      prefs: { kinds: { approval: true, client: true, money: true, security: true, system: true }, money: { mode: "smart", bigOver: 200, types: { spending: true, income: true, bills: true, budget: true } }, quiet: { on: true, from: "22:00", to: "07:00" }, tz: "UTC", hideDetails: false },
       items: [
         { id: 5, ts: h(0.2), kind: "client", title: "Opus", body: "New inquiry from Taylor Brooks for a June wedding", tab: "clients", urgent: true, read: false },
         { id: 4, ts: h(1.5), kind: "approval", title: "Opus", body: "Needs your decision: Cancel the unused streaming plan", tab: "approvals", urgent: false, read: false },
-        { id: 3, ts: h(5), kind: "money", title: "Opus", body: "$58.40 at Esso", tab: "budget", urgent: false, read: true },
+        { id: 7, ts: h(0.5), kind: "money", title: "Opus", body: "Paycheque landed: $1,200.00", tab: "budget", urgent: false, read: false, level: "notify", why: "Your pay arrived on time." },
+        { id: 6, ts: h(3), kind: "money", title: "Opus", body: "$249.00 at B&H Photo Video", tab: "budget", urgent: false, read: true, level: "notify", why: "First time here, and 4 times your usual purchase.", shop: { key: "bh photo video", label: "B&H Photo Video" } },
+        { id: 3, ts: h(5), kind: "money", title: "Opus", body: "$58.40 at Esso", tab: "budget", urgent: false, read: true, level: "quiet", why: "A usual purchase at a familiar shop.", shop: { key: "esso", label: "Esso" } },
         { id: 2, ts: h(26), kind: "approval", title: "Opus", body: "Draft ready for review: Re: Venue walkthrough", tab: "today", urgent: false, read: true },
         { id: 1, ts: h(50), kind: "security", title: "Opus", body: "10 wrong sign-in tries from 203.0.113.9. It is locked out for a minute.", tab: "activity", urgent: true, read: true },
       ],

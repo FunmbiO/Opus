@@ -12,9 +12,16 @@ export interface Approval {
   createdAt: string; status: string; result?: string | null;
 }
 export type NoteKind = "approval" | "client" | "money" | "security" | "system";
-export interface NotificationItem { id: number; ts: string; kind: NoteKind; title: string; body: string; tab: string | null; urgent: boolean; read: boolean }
-export interface NotifyPrefs { kinds: Record<NoteKind, boolean>; quiet: { on: boolean; from: string; to: string }; tz: string; hideDetails: boolean }
-export interface Notifications { unread: number; items: NotificationItem[]; prefs: NotifyPrefs; devices: number; telegram: boolean }
+export type MoneyLevel = "urgent" | "notify" | "quiet";
+export interface NotificationItem {
+  id: number; ts: string; kind: NoteKind; title: string; body: string; tab: string | null; urgent: boolean; read: boolean;
+  /** Money alerts: how much Opus thought it mattered, and why. */
+  level?: MoneyLevel | null; why?: string | null; shop?: { key: string; label: string } | null;
+}
+export interface MoneyPrefs { mode: "smart" | "all" | "big"; bigOver: number; types: { spending: boolean; income: boolean; bills: boolean; budget: boolean } }
+export interface ShopRule { key: string; label: string; level: "never" | "always" }
+export interface NotifyPrefs { kinds: Record<NoteKind, boolean>; money: MoneyPrefs; quiet: { on: boolean; from: string; to: string }; tz: string; hideDetails: boolean }
+export interface Notifications { unread: number; items: NotificationItem[]; rules: ShopRule[]; prefs: NotifyPrefs; devices: number; telegram: boolean }
 export interface Alert { id: string; severity: string; title: string; detail: string }
 export interface Draft { id: number; subject: string; sender: string; category: Category; preview: string; viewUrl: string | null; createdAt: string }
 export interface Activity { id: number; ts: string; kind: string; job: string; summary: string }
