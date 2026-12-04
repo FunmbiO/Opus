@@ -1,24 +1,15 @@
-import { config } from "./config.js";
+import { raise, type Kind, type Tab } from "./notifications.js";
 
 /**
- * Phone notifications. Uses a Telegram bot when TELEGRAM_BOT_TOKEN and
- * TELEGRAM_CHAT_ID are set, otherwise prints to the console.
+ * Tell you something. It always lands in the dashboard inbox (the bell), and goes to your phone as a push when you have
+ * turned that on, falling back to Telegram if you set that up. Nothing here can throw: a failed alert must never break
+ * the job that raised it.
  */
-export async function notify(text: string, opts: { urgent?: boolean } = {}) {
-  const prefix = opts.urgent ? "[urgent] " : "";
-  console.log(`[notify] ${prefix}${text}`);
-
-  const { botToken, chatId } = config.telegram;
-  if (!botToken || !chatId || config.mock) return;
-
+export async function notify(text: string, opts: { urgent?: boolean; kind?: Kind; tab?: Tab; title?: string } = {}) {
+  console.log(`[notify] ${opts.urgent ? "[urgent] " : ""}${text}`);
   try {
-    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text: `${prefix}${text}`, disable_notification: !opts.urgent }),
-    });
-    if (!res.ok) console.warn(`[notify] Telegram returned ${res.status}`);
+    await raise({ kind: opts.kind ?? "system", title: opts.title ?? "Opus", body: text.replace(/^Opus: /, ""), tab: opts.tab ?? null, urgent: opts.urgent });
   } catch (err) {
-    console.warn("[notify] Telegram request failed:", err instanceof Error ? err.message : err);
+    console.warn("[notify] could not deliver:", err instanceof Error ? err.message : err);
   }
 }
