@@ -12,7 +12,8 @@
     "check:demo": "npm run build:demo && node scripts/demo-check.mjs",
     "check:logo": "node scripts/check-logo.mjs",
     "check:css": "node scripts/check-css.mjs",
-    "check:sw": "node scripts/sw-check.mjs"
+    "check:sw": "node scripts/sw-check.mjs",
+    "check:scroll": "node scripts/scroll-check.mjs"
   },
   "dependencies": {
     "react": "^19.3.0",
