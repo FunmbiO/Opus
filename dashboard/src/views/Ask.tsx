@@ -31,7 +31,17 @@ export function Ask({ s, onState, seed, clearSeed }: { s: State; onState: (st: S
   const [uploadErr, setUploadErr] = useState("");
   const picker = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns, busy]);
+  // Follow the conversation, but only when it grows, and never on first open (that used to jump the page to the bottom).
+  // Only scroll if you were already near the bottom, so reading earlier answers is not interrupted.
+  const seen = useRef(0);
+  useEffect(() => {
+    const grew = turns.length > seen.current;
+    seen.current = turns.length;
+    if (!grew && !busy) return;
+    if (turns.length === 0) return;
+    const nearBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 240;
+    if (nearBottom || turns[turns.length - 1]?.role === "user") end.current?.scrollIntoView({ block: "end", behavior: "auto" });
+  }, [turns, busy]);
   useEffect(() => { if (seed) { clearSeed(); void send(seed); } // eslint-disable-line
   }, [seed]);
 
