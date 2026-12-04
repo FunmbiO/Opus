@@ -14,6 +14,7 @@ import { keyDir, keyMode, masterKey } from "./crypto.js";
 import { passwordSet } from "./auth.js";
 import { startServer } from "./server.js";
 import { bankConfigured, syncAll } from "./bank.js";
+import { watchMoney } from "./moneywatch.js";
 
 const cmd = process.argv[2];
 const usage = `Opus commands:
@@ -83,6 +84,10 @@ async function main() {
       setInterval(() => { backupIfDue(); syncBudgetAlerts(); }, 3_600_000);
       checkGoogleAuth();
       setInterval(checkGoogleAuth, 3_600_000);
+      // Money alerts that are not about a new purchase: payday, budget lines, bills due, late pay. Every 15 minutes.
+      const money = () => watchMoney(d.llm).catch((e) => console.warn("[money]", e instanceof Error ? e.message : e));
+      setTimeout(money, 20_000);
+      setInterval(money, 15 * 60_000);
       // Card transactions: look for new ones every few minutes once a bank is linked. Always on, no AUTORUN needed.
       if (bankConfigured()) {
         const every = Math.max(2, config.plaid.syncEveryMin) * 60_000;
