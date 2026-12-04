@@ -889,3 +889,18 @@ body::before {
     radial-gradient(560px 300px at 4% -8%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 70%),
     radial-gradient(color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1.5px) 0 0 / 22px 22px;
 }
+
+/* ---- scrolling ---- */
+/* Reserve the scrollbar's space on every page, so short and long pages are the same width and nothing shifts sideways. */
+html { scrollbar-gutter: stable; }
+/* While a drawer, the palette or a sheet is open, the page behind it holds still (see scrollLock.ts). */
+html[data-locked] { overflow: hidden; }
+/* Scrolling to the end of a drawer, list or sheet must not carry on into the page behind it. */
+.drawer, .palette, .pal-list, .sheet, .preview, .tl-scroll, .composer textarea { overscroll-behavior: contain; }
+/* A sideways scroller must not trap the vertical wheel. */
+.tl-scroll { overflow-y: hidden; }
+/* Use the visible height on phones, where 100vh is taller than the screen while the address bar is showing. */
+.nav { height: 100vh; height: 100dvh; }
+.ask { min-height: calc(100vh - 100px); min-height: calc(100dvh - 100px); }
+/* Keyboard moves (j / k) scroll the selected row into view, not under the bottom bar. */
+[data-id] { scroll-margin: 16px 0 calc(var(--tabbar-h, 0px) + 16px); }
