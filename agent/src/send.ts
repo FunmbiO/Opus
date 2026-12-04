@@ -116,6 +116,6 @@ export async function sendContract(a: Approval): Promise<{ messageId: string }> 
   const now = nowIso();
   run("UPDATE contracts SET status = 'sent', sent_at = ?, sent_to = ?, message_id = ? WHERE id = ?", now, c.clientEmail.trim(), messageId, c.id);
   logActivity({ kind: "system", job: "contracts", summary: `You approved and sent the contract to ${c.clientName} (${c.clientEmail.trim()})${config.mock ? " [mock, not really sent]" : ""}` });
-  await notify(`Contract sent to ${c.clientName}.`);
+  await notify(`Contract sent to ${c.clientName}.`, { kind: "client", tab: "clients" });
   return { messageId };
 }

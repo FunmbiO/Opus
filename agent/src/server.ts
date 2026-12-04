@@ -85,7 +85,7 @@ function noteMiss(ip: string) {
        ON CONFLICT(id) DO UPDATE SET detail = excluded.detail, dismissed = 0`,
       "Someone keeps guessing your sign-in", `10 wrong tries from ${who} at ${new Date().toLocaleTimeString("en-CA")} - if that wasn't you, change your password in Activity.`,
     );
-    void notify(`Opus: 10 wrong sign-in tries from ${who}. It is locked out for a minute.`, { urgent: true }).catch(() => {});
+    void notify(`Opus: 10 wrong sign-in tries from ${who}. It is locked out for a minute.`, { urgent: true, kind: "security", tab: "activity" }).catch(() => {});
   }
   if (misses.size > 500) misses.clear();
 }

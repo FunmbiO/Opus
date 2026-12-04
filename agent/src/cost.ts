@@ -70,7 +70,7 @@ export async function checkBudget(): Promise<{ spend: number; level: BudgetLevel
     const key = `budget-alert:${monthKey()}:${level}`;
     if (!kvGet(key)) {
       kvSet(key, new Date().toISOString());
-      await notify(MESSAGES[level](spend), { urgent: level === "warn" || level === "alert" });
+      await notify(MESSAGES[level](spend), { urgent: level === "warn" || level === "alert", kind: "money", tab: "today" });
     }
   }
 

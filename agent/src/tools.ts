@@ -330,7 +330,7 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
       threadId ?? "", draft.draftId, subject, t?.sender ?? str(input.to, 200), t?.category ?? "personal", body, draft.viewUrl, nowIso(),
     );
     logActivity({ kind: "tool", job: ctx.job, tool: "gmail_create_draft", summary: `Saved a draft for "${subject}". Not sent.` });
-    await notify(`Draft ready for review: ${subject}`);
+    await notify(`Draft ready for review: ${subject}`, { kind: "approval", tab: "today" });
     return { output: "Draft saved in Gmail. It has not been sent." };
   },
 
@@ -353,7 +353,7 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     );
     const id = get<{ id: number }>("SELECT id FROM inquiries WHERE thread_id = ?", threadId)!.id;
     logActivity({ kind: "tool", job: ctx.job, tool: "record_inquiry", summary: `New client inquiry: ${str(input.name, 120)}` });
-    await notify(`New inquiry from ${str(input.name, 120)}${date ? ` for ${date}` : ""}`, { urgent: true });
+    await notify(`New inquiry from ${str(input.name, 120)}${date ? ` for ${date}` : ""}`, { urgent: true, kind: "client", tab: "clients" });
     return { output: `Recorded as inquiry #${id}.` };
   },
 
@@ -475,7 +475,7 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
       id, str(input.kind) || "other", title, str(input.reason, 500), subscriptionId, nowIso(),
     );
     logActivity({ kind: "tool", job: ctx.job, tool: "propose_action", summary: `Added to your approval queue: ${title}` });
-    await notify(`Needs your decision: ${title}`);
+    await notify(`Needs your decision: ${title}`, { kind: "approval", tab: "approvals" });
     return { output: "Added to the approval queue." };
   },
 };

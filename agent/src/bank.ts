@@ -198,7 +198,7 @@ async function syncItem(item: ItemRow): Promise<number> {
   if (!first && limit > 0) {
     for (const f of fresh) {
       if (f.replaced || f.amount < limit || NON_SPEND.has(f.category)) continue;
-      void notify(`Opus: $${f.amount.toFixed(2)} at ${f.merchant}${f.pending ? " (pending)" : ""}`).catch(() => {});
+      void notify(`Opus: $${f.amount.toFixed(2)} at ${f.merchant}${f.pending ? " (pending)" : ""}`, { kind: "money", tab: "budget" }).catch(() => {});
     }
   }
   if (fresh.length) logActivity({ kind: "system", job: "bank", summary: `${first ? "Loaded" : "Logged"} ${fresh.length} transaction${fresh.length === 1 ? "" : "s"} from ${item.institution}` });

@@ -242,7 +242,7 @@ export async function decideApproval(deps: Deps, id: string, decision: "approve"
   const steps = howToCancel(sub);
   if (steps) {
     run("UPDATE approvals SET result = ? WHERE id = ?", steps, id);
-    await notify(`How to cancel ${sub.name}: ${steps}`);
+    await notify(`How to cancel ${sub.name}: ${steps}`, { kind: "approval", tab: "approvals" });
     return;
   }
 
@@ -405,7 +405,7 @@ export async function runWebInquiry(deps: Deps, f: WebForm): Promise<number> {
   );
   const id = get<{ id: number }>("SELECT MAX(id) AS id FROM inquiries")!.id;
   logActivity({ kind: "system", job: "inquiry", summary: `New website inquiry from ${clip(f.name, 120) || email}` });
-  await notify(`New website inquiry from ${clip(f.name, 120) || email}`, { urgent: true });
+  await notify(`New website inquiry from ${clip(f.name, 120) || email}`, { urgent: true, kind: "client", tab: "clients" });
 
   const system = `${inquirySystem()}
 

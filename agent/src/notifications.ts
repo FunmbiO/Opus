@@ -20,8 +20,10 @@ export interface Prefs {
   kinds: Record<Kind, boolean>;
   quiet: { on: boolean; from: string; to: string };
   tz: string;
+  /** Lock screens show a plain heading instead of the details (client names, shops, amounts). */
+  hideDetails: boolean;
 }
-const DEFAULTS: Prefs = { kinds: { approval: true, client: true, money: true, security: true, system: true }, quiet: { on: false, from: "22:00", to: "07:00" }, tz: "UTC" };
+const DEFAULTS: Prefs = { kinds: { approval: true, client: true, money: true, security: true, system: true }, quiet: { on: false, from: "22:00", to: "07:00" }, tz: "UTC", hideDetails: false };
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const validTz = (z: unknown): z is string => { if (typeof z !== "string" || z.length > 64) return false; try { new Intl.DateTimeFormat("en", { timeZone: z }); return true; } catch { return false; } };
@@ -44,6 +46,7 @@ export function normalise(raw: unknown): Prefs {
     kinds,
     quiet: { on: q?.on === true, from: typeof q?.from === "string" && HHMM.test(q.from) ? q.from : DEFAULTS.quiet.from, to: typeof q?.to === "string" && HHMM.test(q.to) ? q.to : DEFAULTS.quiet.to },
     tz: validTz(r.tz) ? r.tz : DEFAULTS.tz,
+    hideDetails: r.hideDetails === true,
   };
 }
 export function setPrefs(raw: unknown): Prefs { const p = normalise(raw); kvSet("notify_prefs", JSON.stringify(p)); return p; }
@@ -75,6 +78,8 @@ const BURST = { max: 10, windowMs: 10 * 60_000 };
 let recent: number[] = [];
 export const resetBurst = () => { recent = []; };
 
+const PRIVATE_TITLE: Record<Kind, string> = { approval: "Needs your decision", client: "Client update", money: "Spending alert", security: "Security alert", system: "Opus" };
+
 export interface Raise { kind: Kind; title: string; body: string; tab?: Tab | null; urgent?: boolean }
 export interface Outcome { id: number; pushed: number; via: "push" | "telegram" | "inbox"; why?: "muted" | "quiet" | "burst" | "mock" | "no-device" }
 
@@ -95,12 +100,14 @@ export async function raise(n: Raise): Promise<Outcome> {
   recent = recent.filter((t) => now - t < BURST.windowMs);
   if (!urgent && recent.length >= BURST.max) return { id, pushed: 0, via: "inbox", why: "burst" };
 
+  // With hideDetails the phone (and Telegram) only see a generic heading. The inbox in the app still has the full text.
+  const shown = prefs.hideDetails ? { title: PRIVATE_TITLE[kind], body: "Open Opus to see it." } : { title, body };
   let pushed = 0;
   if (deviceCount() > 0) {
     recent.push(now);
-    pushed = (await pushAll({ id, title, body, tab, urgent, unread: unreadCount() })).sent;
+    pushed = (await pushAll({ id, ...shown, tab, urgent, unread: unreadCount() })).sent;
   }
   if (pushed > 0) return { id, pushed, via: "push" };
-  if (await telegram(`${title}: ${body}`, urgent)) return { id, pushed: 0, via: "telegram" };
+  if (await telegram(`${shown.title}: ${shown.body}`, urgent)) return { id, pushed: 0, via: "telegram" };
   return { id, pushed: 0, via: "inbox", why: "no-device" };
 }

@@ -66,7 +66,7 @@ export function checkGoogleAuth(now = new Date()) {
       stage === "soon"
         ? `Reminder: your Google login for Opus expires in about ${Math.max(left, 1)} day(s). Run npm run auth when you can.`
         : "Your Google login for Opus has probably expired. Run npm run auth to reconnect.",
-      { urgent: stage === "expired" },
+      { urgent: stage === "expired", kind: "system", tab: "activity" },
     );
   }
 }
@@ -80,7 +80,7 @@ export function reportIfAuthError(err: unknown): boolean {
   const key = `reauth-failed:${Math.floor(Date.now() / day)}`;
   if (!get("SELECT 1 FROM kv WHERE key = ?", key)) {
     kvSet(key, nowIso());
-    void notify("Opus can't reach Gmail: your Google login expired. Run npm run auth to fix it.", { urgent: true });
+    void notify("Opus can't reach Gmail: your Google login expired. Run npm run auth to fix it.", { urgent: true, kind: "system", tab: "activity" });
   }
   return true;
 }
