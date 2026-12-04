@@ -39,7 +39,7 @@ export function Approvals({ s, decide, undo, busy }: Props) {
         const next = pending[Math.max(0, Math.min(pending.length - 1, n))];
         if (!next) return;
         setSelId(next.id);
-        document.querySelector(`[data-id="${next.id}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        document.querySelector(`[data-id="${next.id}"]`)?.scrollIntoView({ block: "nearest", behavior: "auto" });
       };
       if (e.key === "j") move(i + 1);
       else if (e.key === "k") move(i - 1);
