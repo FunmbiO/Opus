@@ -282,8 +282,6 @@ kbd { font: 600 .7rem var(--body); border: 1px solid currentColor; padding: 1px 
 }
 
 /* ---- Wow pass ---- */
-:root[data-theme="dark"] body { background: radial-gradient(1100px 520px at 72% -8%, rgba(210,176,114,.12), transparent 70%), radial-gradient(700px 400px at 0% 100%, rgba(61,191,143,.06), transparent 70%), var(--paper); background-attachment: fixed; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body { background: radial-gradient(1100px 520px at 72% -8%, rgba(210,176,114,.12), transparent 70%), var(--paper); background-attachment: fixed; } }
 .meter-value, .tl-total, .big { background: var(--gold-grad); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
 .rowbtn:hover .big { background: none; -webkit-text-fill-color: var(--gold); color: var(--gold); }
 
@@ -584,9 +582,6 @@ html { overscroll-behavior-y: none; }
 :root[data-theme="dark"] { --lift: #34342f; --on-green: #000000; --mark: #d2b072; }
 
 /* dot-grid ground (replaces the old glow) */
-body { background-image: radial-gradient(color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1.5px); background-size: 22px 22px; background-attachment: fixed; }
-:root[data-theme="dark"] body { background: radial-gradient(rgba(245,245,240,.09) 1px, transparent 1.5px) 0 0 / 22px 22px, var(--paper); background-attachment: fixed; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body { background: radial-gradient(rgba(245,245,240,.09) 1px, transparent 1.5px) 0 0 / 22px 22px, var(--paper); background-attachment: fixed; } }
 .panel::before { display: none; }
 .btn, .chip, .search, .inp, .idea, .sample, .badge, .pill, kbd, .toast, .banner { border-radius: 4px; }
 .panel, .alert, .lockcard, .palette, .rowbtn, .drawer { border-radius: 6px; }
@@ -737,9 +732,6 @@ body { background-image: radial-gradient(color-mix(in srgb, var(--ink) 9%, trans
 :root[data-theme="dark"] { --ember: #ff7a45; --copper: #c0703a; --teal: #38c9b8; --violet: #8b7cf6; --c-jaded: #ff7a45; --c-school: #38c9b8; --c-bills: #d2b072; --c-personal: #8b7cf6; --c-junk: #3a3a35; }
 
 /* faint ambient colour at the top corners of the page */
-body { background-image: radial-gradient(620px 320px at 92% -6%, color-mix(in srgb, var(--ember) 11%, transparent), transparent 70%), radial-gradient(560px 300px at 4% -8%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 70%), radial-gradient(color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1.5px); background-size: auto, auto, 22px 22px; background-attachment: fixed; }
-:root[data-theme="dark"] body { background: radial-gradient(620px 320px at 92% -6%, rgba(255,122,69,.11), transparent 70%), radial-gradient(560px 300px at 4% -8%, rgba(210,176,114,.09), transparent 70%), radial-gradient(rgba(245,245,240,.09) 1px, transparent 1.5px) 0 0 / 22px 22px, var(--paper); background-attachment: fixed; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body { background: radial-gradient(620px 320px at 92% -6%, rgba(255,122,69,.11), transparent 70%), radial-gradient(560px 300px at 4% -8%, rgba(210,176,114,.09), transparent 70%), radial-gradient(rgba(245,245,240,.09) 1px, transparent 1.5px) 0 0 / 22px 22px, var(--paper); background-attachment: fixed; } }
 
 /* gold that warms to copper */
 .btn.primary { background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 82%, #fff), var(--gold) 52%, var(--copper)); }
@@ -884,3 +876,16 @@ button, a, .chip, .btn, .icon-btn, .nav-item, .rowbtn { touch-action: manipulati
 .rules { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: .86rem; }
 .rule-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px solid var(--hair); }
 @media (max-width: 760px) { .tune .textbtn, .rule-row .textbtn { min-height: 44px; } }
+
+
+/* The page background: soft colour at the top corners and a dot grid. It lives on a fixed layer of its own, not on
+   body with background-attachment: fixed, which repaints the whole window on every scroll frame (and on phones is
+   ignored or stutters). A fixed layer is composited once and just stays put. One rule for both themes: the colours
+   come from the theme variables. */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(620px 320px at 92% -6%, color-mix(in srgb, var(--ember) 11%, transparent), transparent 70%),
+    radial-gradient(560px 300px at 4% -8%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 70%),
+    radial-gradient(color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1.5px) 0 0 / 22px 22px;
+}
