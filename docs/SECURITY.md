@@ -24,6 +24,7 @@ It is a separate static build with no server and none of your data.
 **Notifications** (details in [NOTIFICATIONS.md](NOTIFICATIONS.md))
 - Push goes only to real push services (Apple, Google, Mozilla, Microsoft) over https. A device address anywhere else is refused, so a signed-in caller cannot make the server call an internal address.
 - The push private key is sealed with your master key. Registering a device, sending a test and reading the inbox all need a sign-in, and test pushes are limited to 5 a minute.
+- Money alerts use a small model only to choose a level (urgent, notify, quiet) and a one-line reason. It gets plain facts (amounts, shop names as data), never account numbers, and cannot take any action. What reaches your phone is built by code, safety floors stop it from silencing a likely double charge or a fee, and it stops being asked when your monthly API limit is reached.
 - Alert text that came from email (a client's name, a subject) is stripped of control characters and capped before it is stored or sent. Security alerts cannot be muted. "Hide details" keeps names and amounts off the lock screen.
 
 **How much a caller can do** (per caller, per minute; `agent/src/security.ts`)

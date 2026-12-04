@@ -27,6 +27,31 @@ Android and desktop Chrome, Edge and Firefox work the same way (no Home Screen s
 
 New inquiries, security and expired-login alerts are **urgent**: they ignore quiet hours. Security alerts cannot be switched off.
 
+## Money alerts: Opus decides what matters
+Everything to do with money is saved in the bell: every purchase, deposit and refund, your paycheque landing, payday, bills coming up, price changes, budget lines filling up, and a bank that needs you to sign in. **Opus decides which of them are worth buzzing your phone.** Each one is marked:
+
+| Level | Meaning | Example |
+|---|---|---|
+| Urgent | Buzzes now, even in quiet hours | A likely double charge, pay that is late |
+| Notify | A normal push | Your paycheque landed, a first visit to a shop, a purchase 3 times your usual, a bill due tomorrow, a budget line over |
+| Quiet | Kept in the bell, already read, no buzz | Your usual coffee at the usual place |
+
+Every alert shows its reason in one line ("First time here, and 4 times your usual purchase"), so you can see why it did or didn't buzz.
+
+**Who decides** (in this order):
+1. **You, per shop.** Tap **Adjust** under any money alert, then "Never alert for this shop" or "Always alert for this shop". Your word beats everything below. Remove it any time under "Shops you told Opus about".
+2. **Your mode** (bell, Money alerts): *Let Opus decide* (default), *Everything*, or *Only big ones* (at or above the amount you set; starts at `BANK_ALERT_OVER`, $200).
+3. **Opus's judgement.** In *Let Opus decide*, routine purchases (a familiar shop, a normal amount) are quiet without asking anyone. The rest go to a small model (Haiku, in one batch per sync, about a tenth of a cent) that picks a level and a reason.
+
+**Safety rails on the AI**
+- It can only choose urgent, notify or quiet, plus a short reason. It cannot do anything else.
+- The text on your phone is built by code from the numbers, never written by the model. Shop names reach the model only as data and a hostile name cannot change a level.
+- Safety floor: a likely double charge, a fee, a large purchase, going over a budget line, late pay and a bank needing sign-in always notify. The model can raise them, never lower them. (Only your own per-shop "never" overrides a floor.)
+- If the model is down or you've hit your monthly API limit, plain rules decide, so you never miss an alert.
+- You can switch off spending, money coming in, bills, or budget alerts separately. Problems with your pay or bank connection are not silenced by those switches.
+
+The first load of a newly linked bank raises no alerts. A pending charge that later posts is announced once.
+
 ## Settings (in the bell)
 - **What to alert me about**: switch each kind on or off. A switched-off kind still lands in the bell, already marked read, so it never adds to the badge.
 - **Quiet hours**: for example 22:00 to 07:00 in your time zone. Normal alerts wait in the bell; urgent ones come through.
@@ -63,4 +88,4 @@ If you set the two Telegram values, Opus sends a Telegram message whenever no ph
 ## What was and was not tested
 Tested by `npm run test:notify` (inbox, preferences, quiet hours, burst limit, hide-details, cleanup of dead devices, refusal of non-push addresses, the live API) and `npm run check:sw` (the service worker's handling of pushes and taps). Each protection was broken on purpose to confirm the tests notice.
 
-**Not tested**: a real push through Apple's or Google's servers to a real iPhone. That needs your phone and your server. Please run the three steps above after deploying and tell me what you see.
+**Money alerts** are covered by `npm run test:money` (levels, safety floors, your rules, a hostile shop name, model down, API limit, payday, budget lines, a real sync). **Not tested**: how well the real model judges your real spending. That depends on your data, so expect to tune with Adjust for the first week or two. Also not tested: a real push through Apple's or Google's servers to a real iPhone. That needs your phone and your server. Please run the three steps above after deploying and tell me what you see.

@@ -12,6 +12,12 @@
 - The Home Screen icon shows the unread count.
 - Opus makes its own push key (private half sealed) and sends only to real push services, so it cannot be aimed at an internal address. Telegram stays as a backup. New: `npm run test:notify` and `npm run check:sw`. See `docs/NOTIFICATIONS.md`.
 
+### Money alerts
+- Every little thing to do with money now shows up in the bell: each purchase, deposit and refund, your paycheque landing (and payday itself), bills and renewals coming up, price changes, budget lines at 80% and over, late pay, and a bank that needs you to sign in.
+- Opus decides which are worth buzzing your phone: urgent, notify or quiet, each with a one-line reason. Routine purchases are quiet for free; the rest are judged by a small model in one batch. It can only pick a level, the phone text is built by code, safety floors stop it silencing a likely double charge, a fee, a large purchase or late pay, and plain rules take over if the model is down or the monthly API limit is reached.
+- You stay in charge: modes (Let Opus decide, Everything, Only big ones), a "big" amount, switches for spending, income, bills and budget, and per-shop "never/always alert" from an Adjust button under each alert.
+- New: `npm run test:money`. `BANK_ALERT_OVER` now sets the default "big" amount.
+
 ### Boot screen
 - The opening animation is now just the mark and the name "OPUS": the tagline, the gradient line and the separate car are gone, and it ends a little sooner.
 - `npm run build` now fails if `styles.css` has unbalanced braces (a stray brace can silently disable every rule after it).
