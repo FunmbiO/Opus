@@ -834,7 +834,7 @@ button, a, .chip, .btn, .icon-btn, .nav-item, .rowbtn { touch-action: manipulati
 .bell-btn { position: relative; }
 .bell-btn .badge { position: absolute; top: 0; right: 0; margin: 0; min-width: 18px; height: 18px; font-size: .68rem; padding: 0 4px; }
 .kbtn .badge { margin-left: auto; }
-.badge.inline { margin-left: 10px; vertical-align: middle; font-size: .8rem; }
+.badge.inline { display: inline-grid; margin-left: 10px; vertical-align: middle; font-size: .8rem; }
 .notes { gap: 10px; }
 .notes .drawer-title { font-size: 1.5rem; }
 .note-tools { display: flex; gap: 8px; flex-wrap: wrap; }
