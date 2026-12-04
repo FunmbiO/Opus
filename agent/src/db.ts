@@ -248,6 +248,29 @@ CREATE TABLE IF NOT EXISTS merchant_rules (
 );
 
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+-- Every alert Opus raises, kept so the bell in the dashboard can show history even if a push was missed.
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL,
+  kind TEXT NOT NULL,          -- approval | client | money | security | system
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  tab TEXT,                    -- which page opens when you tap it
+  urgent INTEGER NOT NULL DEFAULT 0,
+  read_at TEXT
+);
+CREATE INDEX IF NOT EXISTS notifications_ts ON notifications (id DESC);
+
+-- One row per phone or browser that said yes to push. The endpoint is the address of that device's push service.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint TEXT PRIMARY KEY,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  last_ok_at TEXT
+);
 `);
 
 export const nowIso = () => new Date().toISOString();
