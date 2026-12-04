@@ -32,7 +32,7 @@ export function Orbit({ counts, busy }: { counts: Record<Category, number>; busy
     if (!cv || !ctx) return;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-    let w = 0, h = 0, dpr = 1, raf = 0, last = 0, visible = true, frame = 0, boost = 1, spin = 0;
+    let w = 0, h = 0, dpr = 1, raf = 0, visible = true, boost = 1, spin = 0, scrolledAt = 0, drawn = 0;
     const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
     const colors: Record<string, string> = {};
     const readColors = () => {
@@ -57,7 +57,6 @@ export function Orbit({ counts, busy }: { counts: Record<Category, number>; busy
     };
 
     const draw = (t: number, dt: number) => {
-      if (frame++ % 40 === 0) readColors();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
       mouse.x += (mouse.tx - mouse.x) * 0.06; mouse.y += (mouse.ty - mouse.y) * 0.06;
@@ -152,8 +151,10 @@ export function Orbit({ counts, busy }: { counts: Record<Category, number>; busy
     };
 
     const loop = (t: number) => {
-      const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t;
-      if (visible && !document.hidden) draw(t, dt);
+      // Hold still while the page is scrolling, and draw at most ~30 times a second: the canvas is big, and painting it
+      // at full rate is what makes scrolling stutter on slower machines.
+      const scrolling = performance.now() - scrolledAt < 150;
+      if (visible && !document.hidden && !scrolling && t - drawn >= 30) { draw(t, Math.min(0.05, (t - (drawn || t)) / 1000)); drawn = t; }
       raf = requestAnimationFrame(loop);
     };
 
@@ -163,14 +164,20 @@ export function Orbit({ counts, busy }: { counts: Record<Category, number>; busy
       mouse.ty = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.5) * 2));
     };
 
+    // Colours are read when the theme changes, not on a timer.
+    const onScroll = () => { scrolledAt = performance.now(); };
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const mo = new MutationObserver(readColors);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    mq?.addEventListener?.("change", readColors);
     resize(); readColors();
     const ro = new ResizeObserver(() => { resize(); if (reduce) draw(0, 0); });
     ro.observe(cv);
     const io = new IntersectionObserver(([en]) => { visible = !!en?.isIntersecting; });
     io.observe(cv);
     if (reduce) draw(0, 0);
-    else { window.addEventListener("pointermove", onMove); raf = requestAnimationFrame(loop); }
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); window.removeEventListener("pointermove", onMove); };
+    else { window.addEventListener("pointermove", onMove, { passive: true }); window.addEventListener("scroll", onScroll, { passive: true }); raf = requestAnimationFrame(loop); }
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); window.removeEventListener("pointermove", onMove); window.removeEventListener("scroll", onScroll); mo.disconnect(); mq?.removeEventListener?.("change", readColors); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
