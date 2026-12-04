@@ -1,9 +1,9 @@
 import { config } from "./config.js";
 import { all, db, get, kvGet, kvSet, logActivity, nowIso, run } from "./db.js";
 import { openString, sealString } from "./crypto.js";
-import { applyToVendor, askAboutMerchants, classify, FIXED_KINDS, isCategory, merchantKey, NON_SPEND, type SpendCategory } from "./categorize.js";
+import { applyToVendor, askAboutMerchants, classify, FIXED_KINDS, isCategory, merchantKey, type SpendCategory } from "./categorize.js";
 import { shares } from "./finance.js";
-import { notify } from "./notify.js";
+import { onNewTransactions, type NewTx } from "./moneyalerts.js";
 import { learnPay } from "./pay.js";
 import type { LLM } from "./llm.js";
 
@@ -117,10 +117,11 @@ export async function syncAll(llm: LLM): Promise<{ added: number }> {
   if (syncing) return { added: 0 };
   syncing = true;
   let added = 0;
+  const news: NewTx[] = [];
   try {
     for (const item of all<ItemRow>("SELECT * FROM bank_items")) {
       try {
-        added += await syncItem(item);
+        added += await syncItem(item, news);
         run("UPDATE bank_items SET error = NULL, last_sync = ? WHERE id = ?", nowIso(), item.id);
         run("DELETE FROM alerts WHERE id = ?", `bank-login-${item.id}`);
       } catch (e) {
@@ -137,6 +138,11 @@ export async function syncAll(llm: LLM): Promise<{ added: number }> {
     }
     await sortUnsorted(llm);
     learnPay();
+    // Money alerts for what just arrived, after vendors are sorted so the category is right. Nothing here can fail the sync.
+    if (news.length) {
+      const now = news.flatMap((n) => { const row = get<{ category: string }>("SELECT category FROM transactions WHERE id = ?", n.id); return row ? [{ ...n, category: row.category }] : []; });
+      void onNewTransactions(llm, now).catch((e) => console.warn("[money]", e instanceof Error ? e.message : e));
+    }
   } finally { syncing = false; }
   return { added };
 }
@@ -164,13 +170,13 @@ async function fetchPages(item: ItemRow): Promise<{ pages: SyncPage[]; cursor: s
   return { pages: [], cursor: item.cursor ?? "" };
 }
 
-async function syncItem(item: ItemRow): Promise<number> {
+async function syncItem(item: ItemRow, news: NewTx[]): Promise<number> {
   const { pages, cursor } = await fetchPages(item);
   const first = !item.cursor;
   for (const p of pages) if (p.accounts?.length) saveAccounts(item.id, p.accounts);
   const tracked = new Map(all<AccRow>("SELECT * FROM bank_accounts WHERE item_id = ?", item.id).map((a) => [a.id, a]));
 
-  const fresh: { merchant: string; amount: number; category: string; pending: boolean; replaced: boolean }[] = [];
+  const fresh: (NewTx & { replaced: boolean })[] = [];
   const posted: { id: string }[] = [];
   db.exec("BEGIN");
   try {
@@ -193,14 +199,8 @@ async function syncItem(item: ItemRow): Promise<number> {
 
   for (const t of posted) matchSubscription(t.id);
 
-  // Phone alert for a big new charge. Not for the first load of history, and not when a pending charge just posted.
-  const limit = config.plaid.alertOver;
-  if (!first && limit > 0) {
-    for (const f of fresh) {
-      if (f.replaced || f.amount < limit || NON_SPEND.has(f.category)) continue;
-      void notify(`Opus: $${f.amount.toFixed(2)} at ${f.merchant}${f.pending ? " (pending)" : ""}`, { kind: "money", tab: "budget" }).catch(() => {});
-    }
-  }
+  // Hand back what is new, except the first load of history and pending charges that just posted.
+  if (!first) for (const f of fresh) if (!f.replaced) { const { replaced: _r, ...tx } = f; news.push(tx); }
   if (fresh.length) logActivity({ kind: "system", job: "bank", summary: `${first ? "Loaded" : "Logged"} ${fresh.length} transaction${fresh.length === 1 ? "" : "s"} from ${item.institution}` });
   return fresh.length;
 }
@@ -237,7 +237,7 @@ function store(t: PTx, acct: AccRow | undefined, isAdded: boolean) {
     t.transaction_id, t.account_id, date, Math.round(t.amount * 100) / 100, d.merchant, t.name.slice(0, 120), category, source, t.pending ? 1 : 0,
     t.personal_finance_category?.detailed ?? "", nowIso(), nowIso(),
   );
-  return existing ? null : { merchant: d.merchant, amount: t.amount, category, pending: t.pending, replaced };
+  return existing ? null : { id: t.transaction_id, date, merchant: d.merchant, amount: t.amount, category, pending: t.pending, accountType: acct?.type ?? "", replaced };
 }
 
 /** Vendors nothing recognised get one cheap question to Claude. The answer is remembered for next time. */

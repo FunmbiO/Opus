@@ -166,6 +166,12 @@ export function mockLLM(): LLM {
         return done([toolUse("record_categories", { items: vendors.map((v) => ({ merchant: v, category: /taqueria|kitchen|eatery|thai|ramen/i.test(v) ? "Dining" : "Other" })) })]);
       }
 
+      if (job === "moneytriage") {
+        // Stand-in for Claude: a simple read of the signals, so the demo shows the idea without calling anything.
+        const evs = (JSON.parse(firstUserText(req)) as { events?: { id: string; amount?: number; signals?: string[] }[] }).events ?? [];
+        return done([toolUse("record_importance", { items: evs.map((e) => ({ id: e.id, level: (e.signals?.length ?? 0) > 0 || (e.amount ?? 0) >= 150 ? "notify" : "quiet", why: (e.signals?.[0] ?? "Nothing unusual (demo judgement).").slice(0, 80) })) })]);
+      }
+
       if (job === "triage") {
         const p = firstUserText(req);
         const wedding = /wedding|engag|quote|booking|shoot|photograph|package/i.test(p);
