@@ -32,7 +32,7 @@ const ok = (m) => { n += 1; console.log(`  ok  ${m}`); };
 const browser = await chromium.launch();
 const y = (pg) => pg.evaluate(() => Math.round(scrollY));
 const settle = (pg) => pg.waitForTimeout(350);
-const tab = (pg, name) => pg.locator(".nav-item, .tabbar button, .sheet-item", { hasText: name }).first().click();
+const tab = (pg, name) => pg.locator(".nav-item:visible, .tabbar button:visible, .sheet-item:visible", { hasText: name }).first().click();
 
 try {
   for (const [name, vp] of [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
