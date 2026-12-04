@@ -4,7 +4,9 @@
 1. Install **Tailscale** from the App Store and sign in to the same account as your server. Turn it on.
 2. In **Safari**, open `https://opus.<your-tailnet>.ts.net` and sign in.
 3. Tap **Share**, then **Add to Home Screen**. Opus now opens full screen from its own icon.
-4. If a page looks stale, tap the refresh icon at the top. Opus also refreshes by itself when you open it.
+5. If a page looks stale, tap the refresh icon at the top. Opus also refreshes by itself when you open it.
+
+4. For alerts on your phone, tap the bell, then **Turn on for this device**. See [NOTIFICATIONS.md](NOTIFICATIONS.md).
 
 Tips: the bottom bar shows Today, Ask, Clients and Approvals; everything else is under **More**. The app only works while Tailscale is connected, because Opus is not on the public internet.
 

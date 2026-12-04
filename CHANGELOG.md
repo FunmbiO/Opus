@@ -6,6 +6,12 @@
 - Updated everywhere: nav, boot animation, orbit centre, favicon, iPhone and Android icons, and launch screens. `npm run check:logo` keeps the generated files honest.
 - `demo-check` and `EMBED.md` now name `https://olufunmbidev.vercel.app`, the origin `vercel.json` allows.
 
+### Notifications
+- A bell inside Opus keeps every alert, with an unread count, and tapping one opens the right page. Works in the nav, the phone top bar and the More sheet.
+- Push alerts to your iPhone (from the Home Screen app, iOS 16.4+), Android and desktop browsers. Per-device on/off, a test button, per-kind switches, quiet hours in your time zone, a ten-per-ten-minutes burst limit, and an option to keep names and amounts off the lock screen. Urgent alerts (new clients, security) ignore quiet hours; security cannot be muted.
+- The Home Screen icon shows the unread count.
+- Opus makes its own push key (private half sealed) and sends only to real push services, so it cannot be aimed at an internal address. Telegram stays as a backup. New: `npm run test:notify` and `npm run check:sw`. See `docs/NOTIFICATIONS.md`.
+
 ### Boot screen
 - The opening animation is now just the mark and the name "OPUS": the tagline, the gradient line and the separate car are gone, and it ends a little sooner.
 - `npm run build` now fails if `styles.css` has unbalanced braces (a stray brace can silently disable every rule after it).

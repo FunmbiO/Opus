@@ -26,6 +26,8 @@ The live app stays private. For a portfolio, deploy the sample-data demo: [docs/
 `docker compose up -d --build` runs Opus behind Tailscale, with no port open to the internet. `npm run check:deploy` enforces that. See [docs/DEPLOY.md](docs/DEPLOY.md), which also lists what has and has not been tested.
 
 ## Approval queue
+Alerts reach your phone as push notifications (and a bell inside Opus), with quiet hours and a lock-screen privacy option. See [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md).
+
 Anything with consequences waits in the queue for you. Approving only makes Opus write the steps; it never cancels or sends for you. Keys: `j`/`k` move, `a` approve, `d` not now, `u` undo, `Enter` details. See [docs/approval-queue.md](docs/approval-queue.md).
 
 ## Cost

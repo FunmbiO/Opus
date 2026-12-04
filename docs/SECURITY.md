@@ -21,6 +21,11 @@ It is a separate static build with no server and none of your data.
   last entry (the one our own proxy added). A forged header cannot dodge a limit or pass as local.
 - The "set the first password from this PC" shortcut only works for a direct local connection, never a forwarded one.
 
+**Notifications** (details in [NOTIFICATIONS.md](NOTIFICATIONS.md))
+- Push goes only to real push services (Apple, Google, Mozilla, Microsoft) over https. A device address anywhere else is refused, so a signed-in caller cannot make the server call an internal address.
+- The push private key is sealed with your master key. Registering a device, sending a test and reading the inbox all need a sign-in, and test pushes are limited to 5 a minute.
+- Alert text that came from email (a client's name, a subject) is stripped of control characters and capped before it is stored or sent. Security alerts cannot be muted. "Hide details" keeps names and amounts off the lock screen.
+
 **How much a caller can do** (per caller, per minute; `agent/src/security.ts`)
 | Kind | Limit |
 |---|---|
