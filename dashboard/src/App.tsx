@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Contract, Draft, JadedSettings, State } from "./types";
 import { act, ApiError, bankLinkToken, load, openPdf, req, saveToken } from "./api";
 import { forgetLink, openPlaid, rememberLink, savedLink } from "./plaid";
@@ -18,6 +18,7 @@ import { OMark } from "./components/OMark";
 import { InstallTip } from "./components/InstallTip";
 import { NotificationCentre, type NoteActions } from "./components/NotificationCentre";
 import { disablePush, enablePush, resync } from "./push";
+import { useScrollLock } from "./scrollLock";
 import { DEMO_BUILD, EMBED } from "./mode";
 import { Boot } from "./components/Boot";
 import { calcTotals, money } from "./format";
@@ -59,6 +60,16 @@ export default function App() {
   const [seed, setSeed] = useState("");
   const [boot, setBoot] = useState(shouldBoot);
   const [bell, setBell] = useState(false);
+  useScrollLock(more);
+
+  // A new page starts at the top. Without this the window keeps the old page's scroll position: a short page opens
+  // scrolled to nowhere, or a long one opens halfway down.
+  const lastTab = useRef(tab);
+  useLayoutEffect(() => {
+    if (lastTab.current === tab) return;
+    lastTab.current = tab;
+    window.scrollTo(0, 0);
+  }, [tab]);
 
   useEffect(() => {
     const el = document.documentElement;

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./Icons";
+import { useScrollLock } from "../scrollLock";
 
 export interface Command { id: string; label: string; hint?: string; group: string; icon: string; run: () => void }
 
 export function Palette({ commands, onClose, onAsk }: { commands: Command[]; onClose: () => void; onAsk: (q: string) => void }) {
+  useScrollLock();
   const [q, setQ] = useState("");
   const [i, setI] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { input.current?.focus(); }, []);
+  useEffect(() => { input.current?.focus({ preventScroll: true }); }, []);
 
   const items = useMemo(() => {
     const needle = q.trim().toLowerCase();
