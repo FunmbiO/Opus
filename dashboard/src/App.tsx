@@ -301,6 +301,13 @@ export default function App() {
     savePrefs: (prefs) => { void exec("notes", () => req("PUT", "notifications/prefs", prefs), (p) => ({ ...p, notifications: { ...p.notifications, prefs } }), ""); },
     enable: () => { void exec("push", () => enablePush(), (p) => p, "Alerts are on for this device."); },
     disable: () => { void exec("push", () => disablePush(), (p) => p, "Alerts are off for this device."); },
+    shopRule: (id, rule) => { void exec("notes", () => req("POST", `notifications/${id}/shop`, { rule }), (p) => {
+      const shop = p.notifications.items.find((i) => i.id === id)?.shop;
+      if (!shop) return p;
+      const rules = p.notifications.rules.filter((r) => r.key !== shop.key);
+      return { ...p, notifications: { ...p.notifications, rules: rule === "clear" ? rules : [{ key: shop.key, label: shop.label, level: rule }, ...rules] } };
+    }, rule === "never" ? "Got it. Opus won't alert you about that shop." : rule === "always" ? "Got it. Opus will always alert you about that shop." : "Opus will decide again."); },
+    removeRule: (key) => { void exec("notes", () => req("POST", "notifications/rules/remove", { key }), (p) => ({ ...p, notifications: { ...p.notifications, rules: p.notifications.rules.filter((r) => r.key !== key) } }), "Removed"); },
     test: () => { void exec("test", () => req("POST", "push/test"), (p) => p, "Test sent. It should arrive in a few seconds."); },
   };
   const commands: Command[] = [

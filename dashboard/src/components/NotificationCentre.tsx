@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { NoteKind, NotifyPrefs, State } from "../types";
+import type { MoneyPrefs, NoteKind, NotifyPrefs, State } from "../types";
 import { ago } from "../format";
 import { Icon } from "./Icons";
 import { permission, support, thisDeviceEndpoint } from "../push";
@@ -11,13 +11,15 @@ export interface NoteActions {
   enable: () => void;
   disable: () => void;
   test: () => void;
+  shopRule: (id: number, rule: "never" | "always" | "clear") => void;
+  removeRule: (key: string) => void;
   busy: string | null;
 }
 
 const KIND: Record<NoteKind, { label: string; icon: string; hint: string }> = {
   approval: { label: "Needs your decision", icon: "approve", hint: "Drafts to review and items in your approval queue" },
   client: { label: "Clients", icon: "clients", hint: "New inquiries and contracts" },
-  money: { label: "Money", icon: "wallet", hint: "Big card charges and spending warnings" },
+  money: { label: "Money", icon: "wallet", hint: "Purchases, pay, bills and your budget. Fine-tune below." },
   security: { label: "Security", icon: "shield", hint: "Someone guessing your password. Always on." },
   system: { label: "Opus itself", icon: "alert", hint: "Expired Google login and similar problems" },
 };
@@ -38,6 +40,7 @@ export function NotificationCentre({ s, a, go, onClose }: { s: State; a: NoteAct
   const n = s.notifications;
   const live = s.mode === "live";
   const [here, setHere] = useState<string | null>(null);
+  const [tune, setTune] = useState<number | null>(null);
   const sup = support(), perm = permission();
   useEffect(() => { void thisDeviceEndpoint().then(setHere); }, [n.devices]);
   useEffect(() => {
@@ -46,8 +49,10 @@ export function NotificationCentre({ s, a, go, onClose }: { s: State; a: NoteAct
     return () => window.removeEventListener("keydown", f);
   }, [onClose]);
 
+  const rules = new Map(n.rules.map((r) => [r.key, r.level]));
   const on = !!here && perm === "granted" && n.devices > 0;
   const set = (patch: Partial<NotifyPrefs>) => a.savePrefs({ ...n.prefs, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || n.prefs.tz, ...patch });
+  const setMoney = (patch: Partial<MoneyPrefs>) => set({ money: { ...n.prefs.money, ...patch } });
   const status = !live ? "Phone alerts need your own Opus running. This preview only shows how the inbox looks."
     : sup === "needs-install" ? "On iPhone, add Opus to your Home Screen first (Share, then Add to Home Screen) and open it from there. Then come back here."
     : sup === "insecure" ? "Alerts need a secure address. Open Opus through your Tailscale https address."
@@ -74,12 +79,31 @@ export function NotificationCentre({ s, a, go, onClose }: { s: State; a: NoteAct
           : (
             <ul className="note-list">
               {n.items.map((i) => (
-                <li key={i.id}>
+                <li key={i.id} className={i.level === "quiet" ? "quietnote" : undefined}>
                   <button className={i.read ? "note" : "note unread"} onClick={() => { if (!i.read) a.read([i.id]); if (i.tab) { go(i.tab); onClose(); } }}>
                     <span className={`note-ic k-${i.kind}`}><Icon name={KIND[i.kind].icon} size={18} /></span>
-                    <span className="note-txt"><b>{i.body}</b><small>{KIND[i.kind].label} · {ago(i.ts, s.now)}</small></span>
+                    <span className="note-txt">
+                      <b>{i.body}</b>
+                      {i.why && <em className="why">{i.why}</em>}
+                      <small>{KIND[i.kind].label}{i.level === "urgent" ? " · urgent" : i.level === "quiet" ? " · quiet" : ""} · {ago(i.ts, s.now)}</small>
+                    </span>
                     {!i.read && <i className="dot" aria-label="Unread" />}
                   </button>
+                  {i.shop && (
+                    <div className="tune">
+                      <button className="textbtn" aria-expanded={tune === i.id} onClick={() => setTune(tune === i.id ? null : i.id)}>{tune === i.id ? "Close" : "Adjust"}</button>
+                      {tune === i.id && (
+                        <span className="tune-row">
+                          {rules.get(i.shop.key) === "never" || rules.get(i.shop.key) === "always"
+                            ? <button className="btn small" onClick={() => { a.shopRule(i.id, "clear"); setTune(null); }}>Let Opus decide for {i.shop.label}</button>
+                            : <>
+                                <button className="btn small" onClick={() => { a.shopRule(i.id, "never"); setTune(null); }}>Never alert for {i.shop.label}</button>
+                                <button className="btn small" onClick={() => { a.shopRule(i.id, "always"); setTune(null); }}>Always alert for {i.shop.label}</button>
+                              </>}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -101,6 +125,31 @@ export function NotificationCentre({ s, a, go, onClose }: { s: State; a: NoteAct
             <Switch key={k} label={KIND[k].label} hint={KIND[k].hint} on={n.prefs.kinds[k]} locked={k === "security" || !live}
               onChange={(v) => set({ kinds: { ...n.prefs.kinds, [k]: v } })} />
           ))}
+
+          <h3>Money alerts</h3>
+          <p className="hint">Every purchase, deposit, bill and budget change is saved here. This decides which of them buzz your phone.</p>
+          <div className="chips mode-chips" role="radiogroup" aria-label="Money alerts">
+            {([["smart", "Let Opus decide"], ["all", "Everything"], ["big", "Only big ones"]] as const).map(([v, label]) => (
+              <button key={v} role="radio" aria-checked={n.prefs.money.mode === v} className={n.prefs.money.mode === v ? "chip on" : "chip"} disabled={!live} onClick={() => setMoney({ mode: v })}>{label}</button>
+            ))}
+          </div>
+          <p className="hint">{n.prefs.money.mode === "smart"
+            ? "Opus buzzes you for the unusual: a first visit, a spike, a possible double charge, a fee, your pay, a bill or a budget line running out. Routine purchases stay quiet in this list, each with its reason."
+            : n.prefs.money.mode === "all" ? "Every transaction buzzes. Opus still flags the risky ones as urgent." : "Only charges at or above your line buzz you. Possible double charges and fees still do."}</p>
+          <label className="amount-row">Big means ${" "}<input type="number" inputMode="numeric" min={0} step={10} value={n.prefs.money.bigOver} disabled={!live}
+            onChange={(e) => e.target.value !== "" && setMoney({ bigOver: Number(e.target.value) })} /> or more</label>
+          {([["spending", "Spending", "Card purchases and money you send"], ["income", "Money coming in", "Pay, deposits and refunds"], ["bills", "Bills and renewals", "What is due soon, price changes, a bank that needs you"], ["budget", "Budget", "Lines filling up, goals, your month"]] as const).map(([k, label, hint]) => (
+            <Switch key={k} label={label} hint={hint} on={n.prefs.money.types[k]} locked={!live || !n.prefs.kinds.money}
+              onChange={(v) => setMoney({ types: { ...n.prefs.money.types, [k]: v } })} />
+          ))}
+          {n.rules.length > 0 && (
+            <div className="rules">
+              <b>Shops you told Opus about</b>
+              {n.rules.map((r) => (
+                <div key={r.key} className="rule-row"><span>{r.level === "never" ? "Never alert" : "Always alert"}: {r.label}</span><button className="textbtn" onClick={() => a.removeRule(r.key)}>Remove</button></div>
+              ))}
+            </div>
+          )}
 
           <h3>Quiet hours</h3>
           <Switch label="Hold alerts overnight" hint="They still land here. Urgent ones (new clients, security) come through anyway." on={n.prefs.quiet.on} locked={!live}

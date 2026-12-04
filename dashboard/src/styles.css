@@ -866,3 +866,17 @@ button, a, .chip, .btn, .icon-btn, .nav-item, .rowbtn { touch-action: manipulati
 .quiet-times input { font: 16px var(--mono); min-height: 44px; padding: 0 10px; background: var(--paper-2); color: var(--ink); border: 1.5px solid var(--ink-2); border-radius: 4px; }
 @media (max-width: 760px) { .notes { padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { .nswitch i, .nswitch i::after { transition: none; } }
+
+/* money alerts: the reason line, per-shop tuning and the mode switch */
+.note-txt .why { font-style: normal; font-size: .8rem; color: var(--ink-2); line-height: 1.35; }
+.quietnote .note { opacity: .72; }
+.tune { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 2px 0 4px 16px; }
+.tune .textbtn { font: 700 .76rem var(--mono); color: var(--ink-2); background: none; border: 0; padding: 4px 0; min-height: 32px; text-decoration: underline; }
+.tune-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.mode-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mode-chips .chip { margin-right: 0; }
+.amount-row { display: flex; align-items: center; gap: 8px; font-size: .88rem; color: var(--ink-2); flex-wrap: wrap; }
+.amount-row input { width: 110px; font: 16px var(--mono); min-height: 44px; padding: 0 10px; background: var(--paper-2); color: var(--ink); border: 1.5px solid var(--ink-2); border-radius: 4px; }
+.rules { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: .86rem; }
+.rule-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px solid var(--hair); }
+@media (max-width: 760px) { .tune .textbtn, .rule-row .textbtn { min-height: 44px; } }
