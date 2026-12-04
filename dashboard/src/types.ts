@@ -11,6 +11,10 @@ export interface Approval {
   id: string; kind: string; title: string; reason: string; subscriptionId: string | null;
   createdAt: string; status: string; result?: string | null;
 }
+export type NoteKind = "approval" | "client" | "money" | "security" | "system";
+export interface NotificationItem { id: number; ts: string; kind: NoteKind; title: string; body: string; tab: string | null; urgent: boolean; read: boolean }
+export interface NotifyPrefs { kinds: Record<NoteKind, boolean>; quiet: { on: boolean; from: string; to: string }; tz: string; hideDetails: boolean }
+export interface Notifications { unread: number; items: NotificationItem[]; prefs: NotifyPrefs; devices: number; telegram: boolean }
 export interface Alert { id: string; severity: string; title: string; detail: string }
 export interface Draft { id: number; subject: string; sender: string; category: Category; preview: string; viewUrl: string | null; createdAt: string }
 export interface Activity { id: number; ts: string; kind: string; job: string; summary: string }
@@ -89,6 +93,7 @@ export interface State {
   backup: { lastAt: string | null; count: number; folder: string };
   security: { passwordSet: boolean; sessions: number; lastLoginAt: string | null; encryption: "windows-dpapi" | "key-file" };
   jaded: JadedSettings;
+  notifications: Notifications;
   alerts: Alert[];
   activity: Activity[];
 }

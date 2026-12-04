@@ -134,6 +134,16 @@ export async function authStatus(): Promise<{ passwordSet: boolean; hasToken: bo
 export async function signIn(password: string) { saveToken(String((await post("/api/auth/login", { password })).token)); }
 export async function firstPassword(accessToken: string, password: string) { saveToken(String((await post("/api/auth/setup", { token: accessToken, password })).token)); }
 export async function signOut() { try { await post("/api/auth/logout", {}); } catch { /* already out */ } clearToken(); }
+// ---- Notifications ------------------------------------------------------------------
+
+/** The server's public push key (not secret). Sent as the applicationServerKey when this device subscribes. */
+export async function pushKey(): Promise<string> {
+  const t = token();
+  const res = await netFetch("/api/push/key", { headers: t ? { authorization: `Bearer ${t}` } : {} });
+  if (!res.ok) throw new ApiError("Could not get the push key.");
+  return ((await res.json()) as { key: string }).key;
+}
+
 export const signOutOthers = () => req("POST", "auth/logout-others");
 export const changePassword = (current: string, next: string) => req("POST", "auth/password", { current, next });
 
