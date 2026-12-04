@@ -315,7 +315,10 @@ kbd { font: 600 .7rem var(--body); border: 1px solid currentColor; padding: 1px 
 }
 .stage > * { min-width: 0; }
 .stage-orbit { overflow: hidden; }
-html, body { overflow-x: hidden; }
+/* Never make html or body a scroll container (overflow hidden/auto). A body that scrolls "by itself" with
+   overscroll-behavior none swallows the mouse wheel and touch drags: the page then only scrolls when the pointer happens
+   to be over a fixed or sticky element. overflow-x: clip hides sideways overflow without creating a scroller. */
+body { overflow-x: clip; }
 main { min-width: 0; }
 @media (max-width: 880px) { .shell { grid-template-columns: minmax(0, 1fr); } }
 
@@ -385,7 +388,7 @@ select.inp { width: auto; min-width: 220px; }
 
 /* Phone polish */
 html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
-body { overscroll-behavior-y: none; }
+html { overscroll-behavior-y: none; }
 @media (max-width: 880px) {
   /* 16px stops iPhones zooming in when a field is tapped */
   input, textarea, select, .inp { font-size: 16px; }
@@ -765,7 +768,8 @@ body { background-image: radial-gradient(620px 320px at 92% -6%, color-mix(in sr
 
 /* ======== iPhone and small screens ======== */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--paper); }
-body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+body { -webkit-tap-highlight-color: transparent; }
+html { overscroll-behavior-y: none; }
 button, a, .chip, .btn, .icon-btn, .nav-item, .rowbtn { touch-action: manipulation; -webkit-touch-callout: none; }
 .btn, .chip, .nav-item, .tabbar button, .icon-btn, .sheet-item { -webkit-user-select: none; user-select: none; }
 .shell { min-height: 100vh; min-height: 100dvh; }
