@@ -179,7 +179,7 @@ const call = (method: string, path: string, body?: unknown, auth = true) =>
   });
 
 try {
-  for (const [m, p] of [["GET", "/api/push/key"], ["POST", "/api/push/subscribe"], ["POST", "/api/push/unsubscribe"], ["POST", "/api/push/test"], ["POST", "/api/notifications/read"], ["DELETE", "/api/notifications"], ["PUT", "/api/notifications/prefs"]] as const)
+  for (const [m, p] of [["GET", "/api/push/key"], ["POST", "/api/push/subscribe"], ["POST", "/api/push/unsubscribe"], ["POST", "/api/push/test"], ["POST", "/api/notifications/read"], ["DELETE", "/api/notifications"], ["PUT", "/api/notifications/prefs"], ["POST", "/api/notifications/1/shop"], ["POST", "/api/notifications/rules/remove"]] as const)
     assert.equal((await call(m, p, m === "GET" ? undefined : {}, false)).status, 401, `${m} ${p} must need a sign-in`);
   ok("every notification route needs a sign-in");
 
@@ -208,6 +208,10 @@ try {
   const junk = await call("PUT", "/api/notifications/prefs", { kinds: 5, quiet: "x", tz: { a: 1 } }); assert.equal(junk.status, 200); assert.equal(junk.json.notifications.prefs.tz, "UTC");
   const cl = await call("DELETE", "/api/notifications"); assert.equal(cl.json.notifications.items.length, 0);
   ok("read, preferences (security stays on, junk is normalised) and clear all work");
+
+  const none = await call("POST", `/api/notifications/${st.items[0].id}/shop`, { rule: "never" }); assert.equal(none.status, 404, "an alert that is not about a shop cannot be tuned");
+  assert.equal((await call("POST", "/api/notifications/rules/remove", { key: "x" })).status, 200);
+  ok("shop rules need a sign-in and only apply to alerts about a shop");
 
   let limited = 0; for (let i = 0; i < 8; i++) if ((await call("POST", "/api/push/test", {})).status === 429) limited += 1;
   assert.ok(limited >= 1, "test pushes are rate limited");
