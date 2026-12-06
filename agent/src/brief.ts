@@ -129,7 +129,7 @@ export function buildWeekly(now = new Date()): Brief {
   try {
     const m = buildMoney(now, f);
     const hot = m.lines.filter((l) => l.planned > 0 && l.spent / l.planned >= 0.85).sort((x, y) => y.spent / y.planned - x.spent / x.planned).slice(0, 3);
-    if (hot.length) parts.push(`Budget lines close to or past their limit: ${hot.map((l) => `${l.name} ${usd(l.spent)} of ${usd(l.planned)}`).join("; ")}.`);
+    if (hot.length) parts.push(`Budget lines close to or past their limit this month: ${hot.map((l) => `${l.name} ${usd(l.spent)} of ${usd(l.planned)}`).join("; ")}.`);
     if (m.pace) parts.push(m.pace.remaining >= 0 ? `Free money left this month: ${usd(m.pace.remaining)}, about ${usd(m.pace.perDay)} a day.` : `You are ${usd(m.pace.remaining)} over free money this month.`);
   } catch { /* optional */ }
   const goals = f.goals.filter((g) => g.status !== "reached");
