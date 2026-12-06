@@ -17,6 +17,8 @@ import { bankConfigured, syncAll } from "./bank.js";
 import { watchMoney } from "./moneywatch.js";
 import { watchWork } from "./workcheck.js";
 import { fireReminders } from "./actions.js";
+import { runBriefs } from "./brief.js";
+import { syncIfStale } from "./calendar.js";
 
 const cmd = process.argv[2];
 const usage = `Opus commands:
@@ -94,6 +96,13 @@ async function main() {
       const work = () => watchWork(config.mock ? null : d.mailbox, d.llm).catch((e) => { console.warn("[work]", e instanceof Error ? e.message : e); reportIfAuthError(e); });
       // Reminders you asked for come due once a minute.
       setInterval(() => { fireReminders().catch((e) => console.warn("[reminders]", e instanceof Error ? e.message : e)); }, 60_000);
+      // Briefs (morning and weekly), the calendar feed and nudges for threads waiting on you. Checked every minute, each made once.
+      const proactive = async () => {
+        await syncIfStale().catch((e) => console.warn("[calendar]", e instanceof Error ? e.message : e));
+        await runBriefs(config.mock ? null : d.mailbox).catch((e) => { console.warn("[brief]", e instanceof Error ? e.message : e); reportIfAuthError(e); });
+      };
+      setTimeout(proactive, 30_000);
+      setInterval(proactive, 60_000);
       setTimeout(work, 40_000);
       setInterval(work, 15 * 60_000);
       // Card transactions: look for new ones every few minutes once a bank is linked. Always on, no AUTORUN needed.

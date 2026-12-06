@@ -1,4 +1,7 @@
 import { config } from "./config.js";
+import { getBriefPrefs, recentBriefs } from "./brief.js";
+import { calendarStatus } from "./calendar.js";
+import { captureSet, lastCapture } from "./capture.js";
 import { profile } from "./seedfile.js";
 import { budgetLevel, monthSpend } from "./cost.js";
 import { contractTotals, getSettings, problems, rowToContract } from "./contracts.js";
@@ -100,6 +103,10 @@ export function buildState() {
     finance,
     money,
     work: buildWork(now),
+    briefs: recentBriefs(4).map((b) => ({ id: b.id, kind: b.kind, ts: b.ts, title: b.title, text: b.text })),
+    briefPrefs: getBriefPrefs(),
+    calendar: calendarStatus(),
+    capture: { set: captureSet(), lastAt: lastCapture() },
     reminders: waitingReminders().map((r) => ({ id: r.id, text: r.text, dueAt: r.due_at })),
     pay: buildPay(now, {
       perDay: money.pace?.perDay ?? 0, remaining: money.pace?.remaining ?? 0, used: money.pace?.used ?? 0, free: money.pace?.free ?? 0,

@@ -12,6 +12,10 @@ import { reportIfAuthError } from "./reminders.js";
 import { buildState } from "./state.js";
 import { deleteClient } from "./clients.js";
 import { clearPay, PayError, setPay } from "./pay.js";
+import { captureAllowed, CaptureError, handleCapture, newCaptureKey } from "./capture.js";
+import { clearFeed, refreshCalendar, setFeed } from "./calendar.js";
+import { makeNow, setBriefPrefs } from "./brief.js";
+import { UnsafeUrl } from "./netsafe.js";
 import { addShift, confirmShift, newTrackerToken, onPhoneMessage, rejectShift, setWork, trackerAllowed, WorkError } from "./work.js";
 import { clearStubPassword, setStubPassword } from "./paystubs.js";
 import { watchWork } from "./workcheck.js";
@@ -157,6 +161,15 @@ export function startServer(deps: Deps) {
           return json(res, 200, []);
         }
 
+        // Quick capture from an iPhone Shortcut. Its own key, which can only hand Opus a note.
+        if (req.method === "POST" && path === "/api/capture") {
+          if (!captureAllowed(req.headers.authorization)) { noteMiss(ip); return json(res, 401, { error: "Not allowed." }); }
+          let b: Record<string, unknown>;
+          try { b = await readJson(req, 9_000_000); } catch { return json(res, 400, { error: "Bad request." }); }
+          try { const r = await handleCapture(deps, b); return json(res, r.blocked ? 503 : 200, { reply: r.reply }); }
+          catch (e) { if (e instanceof CaptureError) return json(res, 400, { error: e.message }); throw e; }
+        }
+
         if (!authorized(req, path)) { noteMiss(ip); return json(res, 401, { error: "Please sign in." }); }
 
         if (req.method === "POST" && path === "/api/auth/logout") { endSession(bearer(req)); return json(res, 200, { ok: true }); }
@@ -169,6 +182,27 @@ export function startServer(deps: Deps) {
         }
 
         if (req.method === "GET" && path === "/api/state") return json(res, 200, buildState());
+
+        if (req.method === "POST" && path === "/api/capture/key") { const key = newCaptureKey(); return json(res, 200, { ...buildState(), captureKey: key }); }
+        if (req.method === "PUT" && path === "/api/briefs/prefs") {
+          let b: Record<string, unknown>;
+          try { b = await readJson(req, 2000); } catch { return json(res, 400, { error: "Bad request." }); }
+          setBriefPrefs(b); return json(res, 200, buildState());
+        }
+        if (req.method === "POST" && path === "/api/briefs/make") {
+          let b: Record<string, unknown>;
+          try { b = await readJson(req, 500); } catch { return json(res, 400, { error: "Bad request." }); }
+          await makeNow(b.kind === "weekly" ? "weekly" : "morning", config.mock ? null : deps.mailbox); return json(res, 200, buildState());
+        }
+        if (req.method === "PUT" && path === "/api/calendar") {
+          let b: Record<string, unknown>;
+          try { b = await readJson(req, 2000); } catch { return json(res, 400, { error: "Bad request." }); }
+          try { setFeed(String(b.url ?? "")); } catch (e) { if (e instanceof UnsafeUrl) return json(res, 400, { error: e.message }); throw e; }
+          const r = await refreshCalendar();
+          return json(res, r.ok ? 200 : 400, r.ok ? buildState() : { error: r.error ?? "Could not read that calendar." });
+        }
+        if (req.method === "POST" && path === "/api/calendar/refresh") { await refreshCalendar(); return json(res, 200, buildState()); }
+        if (req.method === "POST" && path === "/api/calendar/clear") { clearFeed(); return json(res, 200, buildState()); }
 
         // Put a dismissed approval back in the queue. Status change only; nothing is sent or cancelled.
         const undo = /^\/api\/approvals\/([^/]+)\/undo$/.exec(path);
