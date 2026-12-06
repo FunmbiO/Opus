@@ -91,3 +91,21 @@ instead of opening a public issue.
   still never stored.
 - **Figures from a paystub are checked before they are trusted** (real recent dates, net not above gross, sensible
   ranges). The paystub text is untrusted data and the model that reads it can only record those figures.
+
+## Calendar feed and quick capture
+
+- **The calendar address is a secret** (anyone holding it can read your calendar), so it is sealed with the same key as your
+  bank token and only its host name is ever shown. Opus can read the calendar and cannot change it. Event descriptions are
+  never kept or shown to the model, only title, time and place.
+- **Opus fetches a web address you typed, from inside your private network**, which is the classic way to be talked into
+  reading things only the server can reach. So: https only, no passwords in the address, the normal port only, and every
+  address the name resolves to (checked at the moment of connecting, so a name that changes its answer cannot slip through)
+  must be a public one. Private ranges, loopback, link-local (including the cloud metadata address), Tailscale's 100.64.0.0/10,
+  IPv6 private and mapped addresses, and `.ts.net` names are refused. Redirects are followed by hand, at most three, and each
+  hop is checked again. The answer is limited to 2 MB and 10 seconds.
+- **The capture key** (iPhone Shortcut) is made on the server, shown once and stored only as a SHA-256 fingerprint. It opens
+  one door, `POST /api/capture`, and your dashboard login does not work on it. It is rate limited and counted against the AI
+  limit. A capture can only set a reminder (applied at once) or queue a change for your approval. It has no mail, web,
+  document or memory-from-file tools, so a shared file cannot talk Opus into anything. Files accepted: PDF, photos, text,
+  Word, Excel, up to 6 MB.
+- **Briefs are written by code, not a model.** They cannot be talked into saying anything that is not in your own data.

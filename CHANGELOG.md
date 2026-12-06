@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+### Opus speaks first
+- **Morning brief and weekly money review**, written by code from your own numbers (no model, so free and cannot make things up). Saved on Today and sent as one short notification, once a day at the time you choose.
+- **"You haven't replied to X"**: threads waiting on you for three days or more, checked against the live thread so answering from your phone clears it. Each is mentioned once.
+- **Read-only calendar** from your private subscribe address (sealed, public https only, rebinding-safe, redirects rechecked). Feeds the brief and Ask ("what is on Thursday?").
+- **Quick capture** from an iPhone Shortcut with its own key: dictate "remind me..." (set at once) or share a receipt (read, nothing changed). Budget changes and calendar events still wait for your tap. Capture has no mail, web or memory-from-file tools.
+- **Dictation** button in Ask where the browser supports it.
+- `docs/PROACTIVE.md`, SECURITY.md section, `npm run test:proactive`.
+
 ### Ask can act, and remembers
 - **Changes through the approval queue.** Ask can propose a reminder, a budget move, a budget change or addition, and a calendar file. Each waits in Approvals showing exactly what will happen (written from the checked details, not by the AI) and only your tap does it. Checked again at approval time; a budget that changed since says "Not done". Background jobs reading email cannot queue changes.
 - **Reminders** fire as a notification when due, show on Today, and can be cancelled.
