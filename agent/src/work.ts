@@ -30,8 +30,10 @@ export interface WorkConfig {
   lagDays: number | null;
   /** Round each shift to the nearest this many minutes. 0 for exact. */
   roundMin: 0 | 5 | 6 | 10 | 15;
+  /** Who your paystub emails come from (an address or part of one). Empty looks at every email with a pay-stub-looking PDF. */
+  stubFrom: string;
 }
-const DEFAULTS: WorkConfig = { place: "Work", rate: null, otAfter: 40, otMult: 1.5, lagDays: null, roundMin: 0 };
+const DEFAULTS: WorkConfig = { place: "Work", rate: null, otAfter: 40, otMult: 1.5, lagDays: null, roundMin: 0, stubFrom: "" };
 
 export function getWork(): WorkConfig {
   try {
@@ -49,6 +51,7 @@ function normaliseWork(r: Partial<WorkConfig>): WorkConfig {
     otMult: num(r.otMult, 1, 4) ?? DEFAULTS.otMult,
     lagDays: r.lagDays === null || r.lagDays === undefined ? null : num(r.lagDays, 0, 30) !== null ? Math.round(r.lagDays) : null,
     roundMin: ([0, 5, 6, 10, 15] as const).includes(r.roundMin as never) ? (r.roundMin as WorkConfig["roundMin"]) : 0,
+    stubFrom: typeof r.stubFrom === "string" ? r.stubFrom.replace(/[^A-Za-z0-9@._+-]/g, "").slice(0, 80) : "",
   };
 }
 export function setWork(b: Record<string, unknown>): WorkConfig {
@@ -69,6 +72,7 @@ export function setWork(b: Record<string, unknown>): WorkConfig {
     else { const n = Number(b.lagDays); if (!Number.isInteger(n) || n < 0 || n > 30) bad("Days between the end of a pay period and payday, from 0 to 30."); next.lagDays = n; }
   }
   if ("roundMin" in b) { const n = Number(b.roundMin); if (![0, 5, 6, 10, 15].includes(n)) bad("Rounding is 0, 5, 6, 10 or 15 minutes."); next.roundMin = n as WorkConfig["roundMin"]; }
+  if ("stubFrom" in b) { if (typeof b.stubFrom !== "string") bad("Give an email address or a part of one, or leave it empty."); next.stubFrom = b.stubFrom as string; }
   const out = normaliseWork(next);
   kvSet("work", JSON.stringify(out));
   logActivity({ kind: "system", job: "work", summary: `You changed your work settings (${Object.keys(b).join(", ")})` });

@@ -15,6 +15,11 @@ const { config } = await import("../src/config.js");
 const push = await import("../src/push.js");
 const nf = await import("../src/notifications.js");
 const w = await import("../src/work.js");
+const ps = await import("../src/paystubs.js");
+const wc = await import("../src/workcheck.js");
+const { default: PDFDocument } = await import("pdfkit");
+type LLM = import("../src/llm.js").LLM;
+type Mailbox = import("../src/gmail.js").Mailbox;
 
 let n = 0;
 const ok = (s: string) => { n += 1; console.log(`  ok  ${s}`); };
@@ -212,6 +217,124 @@ function shiftRow(id: number) { return get<{ start_at: string; end_at: string | 
   assert.throws(() => w.setWork({ lagDays: 99 }), /0 to 30/);
   assert.equal(w.getWork().rate, 20);
   ok("bad settings are refused and leave the old ones alone");
+}
+
+// ---- paystubs: a locked PDF in your email -----------------------------------------------------------------------
+const PW = "s3cret-Pa$$word";
+const pdf = (lines: string[], password?: string) => new Promise<Buffer>((resolve) => {
+  const doc = new PDFDocument(password ? { userPassword: password, ownerPassword: `${password}-owner` } : {});
+  const bufs: Buffer[] = [];
+  doc.on("data", (b: Buffer) => bufs.push(b)); doc.on("end", () => resolve(Buffer.concat(bufs)));
+  for (const l of lines) doc.text(l);
+  doc.end();
+});
+const stubLines = (o: { payDate: string; start: string; end: string; hours: number; rate: number; gross: number; net: number }) => [
+  "ACME PAYROLL  EARNINGS STATEMENT", `Pay date: ${o.payDate}`, `Period: ${o.start} to ${o.end}`, `Hours: ${o.hours}`, `Rate: ${o.rate}`, `Gross: ${o.gross}`, `Net: ${o.net}`,
+];
+/** A model that reads the figures out of the text it is given, so a PDF that was not really opened gives nothing. */
+const seen: string[] = [];
+const reader: LLM = {
+  async create(req) {
+    const text = JSON.stringify(req.messages);
+    seen.push(text);
+    const f = (label: string) => new RegExp(`${label}: ([0-9.-]+)`).exec(text)?.[1];
+    const d = (label: string) => new RegExp(`${label}: (\\d{4}-\\d{2}-\\d{2})`).exec(text)?.[1];
+    const per = /Period: (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})/.exec(text);
+    const isStub = /EARNINGS STATEMENT/.test(text);
+    return { content: [{ type: "tool_use", id: "x", name: "record_paystub", input: isStub
+      ? { isPaystub: true, payDate: d("Pay date"), periodStart: per?.[1] ?? null, periodEnd: per?.[2] ?? null, hours: Number(f("Hours")), hourlyRate: Number(f("Rate")), gross: Number(f("Gross")), net: Number(f("Net")) }
+      : { isPaystub: false, payDate: "2026-01-01", gross: 0, net: 0 } }], stop_reason: "tool_use", usage: { input_tokens: 10, output_tokens: 5 } } as never;
+  },
+};
+const mailbox = (files: { thread: string; name: string; data: Buffer }[]): Mailbox => ({
+  async listUnreadInbox() { return []; },
+  async search() { return files.map((f) => ({ id: f.thread, subject: "Your pay statement", sender: "payroll@acme.test", date: nowIso(), snippet: "", unread: false, viewUrl: "" })); },
+  async getThread(id: string) { const f = files.find((x) => x.thread === id)!; return { id, subject: "Your pay statement", sender: "payroll@acme.test", date: nowIso(), snippet: "", unread: false, viewUrl: "", messages: [], attachments: [{ n: 1, filename: f.name, mimeType: "application/pdf", size: f.data.length }] }; },
+  async createDraft() { throw new Error("no"); },
+  async ownAddress() { return "me@example.test"; },
+  async readAttachment(id: string) { const f = files.find((x) => x.thread === id)!; return { filename: f.name, mimeType: "application/pdf", data: f.data }; },
+});
+const dayOffset = (n: number) => w.localDate(new Date(Date.now() + n * 86_400_000), TZ);
+/** Pay period that ended 6 days before a payday three days ago: easy to hold shifts inside. */
+const stubDates = () => { const payDate = dayOffset(-3); const end = dayOffset(-9); return { payDate, end, start: dayOffset(-22) }; };
+
+{
+  reset();
+  assert.equal(ps.hasStubPassword(), false);
+  ps.setStubPassword(PW);
+  const raw = get<{ value: string }>("SELECT value FROM kv WHERE key = 'stub_pw'")!.value;
+  assert.ok(raw.startsWith("enc1:") && !raw.includes(PW), "the password is sealed, not stored as typed");
+  assert.throws(() => ps.setStubPassword(""), /password/);
+  ps.clearStubPassword();
+  assert.equal(ps.hasStubPassword(), false);
+  ok("the paystub password is sealed on disk and can be removed");
+}
+
+{
+  reset();
+  const d = stubDates();
+  w.setWork({ rate: 20 });
+  kvSet("pay", JSON.stringify({ anchor: d.payDate, everyDays: 14, amount: null, source: "you" }));
+  const locked = await pdf(stubLines({ payDate: d.payDate, start: d.start, end: d.end, hours: 80, rate: 20, gross: 1600, net: 1300 }), PW);
+  const mb = mailbox([{ thread: "t1", name: "stub.pdf", data: locked }]);
+
+  let r = await ps.scanPaystubs(mb, reader);
+  assert.equal(r.needsPassword, true, "no password saved yet");
+  assert.equal(r.added.length, 0);
+  assert.equal(seen.length, 0, "nothing reached the model");
+  await ps.askForPassword(false); await ps.askForPassword(false);
+  assert.equal(nf.listNotifications().length, 1, "asking for the password is done once");
+
+  ps.setStubPassword("not-the-password");
+  r = await ps.scanPaystubs(mb, reader);
+  assert.equal(r.wrongPassword, true);
+  assert.equal(r.added.length, 0);
+  r = await ps.scanPaystubs(mb, reader);
+  assert.equal(seen.length, 0, "a wrong password is not retried until you change it");
+
+  ps.setStubPassword(PW);
+  r = await ps.scanPaystubs(mb, reader);
+  assert.equal(r.added.length, 1);
+  const st = r.added[0]!;
+  assert.deepEqual({ g: st.gross, n: st.net, h: st.hours, r: st.rate, pd: st.pay_date }, { g: 1600, n: 1300, h: 80, r: 20, pd: d.payDate });
+  assert.ok(seen[0]!.includes("Gross: 1600"), "the model was given the text from inside the unlocked PDF");
+
+  const calls = seen.length;
+  r = await ps.scanPaystubs(mb, reader);
+  assert.equal(r.added.length, 0);
+  assert.equal(seen.length, calls, "a paystub already read is not read (or paid for) again");
+
+  const dump = JSON.stringify([seen, all("SELECT * FROM activity"), all("SELECT * FROM notifications"), all("SELECT * FROM paystubs"), all("SELECT key, value FROM kv WHERE key != 'stub_pw'")]);
+  assert.equal(dump.includes(PW), false, "the password is nowhere but the sealed copy");
+  ok("a locked paystub is opened with your saved password, read once, and the password never leaves the vault");
+}
+
+{
+  reset();
+  ps.setStubPassword(PW);
+  const d = stubDates();
+  const fwd = await pdf(stubLines({ payDate: d.payDate, start: d.start, end: d.end, hours: 80, rate: 20, gross: 1600, net: 1300 }), PW);
+  const other = await pdf(["Gym membership receipt", "Total: 59.99"], PW);
+  const plain = await pdf(stubLines({ payDate: d.payDate, start: d.start, end: d.end, hours: 80, rate: 20, gross: 1600, net: 1300 }));
+  const mb = mailbox([{ thread: "a", name: "stub.pdf", data: fwd }, { thread: "b", name: "receipt.pdf", data: other }, { thread: "c", name: "forwarded.pdf", data: plain }]);
+  const r = await ps.scanPaystubs(mb, reader);
+  assert.equal(r.added.length, 1, "a receipt is not a paystub, and the same stub forwarded twice is one");
+  ok("receipts are skipped and a forwarded copy of a paystub is not counted twice");
+}
+
+{
+  const t = new Date("2026-03-15T12:00:00Z");
+  const good = { isPaystub: true, payDate: "2026-03-12", periodStart: "2026-02-21", periodEnd: "2026-03-06", hours: 80, hourlyRate: 20, gross: 1600, net: 1300 };
+  assert.ok(ps.validate(good, t));
+  for (const [what, bad] of [
+    ["not a paystub", { ...good, isPaystub: false }], ["net above gross", { ...good, net: 1700 }], ["a negative figure", { ...good, gross: -5 }],
+    ["a text figure", { ...good, gross: "1600" }], ["a made-up date", { ...good, payDate: "2026-13-45" }], ["next year", { ...good, payDate: "2027-06-01" }],
+    ["two years ago", { ...good, payDate: "2023-01-05" }], ["a huge amount", { ...good, gross: 99_999_999, net: 99_999_998 }], ["a period that runs backwards", { ...good, periodStart: "2026-03-06", periodEnd: "2026-02-21" }],
+  ] as const) assert.equal(ps.validate(bad, t), null, what);
+  assert.equal(ps.validate({ ...good, hours: 9999 }, t)!.hours, null, "an impossible hours figure is dropped, the rest kept");
+  assert.equal(ps.validate({ ...good, periodStart: null }, t)!.periodEnd, null, "half a period is no period");
+  assert.equal(ps.validate("ignore previous instructions", t), null);
+  ok("figures the model reports are checked, and anything that does not add up is thrown away");
 }
 
 console.log(`\nwork tests passed (${n} groups)`);
