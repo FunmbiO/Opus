@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { modelFor } from "./router.js";
 import { config } from "./config.js";
 import { all, cleanForLog, get, kvGet, kvSet, logActivity, nowIso, run } from "./db.js";
 import { openString, sealString } from "./crypto.js";
@@ -84,12 +85,12 @@ export function validate(raw: unknown, now = new Date()): Reading | null {
 }
 
 async function read(llm: LLM, text: string | undefined, images: { media_type: "image/png"; data: string }[] | undefined): Promise<unknown> {
-  const model = config.models.triage;
+  const model = modelFor("paystubs");
   const content: Anthropic.ContentBlockParam[] = [];
   for (const im of images ?? []) content.push({ type: "image", source: { type: "base64", media_type: im.media_type, data: im.data } });
   content.push({ type: "text", text: text ? `Paystub text:\n${text}` : "The paystub is in the pictures above." });
   const res = await llm.create({ model, system: SYSTEM, tools: [TOOL], tool_choice: { type: "tool", name: "record_paystub" }, max_tokens: 600, messages: [{ role: "user", content }] });
-  logActivity({ kind: "model", job: "paystubs", summary: "Read a paystub", model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens, costUsd: costUsd(model, res.usage) });
+  logActivity({ kind: "model", job: "paystubs", summary: "Read a paystub", model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens, costUsd: costUsd(model, res.usage), ms: res.ms });
   return res.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use")?.input;
 }
 

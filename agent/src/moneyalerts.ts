@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { modelFor } from "./router.js";
 import { all, cleanForLog, get, kvGet, kvSet, logActivity, nowIso, run } from "./db.js";
 import { config } from "./config.js";
 import { checkBudget, costUsd } from "./cost.js";
@@ -192,13 +193,13 @@ export async function judge(llm: LLM, events: MoneyEvent[], context: Record<stri
   const out = new Map<string, { level: Level; why: string }>();
   if (events.length === 0) return out;
   if ((await checkBudget()).blocked) return out;
-  const model = config.models.triage;
+  const model = modelFor("moneytriage");
   const ids = events.map((_, i) => `e${i + 1}`);
   const res = await llm.create({
     model, system: SYSTEM, tools: [TOOL], tool_choice: { type: "tool", name: "record_importance" }, max_tokens: 1200,
     messages: [{ role: "user", content: JSON.stringify({ context, events: events.map((e, i) => ({ id: ids[i], what: e.what, ...e.facts, signals: e.signals, lowestAllowed: e.floor })) }) }],
   });
-  logActivity({ kind: "model", job: "moneytriage", summary: `Judged ${events.length} money event${events.length === 1 ? "" : "s"}`, model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens, costUsd: costUsd(model, res.usage) });
+  logActivity({ kind: "model", job: "moneytriage", summary: `Judged ${events.length} money event${events.length === 1 ? "" : "s"}`, model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens, costUsd: costUsd(model, res.usage), ms: res.ms });
   const call = res.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
   const items = (call?.input as { items?: { id?: unknown; level?: unknown; why?: unknown }[] } | undefined)?.items;
   if (!Array.isArray(items)) return out;

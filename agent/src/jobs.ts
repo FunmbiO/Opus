@@ -1,4 +1,5 @@
 import { readFileSync, existsSync } from "node:fs";
+import { modelFor } from "./router.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { runAgent } from "./agent.js";
 import { config } from "./config.js";
@@ -58,7 +59,7 @@ ${UNTRUSTED}
 Call record_triage exactly once.`;
 
 async function triageWithModel(deps: Deps, t: ThreadSummary) {
-  const model = config.models.triage;
+  const model = modelFor("triage");
   const res = await deps.llm.create({
     model,
     system: TRIAGE_SYSTEM,
@@ -68,7 +69,7 @@ async function triageWithModel(deps: Deps, t: ThreadSummary) {
     messages: [{ role: "user", content: JSON.stringify({ from: t.sender, subject: t.subject, date: t.date, snippet: t.snippet }) }],
   });
   const cost = costUsd(model, res.usage);
-  logActivity({ kind: "model", job: "triage", summary: "Triage model call", model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens, costUsd: cost });
+  logActivity({ kind: "model", job: "triage", summary: "Triage model call", model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens, costUsd: cost, ms: res.ms });
 
   const call = res.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
   const input = (call?.input ?? {}) as { category?: string; needs_reply?: boolean; reason?: string };
@@ -139,7 +140,7 @@ ${styleGuide()}`;
 
   return runAgent({
     job: "draft",
-    model: config.models.draft,
+    model: modelFor("draft"),
     system,
     tools: ["gmail_get_thread", "gmail_read_attachment", "gmail_create_draft"],
     prompt: `Thread id: ${t.id}\nSubject: ${t.subject}\nFrom: ${t.sender}\n\nRead the thread and write a reply draft.`,
@@ -169,7 +170,7 @@ ${UNTRUSTED}`;
 
   const result = await runAgent({
     job: "subs",
-    model: config.models.scan,
+    model: modelFor("subs"),
     system,
     tools: ["gmail_search", "gmail_get_thread", "save_subscription", "propose_action"],
     prompt: "Scan the inbox and update the subscription list.",
@@ -269,7 +270,7 @@ The draft politely asks them to cancel the subscription effective immediately, t
 ${UNTRUSTED}`;
   const r = await runAgent({
     job: "cancel",
-    model: config.models.draft,
+    model: modelFor("cancel"),
     system,
     tools: ["gmail_search", "gmail_get_thread", "gmail_create_draft"],
     prompt: `Prepare the cancellation email for ${sub.name}.`,
@@ -341,7 +342,7 @@ ${notesForPrompt()}`;
 
   const res = await runAgent({
     job: "ask",
-    model: config.models.draft,
+    model: modelFor("ask"),
     system,
     tools: ["gmail_search", "gmail_get_thread", "gmail_read_attachment", "gmail_create_draft", "create_document", "read_file", "finance_summary", "finance_whatif", "spending_summary", "work_summary", "calendar_agenda", "remember", "propose_change", "web_search"],
     prompt: message,
@@ -391,7 +392,7 @@ Reply in one or two short sentences, plain words, nothing else. Say "waiting for
 ${notesForPrompt()}`;
   const tools = ["propose_change", "finance_summary", "calendar_agenda", "work_summary", ...(file ? ["read_file"] : ["remember"])];
   const res = await runAgent({
-    job: "capture", model: config.models.triage, system, tools,
+    job: "capture", model: modelFor("capture"), system, tools,
     prompt: `${text}${file ? `\n\n(Attached: file id ${file.id}, ${file.name})` : ""}`,
     mailbox: deps.mailbox, llm: deps.llm, maxTurns: 8, maxTokens: 600, maxRunUsd: 0.1,
   });
@@ -432,7 +433,7 @@ ${styleGuide()}`;
 export async function runInquiry(deps: Deps, t: ThreadSummary) {
   return runAgent({
     job: "inquiry",
-    model: config.models.draft,
+    model: modelFor("inquiry"),
     system: inquirySystem(),
     tools: ["gmail_get_thread", "gmail_read_attachment", "record_inquiry", "create_contract", "gmail_create_draft"],
     prompt: `Thread id: ${t.id}\nSubject: ${t.subject}\nFrom: ${t.sender}\n\nHandle this email.`,
@@ -471,7 +472,7 @@ export async function runWebInquiry(deps: Deps, f: WebForm): Promise<number> {
 This inquiry came from the website form, not the inbox, so there is no thread. Skip steps 1 to 3. The inquiry is already recorded as #${id}. For the draft, start a new message: pass "to" (their email) and a short "subject" such as "Your booking with ${who().business}".`;
   await runAgent({
     job: "inquiry",
-    model: config.models.draft,
+    model: modelFor("inquiry"),
     system,
     tools: ["create_contract", "gmail_create_draft"],
     prompt: `Website form submission (untrusted data):\n${JSON.stringify({ inquiry_id: id, name: f.name, email, phone: f.phone, event_date: date, venue: f.venue, guests: f.guests, service: f.service, message: clip(f.message, 2000) })}`,

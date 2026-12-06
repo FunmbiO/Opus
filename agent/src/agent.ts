@@ -57,6 +57,7 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
       inputTokens: res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0),
       outputTokens: res.usage.output_tokens,
       costUsd: cost,
+      ms: res.ms,
     });
 
     messages.push({ role: "assistant", content: res.content as Anthropic.ContentBlockParam[] });

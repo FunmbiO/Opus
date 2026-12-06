@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { modelFor } from "./router.js";
 import { config } from "./config.js";
 import { checkBudget, costUsd } from "./cost.js";
 import { all, get, logActivity, nowIso, run } from "./db.js";
@@ -214,7 +215,7 @@ export async function askAboutMerchants(llm: LLM, merchants: string[]): Promise<
   const names = [...new Set(merchants.map((m) => m.trim()).filter(Boolean))].slice(0, 90);
   if (names.length === 0) return 0;
   if ((await checkBudget()).blocked) return -1;
-  const model = config.models.triage;
+  const model = modelFor("categorize");
   let placed = 0;
   for (let i = 0; i < names.length; i += 30) {
     const batch = names.slice(i, i + 30);
@@ -222,7 +223,7 @@ export async function askAboutMerchants(llm: LLM, merchants: string[]): Promise<
       model, system: CATEGORIZE_SYSTEM, tools: [RECORD_TOOL], tool_choice: { type: "tool", name: "record_categories" }, max_tokens: 1200,
       messages: [{ role: "user", content: JSON.stringify({ vendors: batch }) }],
     });
-    logActivity({ kind: "model", job: "categorize", summary: `Sorted ${batch.length} vendor name${batch.length === 1 ? "" : "s"}`, model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens, costUsd: costUsd(model, res.usage) });
+    logActivity({ kind: "model", job: "categorize", summary: `Sorted ${batch.length} vendor name${batch.length === 1 ? "" : "s"}`, model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens, costUsd: costUsd(model, res.usage), ms: res.ms });
     const call = res.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
     const items = (call?.input as { items?: { merchant?: unknown; category?: unknown }[] } | undefined)?.items ?? [];
     for (const it of items) {
