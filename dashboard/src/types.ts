@@ -95,6 +95,7 @@ export interface State {
   finance: Finance;
   money: Money;
   pay: Pay;
+  work: Work;
   files: FileItem[];
   notes: Note[];
   backup: { lastAt: string | null; count: number; folder: string };
@@ -120,3 +121,24 @@ export type Pay =
       until: { days: number; billsBefore: { name: string; amount: number; date: string }[]; billsTotal: number; safe: number | null; perDay: number | null; tight: boolean } | null;
       monthEnd: { projectedLeft: number; onTrack: boolean; basis: "pace" } | null;
     };
+
+export interface WorkShift { id: number; date: string; from: string; to: string | null; hours: number; edited: boolean; source: string }
+export type StubVerdict = "match" | "under" | "over" | "unchecked";
+export interface WorkStub {
+  id: string; payDate: string; period: { start: string; end: string; payday: string }; hours: number | null; gross: number; net: number;
+  expectedHours: number; expectedGross: number | null; verdict: StubVerdict; summary: string; reasons: string[];
+  deposit: { amount: number; date: string } | null; depositDiff: number | null;
+}
+/** Hours at work, what they should pay, and how your paystubs compared. Never holds the paystub password or the phone's key. */
+export interface Work {
+  place: string; rate: number | null; rateSource: "you" | "paystub" | null; otAfter: number | null; otMult: number;
+  lagDays: number; lagSource: "you" | "paystub" | "assumed"; roundMin: 0 | 5 | 6 | 10 | 15; stubFrom: string;
+  tracker: { set: boolean; user: string; lastEventAt: string | null };
+  stubPassword: boolean; lastScan: string | null;
+  open: { id: number; since: string; date: string; from: string } | null;
+  pending: (WorkShift & { forgotten: boolean })[];
+  recent: WorkShift[];
+  current: { period: { start: string; end: string; payday: string }; expected: { hours: number; regular: number; overtime: number; gross: number | null; shifts: number; pendingHours: number; pendingShifts: number }; estimatedNet: number | null } | null;
+  netShare: number | null;
+  stubs: WorkStub[];
+}

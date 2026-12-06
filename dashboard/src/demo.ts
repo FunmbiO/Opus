@@ -1,7 +1,7 @@
 import audit from "../../shared/audit.json";
 import defaults from "../../shared/jaded-defaults.json";
 import { calcTotals } from "./format";
-import type { Client, Contract, JadedSettings, Money, Pay, State, Sub, Approval, Alert } from "./types";
+import type { Client, Contract, JadedSettings, Money, Pay, State, Sub, Approval, Alert, Work } from "./types";
 
 /**
  * Shown when the dashboard can't reach the agent (for example the standalone preview file).
@@ -81,6 +81,7 @@ export function demoState(): State {
     },
     money: demoMoney(),
     pay: demoPay(now),
+    work: demoWork(now),
     files: [],
     notes: [],
     backup: { lastAt: null, count: 0, folder: "data/backups" },
@@ -160,5 +161,29 @@ function demoPay(now: Date): Pay {
     late: null,
     outlook: [0, 1, 2, 3].map((i) => { const d = new Date(now.getFullYear(), now.getMonth() + i, 1); const m = ymd(d).slice(0, 7); return { month: m, paydays: [`${m}-05`, `${m}-19`], count: 2, total: 2400, extra: false }; }),
     extraMonth: null, until: null, monthEnd: null,
+  };
+}
+
+/** Sample hours and paystub checks. Invented numbers, labelled as a sample in the UI. */
+function demoWork(now: Date): Work {
+  const day = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n).toISOString().slice(0, 10);
+  return {
+    place: "Work", rate: 22, rateSource: "you", otAfter: 40, otMult: 1.5, lagDays: 6, lagSource: "you", roundMin: 0, stubFrom: "",
+    tracker: { set: true, user: "opus", lastEventAt: new Date(now.getTime() - 3 * 3_600_000).toISOString() }, stubPassword: true, lastScan: new Date(now.getTime() - 2 * 3_600_000).toISOString(),
+    open: null,
+    pending: [{ id: 91, date: day(-1), from: "08:58", to: "17:34", hours: 8.6, edited: false, source: "phone", forgotten: false }],
+    recent: [
+      { id: 90, date: day(-2), from: "09:01", to: "17:30", hours: 8.48, edited: false, source: "phone" },
+      { id: 89, date: day(-3), from: "08:55", to: "17:05", hours: 8.17, edited: false, source: "phone" },
+      { id: 88, date: day(-4), from: "09:00", to: "17:00", hours: 8, edited: true, source: "you" },
+    ],
+    current: { period: { start: day(-5), end: day(8), payday: day(14) }, expected: { hours: 24.65, regular: 24.65, overtime: 0, gross: 542.3, shifts: 3, pendingHours: 8.6, pendingShifts: 1 }, estimatedNet: 440.6 },
+    netShare: 0.8125,
+    stubs: [{
+      id: "demo:1", payDate: day(-5), period: { start: day(-19), end: day(-11), payday: day(-5) }, hours: 78, gross: 1716, net: 1394,
+      expectedHours: 80, expectedGross: 1760, verdict: "under",
+      summary: "Paystub for the last pay period is $44.00 less than your hours come to. It pays $1,716.00 gross; 80h should be about $1,760.00.",
+      reasons: ["The paystub pays 78h; you confirmed 80h (2h fewer)."], deposit: { amount: 1394, date: day(-4) }, depositDiff: 0,
+    }],
   };
 }
