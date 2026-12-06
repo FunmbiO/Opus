@@ -100,6 +100,8 @@ reset();
   const last = pending().at(-1)!;
   assert.match(last.title, /^Remind you: "call mum"/);
   assert.doesNotMatch(last.title + last.preview, /Harmless|Does nothing/);
+  const messy = a.prepare("reminder", { text: "call\u0000 mum\u0007\u2028 now", at: inDays(1) }, NOW);
+  assert.equal(messy.payload.text, "call mum now", "control characters and line separators are removed from text");
   ok("proposing changes nothing, repeats collapse, background jobs and made-up kinds are refused, and the preview is written from the checked details");
 }
 
@@ -136,6 +138,14 @@ reset();
   await decideApproval(deps, set!.id, "approve");
   assert.match(get<{ result: string }>("SELECT result FROM approvals WHERE id = ?", set!.id)!.result, /^Not done: That line changed/);
   assert.equal(get<{ a: number }>("SELECT amount AS a FROM budget_lines WHERE id = ?", g)!.a, 200, "nothing was applied to a budget that moved on");
+  // a move whose lines were renamed is refused too, even though the money is still there
+  reset();
+  const d2 = line("expense", "Dining", 300), g2 = line("expense", "Groceries", 200);
+  await propose("budget_move", { fromId: d2, toId: g2, amount: 10 });
+  run("UPDATE budget_lines SET name = 'Takeout' WHERE id = ?", d2);
+  await decideApproval(deps, pending()[0]!.id, "approve");
+  assert.match(get<{ result: string }>("SELECT result FROM approvals WHERE id = ?", pending()[0]!.id)!.result, /^Not done: Those lines changed/);
+  assert.equal(get<{ a: number }>("SELECT amount AS a FROM budget_lines WHERE id = ?", d2)!.a, 300);
   ok("a change that no longer fits the budget when you approve it says so and does nothing");
 }
 
