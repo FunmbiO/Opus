@@ -19,6 +19,8 @@ export interface LLMResponse {
   content: Anthropic.ContentBlock[];
   stop_reason: string | null;
   usage: Usage;
+  /** How long the call took, filled in by makeLLM. */
+  ms?: number;
 }
 
 /** The only thing the rest of the app knows about the model. Real and mock both implement it. */
@@ -26,15 +28,20 @@ export interface LLM {
   create(req: LLMRequest): Promise<LLMResponse>;
 }
 
+/** Wraps a model so every answer says how long it took. */
+export function timed(inner: LLM): LLM {
+  return { async create(req) { const t0 = Date.now(); const res = await inner.create(req); return { ...res, ms: Date.now() - t0 }; } };
+}
+
 export function makeLLM(): LLM {
-  if (config.mock) return mockLLM();
+  if (config.mock) return timed(mockLLM());
 
   if (!config.anthropicKey) {
     throw new Error("ANTHROPIC_API_KEY is not set. Copy .env.example to .env and add your key, or run the :mock commands.");
   }
   const client = new Anthropic({ apiKey: config.anthropicKey });
 
-  return {
+  return timed({
     async create(req) {
       const res = await client.messages.create({
         model: req.model,
@@ -56,5 +63,5 @@ export function makeLLM(): LLM {
         },
       };
     },
-  };
+  });
 }

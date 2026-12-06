@@ -350,6 +350,7 @@ addColumn("notifications", "ref_label", "TEXT");
 addColumn("notifications", "level", "TEXT");   // urgent | notify | quiet (money alerts only)
 addColumn("notes", "kind", "TEXT NOT NULL DEFAULT 'fact'");   // fact | preference | rule
 addColumn("notes", "updated_at", "TEXT");
+addColumn("activity", "ms", "INTEGER NOT NULL DEFAULT 0");   // how long a model call took, for the Models panel
 addColumn("approvals", "payload", "TEXT");     // the exact action, as validated JSON (reminder, budget change, calendar event)
 addColumn("approvals", "preview", "TEXT");     // what approving will do, written by Opus code from the payload, not by the model
 
@@ -381,6 +382,8 @@ export interface ActivityInput {
   inputTokens?: number;
   outputTokens?: number;
   costUsd?: number;
+  /** Milliseconds the model call took. */
+  ms?: number;
 }
 
 /**
@@ -392,8 +395,8 @@ export const cleanForLog = (v: string, max = 500) => v.replace(/[\u0000-\u001f\u
 /** Every action the agent takes goes through here. This is the audit trail. */
 export function logActivity(a: ActivityInput) {
   run(
-    `INSERT INTO activity (ts, kind, job, tool, summary, model, input_tokens, output_tokens, cost_usd)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO activity (ts, kind, job, tool, summary, model, input_tokens, output_tokens, cost_usd, ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     nowIso(),
     a.kind,
     a.job,
@@ -403,5 +406,6 @@ export function logActivity(a: ActivityInput) {
     a.inputTokens ?? 0,
     a.outputTokens ?? 0,
     a.costUsd ?? 0,
+    Math.max(0, Math.round(a.ms ?? 0)),
   );
 }
