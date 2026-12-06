@@ -880,3 +880,31 @@ button, a, .chip, .btn, .icon-btn, .nav-item, .rowbtn { touch-action: manipulati
 .rules { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: .86rem; }
 .rule-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px solid var(--hair); }
 @media (max-width: 760px) { .tune .textbtn, .rule-row .textbtn { min-height: 44px; } }
+
+/* ---- hours and pay ---- */
+.workcard .workbtns { display: flex; gap: 14px; flex-wrap: wrap; }
+.workline { margin: 0 0 12px; }
+.workcard h3.sect { margin: 18px 0 8px; }
+.workcard h3.sect small { font-weight: 600; color: var(--ink-3); margin-left: 6px; }
+.workshift { border: 1px solid var(--hair); padding: 12px 14px; margin-bottom: 8px; display: grid; gap: 10px; }
+.workshift-main { display: flex; flex-direction: column; gap: 2px; }
+.workshift-main span { color: var(--ink-2); }
+.workshift-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.workedit { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.workcard label { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; font-weight: 600; color: var(--ink-3); min-width: 0; }
+.workcard input, .workcard select { font: inherit; font-size: 1rem; min-height: 44px; padding: 8px 10px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); min-width: 0; width: 100%; }
+.workcard .payform { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; }
+.workstub { border-top: 1px solid var(--hair); padding: 12px 0; }
+.workstub p { margin: 6px 0 0; }
+.workstub ul { margin: 6px 0 0; padding-left: 20px; color: var(--ink-2); }
+.workstub-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.workrecent { margin-top: 12px; }
+.workrecent summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 650; }
+.workrecent ul { list-style: none; margin: 0; padding: 0; }
+.workrecent li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--hair); flex-wrap: wrap; }
+.worksetup { border: 1px solid var(--hair); padding: 14px 16px; margin-bottom: 14px; }
+.worksetup ol { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 6px; }
+.worksetup code, .keybox { font-family: var(--mono); font-size: .85rem; overflow-wrap: anywhere; word-break: break-all; }
+.keybox { display: block; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--gold-ink); background: var(--gold-soft); user-select: all; }
+.worksettings { margin-top: 8px; }
+.workcard h2 .sample { margin-left: 8px; vertical-align: middle; }

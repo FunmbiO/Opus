@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Contract, Draft, JadedSettings, State } from "./types";
-import { act, ApiError, bankLinkToken, load, openPdf, req, saveToken } from "./api";
+import { act, ApiError, bankLinkToken, load, makeTrackerKey, openPdf, req, saveToken } from "./api";
 import { forgetLink, openPlaid, rememberLink, savedLink } from "./plaid";
 import { Clients, type ClientActions, type Edit } from "./views/Clients";
 import { SignIn } from "./components/SignIn";
@@ -10,6 +10,7 @@ import { Subscriptions } from "./views/Subscriptions";
 import { Approvals } from "./views/Approvals";
 import { Activity } from "./views/Activity";
 import { Ask } from "./views/Ask";
+import type { WorkActions } from "./views/Work";
 import { Budget, type BudgetActions } from "./views/Budget";
 import type { MoneyActions } from "./views/Spending";
 import { Palette, type Command } from "./components/Palette";
@@ -284,6 +285,25 @@ export default function App() {
     ask: (q) => { setTab("ask"); setSeed(q); },
   };
 
+  const needsLive = s.mode === "demo" ? "Saving needs the live agent (npm run serve)." : "";
+  const workActions: WorkActions = {
+    busy,
+    saveSettings: (b) => exec("worksave", () => req("POST", "work/settings", b), demoNote, needsLive || "Saved"),
+    makeKey: async () => {
+      if (s.mode === "demo") { say(needsLive); return null; }
+      setBusy("workkey");
+      try { const r = await makeTrackerKey(); setS(r.state); return r.key; }
+      catch (e) { say(e instanceof Error ? e.message : "That didn't work. Try again."); return null; }
+      finally { setBusy(null); }
+    },
+    addShift: (b) => exec("workadd", () => req("POST", "work/shifts", b), demoNote, needsLive || "Shift added"),
+    confirm: (id, b) => exec(`shift${id}`, () => req("POST", `work/shifts/${id}/confirm`, b ?? {}), (p) => ({ ...p, work: { ...p.work, pending: p.work.pending.filter((x) => x.id !== id) } }), "Confirmed. It counts toward your pay."),
+    reject: (id) => exec(`shift${id}`, () => req("POST", `work/shifts/${id}/reject`, {}), (p) => ({ ...p, work: { ...p.work, pending: p.work.pending.filter((x) => x.id !== id) } }), "Left out of your pay."),
+    setStubPassword: (password) => exec("workpw", () => req("POST", "work/stub-password", { password }), demoNote, needsLive || "Saved. Opus will look for paystubs."),
+    clearStubPassword: () => exec("workpw", () => req("DELETE", "work/stub-password"), demoNote, needsLive || "Removed."),
+    scan: () => exec("workscan", () => req("POST", "run/paystubs"), demoNote, needsLive || "Looked through your email."),
+  };
+
   const moneyActions: MoneyActions = {
     link: bankLink,
     sync: () => exec("bank", () => req("POST", "bank/sync"), (p) => p, s.mode === "demo" ? "Needs the live agent." : "Checked for new purchases"),
@@ -370,7 +390,7 @@ export default function App() {
         {tab === "today" && <Today s={s} go={(t) => setTab(t)} dismissAlert={dismissAlert} runTriage={runTriage} busy={busy === "triage"} openDraft={setDraft} />}
         {tab === "clients" && <Clients s={s} a={clientActions} />}
         {tab === "ask" && <Ask s={s} onState={setS} seed={seed} clearSeed={() => setSeed("")} />}
-        {tab === "budget" && <Budget s={s} a={budgetActions} m={moneyActions} start={s.money.accounts.length > 0 || s.money.configured ? "spending" : "plan"} />}
+        {tab === "budget" && <Budget s={s} a={budgetActions} m={moneyActions} w={workActions} start={s.money.accounts.length > 0 || s.money.configured ? "spending" : "plan"} />}
         {tab === "subs" && <Subscriptions s={s} keep={keep} prepare={prepare} query={query} setQuery={setQuery} />}
         {tab === "approvals" && <Approvals s={s} decide={decide} undo={undo} busy={busy} />}
         {tab === "activity" && <Activity s={s} onState={setS} onSignedOut={refresh} />}

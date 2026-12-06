@@ -1,4 +1,5 @@
 import { PayCard } from "./Pay";
+import { WorkCard, type WorkActions } from "./Work";
 import { useState } from "react";
 import type { BudgetLine, Goal, GoalStatus, State } from "../types";
 import { longDate, money, monthName } from "../format";
@@ -25,7 +26,7 @@ export interface BudgetActions {
 const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(/[$,\s]/g, "")));
 
 /** One page, two views: what you spent (from your cards) and the plan (income, bills, goals). */
-export function Budget({ s, a, m, start }: { s: State; a: BudgetActions; m: MoneyActions; start: "spending" | "plan" }) {
+export function Budget({ s, a, m, w, start }: { s: State; a: BudgetActions; m: MoneyActions; w: WorkActions; start: "spending" | "plan" }) {
   const [view, setView] = useState<"spending" | "plan">(start);
   return (
     <div className="view">
@@ -34,6 +35,7 @@ export function Budget({ s, a, m, start }: { s: State; a: BudgetActions; m: Mone
         <button role="tab" aria-selected={view === "plan"} className={view === "plan" ? "chip on" : "chip"} onClick={() => setView("plan")}>Plan and goals</button>
       </div>
       <PayCard s={s} a={a} />
+      <WorkCard s={s} a={w} />
       {view === "spending" ? <Spending s={s} m={m} /> : <Plan s={s} a={a} />}
     </div>
   );

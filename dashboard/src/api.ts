@@ -144,6 +144,12 @@ export async function pushKey(): Promise<string> {
   return ((await res.json()) as { key: string }).key;
 }
 
+/** Makes a new key for OwnTracks. It is shown once; only a fingerprint stays on the server. */
+export async function makeTrackerKey(): Promise<{ key: string; state: State }> {
+  const r = await post("/api/work/tracker-key", {});
+  return { key: String(r.trackerKey), state: r as unknown as State };
+}
+
 export const signOutOthers = () => req("POST", "auth/logout-others");
 export const changePassword = (current: string, next: string) => req("POST", "auth/password", { current, next });
 
