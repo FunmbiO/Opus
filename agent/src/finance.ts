@@ -184,7 +184,7 @@ export function financeSummary(): string {
     `Free to spend after all of that: ${f.hasIncome ? `${fmt(f.left)} (about ${fmt(f.perDay)} a day for ${f.daysLeft} more days)` : "n/a"}`,
     ``,
     `Fixed costs:\n${f.fixedItems.map((x) => `- ${x.name}: ${fmt(x.monthly)}/month`).join("\n") || "- none"}`,
-    `Budget lines:\n${f.lines.map((l) => `- ${l.kind}: ${l.name} ${fmt(l.amount)}/month`).join("\n") || "- none"}`,
+    `Budget lines (id first, used when proposing a change):\n${f.lines.map((l) => `- id ${l.id}, ${l.kind}: ${l.name} ${fmt(l.amount)}/month`).join("\n") || "- none"}`,
     `Savings goals (Opus calculates the monthly amount from target and date):\n${f.goals.map((g) => `- ${g.name}: ${fmt(g.totalSaved)} of ${fmt(g.target)}${g.due ? `, due ${g.due}` : ", no date"}; this month ${fmt(g.plan)} needed; status ${g.status}. ${g.message}`).join("\n") || "- none"}`,
     paySummary(),
     `Charges due in the next 30 days:\n${f.upcoming.map((u) => `- ${u.date} ${u.name} ${fmt(u.amount)}`).join("\n") || "- none"}`,

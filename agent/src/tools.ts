@@ -10,6 +10,7 @@ import { mimeOf, readFile, saveFile } from "./files.js";
 import { financeSummary, financeWhatIf } from "./finance.js";
 import { spendingSummary } from "./spending.js";
 import { workSummary } from "./workstate.js";
+import { ACTION_KINDS, ActionError, prepare } from "./actions.js";
 import { addNote } from "./notes.js";
 
 /**
@@ -188,6 +189,19 @@ export const TOOL_DEFS: Record<string, Tool> = {
         notes: { type: "string", description: "Optional short note for the contract, only facts the client stated. Under 300 characters." },
       },
       required: ["inquiry_id", "package_id"],
+    },
+  },
+  propose_change: {
+    name: "propose_change",
+    description: "Ask the user to approve a change Opus can make for them: set a reminder, move money between two budget lines, change or add a budget line, or make a calendar file for an event. This does NOT do it. It puts it in the approval queue showing exactly what will happen, and only the user's tap makes it happen. Never tell the user it is done. Details by kind: reminder {text, at}; budget_move {fromId, toId, amount} (monthly dollars, ids from finance_summary); budget_set {id, amount}; budget_add {kind: expense|saving|income, name, amount}; calendar_event {title, start, end?, location?, notes?}. Dates are ISO with a time zone offset.",
+    input_schema: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: [...ACTION_KINDS] },
+        details: { type: "object", description: "The details for that kind." },
+        reason: { type: "string", description: "One short sentence on why, for the user." },
+      },
+      required: ["kind", "details", "reason"],
     },
   },
   propose_action: {
@@ -472,6 +486,23 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     );
     logActivity({ kind: "tool", job: ctx.job, tool: "save_subscription", summary: `Saved subscription: ${name}` });
     return { output: `Saved as ${id}.` };
+  },
+
+  async propose_change(ctx, input) {
+    // Only the chat the user types in can ask for changes, never a background job reading email or files.
+    if (ctx.job !== "ask" && ctx.job !== "capture") return { output: "Changes can only be proposed from a conversation with the user.", isError: true };
+    let p;
+    try { p = prepare(str(input.kind), input.details); }
+    catch (e) { if (e instanceof ActionError) return { output: e.message, isError: true }; throw e; }
+    const payload = JSON.stringify(p.payload);
+    if (get("SELECT id FROM approvals WHERE status = 'pending' AND kind = ? AND payload = ?", p.kind, payload)) return { output: "That is already waiting in the approval queue." };
+    if ((get<{ n: number }>("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND payload IS NOT NULL")?.n ?? 0) >= 15) return { output: "There are already 15 changes waiting for the user. Ask them to go through those first.", isError: true };
+    const id = `ap-${Date.now().toString(36)}-${all("SELECT id FROM approvals").length}`;
+    run("INSERT INTO approvals (id, kind, title, reason, subscription_id, status, created_at, payload, preview) VALUES (?, ?, ?, ?, NULL, 'pending', ?, ?, ?)",
+      id, p.kind, p.preview.slice(0, 160), str(input.reason, 300), nowIso(), payload, p.preview);
+    logActivity({ kind: "tool", job: ctx.job, tool: "propose_change", summary: `Added to your approval queue: ${p.preview}` });
+    await notify(`Needs your decision: ${p.preview}`, { kind: "approval", tab: "approvals" });
+    return { output: `Waiting in the user's approval queue: ${p.preview} It has NOT been done. Tell the user it needs their approval.` };
   },
 
   async propose_action(ctx, input) {
