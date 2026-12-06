@@ -83,6 +83,7 @@ export function classify(method: string, path: string): Route {
   if (method === "POST" && path === "/api/files/upload") return { name: "upload", limit: { max: 10, windowMs: MIN }, ai: false };
   if (method === "POST" && path === "/api/inquiries/ingest") return { name: "ingest", limit: { max: 20, windowMs: MIN }, ai: true };
   if (method === "POST" && (path === "/api/ask" || /^\/api\/run\//.test(path) || /^\/api\/approvals\/[^/]+\/approve$/.test(path))) return { name: "ai", limit: { max: 12, windowMs: MIN }, ai: true };
+  if (method === "POST" && path === "/api/capture") return { name: "capture", limit: { max: 10, windowMs: MIN }, ai: true };
   if (method === "POST" && path === "/api/owntracks") return { name: "owntracks", limit: { max: 60, windowMs: MIN }, ai: false };
   if (method === "POST" && path === "/api/work/stub-password") return { name: "unlock", limit: { max: 10, windowMs: MIN }, ai: false };
   if (method === "POST" && path === "/api/push/test") return { name: "push-test", limit: { max: 5, windowMs: MIN }, ai: false };
