@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+### Hours and pay
+- **Hours from your phone.** OwnTracks has a circle around your work and tells Opus only when you arrive and when you leave. No position is ever received, stored or logged. Each shift asks "Is this right?" and only confirmed shifts count. Drive-bys under 10 minutes are dropped, a quick return continues the same shift, and a shift that never ended asks you instead of guessing.
+- **What you should be paid.** Confirmed hours times your rate for each pay period, with weekly overtime (default after 40 hours at 1.5x) and optional rounding. After-tax is an estimate learned from your paystubs.
+- **Paystubs read from your email.** Opus opens the locked PDF with a password you save once (sealed on your server, never shown to the AI, the log or the page), reads six figures, checks every one, and compares the paystub with your hours and with the deposit that lands in your bank. Under, over or matching, with the working shown. Each is told once.
+- Ask can answer "how many hours have I worked and what should I be paid?". The payday alert says what your confirmed hours come to.
+- New card on the Budget page, `docs/WORK.md`, `npm run test:work`, and a security test that the phone's key opens nothing else.
+
 ### Logo (redesigned)
 - New mark: a fine open ring with the Opus car driving through the gap, in front of the ring's thin side and behind its thick left stroke. Gold with a metallic highlight and an ember tail. Drawn by `dashboard/scripts/make-logo.mjs` from the car outline in `CarMark.tsx`; replaces the diamond and the earlier script O.
 - Updated everywhere: nav, boot animation, orbit centre, favicon, iPhone and Android icons, and launch screens. `npm run check:logo` keeps the generated files honest.

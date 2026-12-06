@@ -28,6 +28,8 @@ The live app stays private. For a portfolio, deploy the sample-data demo: [docs/
 ## Approval queue
 Alerts reach your phone as push notifications (and a bell inside Opus), with quiet hours and a lock-screen privacy option. See [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md).
 
+Opus can also count your hours at work from your phone (OwnTracks tells it only when you arrive and leave), work out what you should be paid, read your locked paystub from email and tell you if the paystub or the deposit is under or over. See [docs/WORK.md](docs/WORK.md).
+
 Anything with consequences waits in the queue for you. Approving only makes Opus write the steps; it never cancels or sends for you. Keys: `j`/`k` move, `a` approve, `d` not now, `u` undo, `Enter` details. See [docs/approval-queue.md](docs/approval-queue.md).
 
 ## Cost

@@ -79,3 +79,15 @@ bodies, forged forwarding headers, and floods. Each protection was also broken o
 ## Reporting a problem
 If you find a vulnerability, please use GitHub's private "Report a vulnerability" option on the repository's Security tab
 instead of opening a public issue.
+
+## Hours, paystubs and the one password Opus keeps
+
+- **The phone's key** (OwnTracks) is made on the server, shown once and stored only as a SHA-256 fingerprint. It opens one
+  door, `POST /api/owntracks`, which can only record "arrived" or "left" for the circle you named. It reads no state, changes
+  nothing else, and your dashboard login does not work on that door. Positions in the message are dropped before storage.
+- **The paystub password** is the one password Opus stores for you, because opening a locked PDF on its own needs it. It is
+  sealed with the same key as your bank token, used only to open paystub PDFs, and is never sent to the model, logged,
+  put in the dashboard state or shown again. You can remove it at any time. Attachments you unlock by hand from Ask are
+  still never stored.
+- **Figures from a paystub are checked before they are trusted** (real recent dates, net not above gross, sensible
+  ranges). The paystub text is untrusted data and the model that reads it can only record those figures.
