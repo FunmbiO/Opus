@@ -10,7 +10,8 @@ import { mimeOf, readFile, saveFile } from "./files.js";
 import { financeSummary, financeWhatIf } from "./finance.js";
 import { spendingSummary } from "./spending.js";
 import { workSummary } from "./workstate.js";
-import { ACTION_KINDS, ActionError, prepare } from "./actions.js";
+import { agendaText } from "./calendar.js";
+import { ACTION_KINDS, ActionError, perform, prepare } from "./actions.js";
 import { addNote, updateNote } from "./notes.js";
 
 /**
@@ -110,6 +111,11 @@ export const TOOL_DEFS: Record<string, Tool> = {
     name: "work_summary",
     description: "Read the user's hours at work (from his phone), what he should be paid for the current pay period, shifts waiting for his confirmation, and how his last paystubs compared with his hours and with his bank deposits. Read only. Report the figures as given and say when something is an estimate.",
     input_schema: { type: "object", properties: {} },
+  },
+  calendar_agenda: {
+    name: "calendar_agenda",
+    description: "Read what is on the user's calendar over the next N days (default 7, up to 60). Read only. If no calendar is connected it says so.",
+    input_schema: { type: "object", properties: { days: { type: "number" } } },
   },
   remember: {
     name: "remember",
@@ -460,6 +466,12 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     return { output: spendingSummary({ since: typeof i.since === "string" ? i.since : undefined, category: typeof i.category === "string" ? i.category : undefined, merchant: typeof i.merchant === "string" ? i.merchant : undefined }) };
   },
 
+  async calendar_agenda(ctx, input) {
+    logActivity({ kind: "tool", job: ctx.job, tool: "calendar_agenda", summary: "Read your calendar" });
+    const n = Number(input.days);
+    return { output: agendaText(new Date(), Number.isFinite(n) ? n : 7) };
+  },
+
   async work_summary(ctx) {
     logActivity({ kind: "tool", job: ctx.job, tool: "work_summary", summary: "Read your hours and pay" });
     return { output: workSummary() };
@@ -507,6 +519,14 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     if (get("SELECT id FROM approvals WHERE status = 'pending' AND kind = ? AND payload = ?", p.kind, payload)) return { output: "That is already waiting in the approval queue." };
     if ((get<{ n: number }>("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND payload IS NOT NULL")?.n ?? 0) >= 15) return { output: "There are already 15 changes waiting for the user. Ask them to go through those first.", isError: true };
     const id = `ap-${Date.now().toString(36)}-${all("SELECT id FROM approvals").length}`;
+    // A reminder you just dictated is already your decision, and the worst it can do is buzz your phone. Everything else waits for a tap.
+    if (ctx.job === "capture" && p.kind === "reminder") {
+      const result = perform(p.kind, payload);
+      run("INSERT INTO approvals (id, kind, title, reason, subscription_id, status, result, created_at, decided_at, payload, preview) VALUES (?, ?, ?, ?, NULL, 'approved', ?, ?, ?, ?, ?)",
+        id, p.kind, p.preview.slice(0, 160), str(input.reason, 300), result, nowIso(), nowIso(), payload, p.preview);
+      logActivity({ kind: "tool", job: ctx.job, tool: "propose_change", summary: `Set from your capture: ${p.preview}` });
+      return { output: `Done: ${result}` };
+    }
     run("INSERT INTO approvals (id, kind, title, reason, subscription_id, status, created_at, payload, preview) VALUES (?, ?, ?, ?, NULL, 'pending', ?, ?, ?)",
       id, p.kind, p.preview.slice(0, 160), str(input.reason, 300), nowIso(), payload, p.preview);
     logActivity({ kind: "tool", job: ctx.job, tool: "propose_change", summary: `Added to your approval queue: ${p.preview}` });
