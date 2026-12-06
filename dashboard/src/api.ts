@@ -150,6 +150,12 @@ export async function makeTrackerKey(): Promise<{ key: string; state: State }> {
   return { key: String(r.trackerKey), state: r as unknown as State };
 }
 
+/** Makes a new key for quick capture from the phone. Shown once; only a fingerprint stays on the server. */
+export async function makeCaptureKey(): Promise<{ key: string; state: State }> {
+  const r = await post("/api/capture/key", {});
+  return { key: String(r.captureKey), state: r as unknown as State };
+}
+
 export const signOutOthers = () => req("POST", "auth/logout-others");
 export const changePassword = (current: string, next: string) => req("POST", "auth/password", { current, next });
 

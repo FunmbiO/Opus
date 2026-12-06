@@ -100,6 +100,10 @@ export interface State {
   pay: Pay;
   work: Work;
   reminders: { id: number; text: string; dueAt: string }[];
+  briefs: { id: number; kind: "morning" | "weekly"; ts: string; title: string; text: string }[];
+  briefPrefs: { morning: { on: boolean; time: string }; weekly: { on: boolean; day: number; time: string } };
+  calendar: { connected: boolean; host: string | null; synced: string | null; error: string | null };
+  capture: { set: boolean; lastAt: string | null };
   files: FileItem[];
   notes: Note[];
   backup: { lastAt: string | null; count: number; folder: string };
