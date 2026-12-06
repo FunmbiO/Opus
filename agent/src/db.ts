@@ -308,6 +308,17 @@ CREATE TABLE IF NOT EXISTS paystubs (
   net REAL NOT NULL,
   created_at TEXT NOT NULL
 );
+
+-- Things you asked Opus to remind you about. They are only created after you approve them in the queue.
+CREATE TABLE IF NOT EXISTS reminders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  text TEXT NOT NULL,
+  due_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'waiting',   -- waiting | fired | cancelled
+  created_at TEXT NOT NULL,
+  fired_at TEXT
+);
+CREATE INDEX IF NOT EXISTS reminders_due ON reminders (status, due_at);
 `);
 
 /** Adds a column to an existing table if it is not there yet (CREATE TABLE IF NOT EXISTS never changes an old table). */
@@ -319,6 +330,8 @@ addColumn("notifications", "why", "TEXT");     // one line on why Opus decided t
 addColumn("notifications", "ref", "TEXT");     // the shop this is about, so you can say "stop telling me about this one"
 addColumn("notifications", "ref_label", "TEXT");
 addColumn("notifications", "level", "TEXT");   // urgent | notify | quiet (money alerts only)
+addColumn("approvals", "payload", "TEXT");     // the exact action, as validated JSON (reminder, budget change, calendar event)
+addColumn("approvals", "preview", "TEXT");     // what approving will do, written by Opus code from the payload, not by the model
 
 export const nowIso = () => new Date().toISOString();
 
