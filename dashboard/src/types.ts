@@ -100,6 +100,7 @@ export interface State {
   pay: Pay;
   work: Work;
   reminders: { id: number; text: string; dueAt: string }[];
+  models: { fast: string; strong: string; totalUsd: number; jobs: { job: string; label: string; tier: "fast" | "strong"; model: string; changed: boolean; calls: number; avgMs: number | null; slowestMs: number | null; inTokens: number; outTokens: number; costUsd: number }[] };
   briefs: { id: number; kind: "morning" | "weekly"; ts: string; title: string; text: string }[];
   briefPrefs: { morning: { on: boolean; time: string }; weekly: { on: boolean; day: number; time: string } };
   calendar: { connected: boolean; host: string | null; synced: string | null; error: string | null };

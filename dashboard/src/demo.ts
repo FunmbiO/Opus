@@ -83,6 +83,13 @@ export function demoState(): State {
     pay: demoPay(now),
     work: demoWork(now),
     reminders: [],
+    models: { fast: "claude-haiku-4-5", strong: "claude-sonnet-5-5", totalUsd: 1.84, jobs: [
+      { job: "triage", label: "Sorting new mail", tier: "fast", model: "claude-haiku-4-5", changed: false, calls: 412, avgMs: 640, slowestMs: 2100, inTokens: 98000, outTokens: 14000, costUsd: 0.17 },
+      { job: "categorize", label: "Naming card vendors", tier: "fast", model: "claude-haiku-4-5", changed: false, calls: 31, avgMs: 910, slowestMs: 1800, inTokens: 12000, outTokens: 3000, costUsd: 0.03 },
+      { job: "capture", label: "Quick capture", tier: "fast", model: "claude-haiku-4-5", changed: false, calls: 9, avgMs: 1100, slowestMs: 2400, inTokens: 7000, outTokens: 900, costUsd: 0.01 },
+      { job: "ask", label: "Ask", tier: "strong", model: "claude-sonnet-5-5", changed: false, calls: 64, avgMs: 3900, slowestMs: 14000, inTokens: 260000, outTokens: 21000, costUsd: 0.74 },
+      { job: "draft", label: "Reply drafts", tier: "strong", model: "claude-sonnet-5-5", changed: false, calls: 38, avgMs: 4600, slowestMs: 9800, inTokens: 150000, outTokens: 17000, costUsd: 0.89 },
+    ] },
     briefs: [{ id: 1, kind: "morning", ts: now.toISOString(), title: "Good morning", text: "On today: 9:00 a.m.: Dentist; 6:00 p.m.: Gym.\nWaiting on your reply: a client: \"Wedding photos quote\" (4 days).\n2 changes to approve.\nCharges in the next three days: Mobile phone $62.50 in 2 days.\nSafe to spend: about $38 a day for the rest of the month.\nPayday is tomorrow." }],
     briefPrefs: { morning: { on: true, time: "07:30" }, weekly: { on: true, day: 0, time: "18:00" } },
     calendar: { connected: false, host: null, synced: null, error: null },
