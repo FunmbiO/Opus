@@ -32,7 +32,8 @@
     "test:money": "tsx scripts/money-test.ts",
     "test:work": "tsx scripts/work-test.ts",
     "test:actions": "tsx scripts/actions-test.ts",
-    "test:memory": "tsx scripts/memory-test.ts"
+    "test:memory": "tsx scripts/memory-test.ts",
+    "test:proactive": "tsx scripts/proactive-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",
