@@ -199,33 +199,54 @@ function UnlockCard({ req, onUnlocked, disabled }: { req: PasswordRequest; onUnl
   );
 }
 
-/** What Opus has learned about you. Every note is visible and deletable. */
+/** What Opus has learned about you. Every note is visible, editable and deletable. */
+const KIND_LABEL = { rule: "Rule", preference: "Preference", fact: "Fact" } as const;
 function NotesBox({ s, onState }: { s: State; onState: (st: State) => void }) {
   const [text, setText] = useState("");
+  const [kind, setKind] = useState<"fact" | "preference" | "rule">("fact");
+  const [editing, setEditing] = useState<number | null>(null);
+  const [draft, setDraft] = useState({ text: "", kind: "fact" as "fact" | "preference" | "rule" });
   const [err, setErr] = useState("");
   const live = s.mode === "live";
   const add = async () => {
     const t = text.trim();
     if (!t) return;
     setErr("");
-    try { onState(await req("POST", "notes", { text: t })); setText(""); } catch (e) { setErr(e instanceof Error ? e.message : "Could not save."); }
+    try { onState(await req("POST", "notes", { text: t, kind })); setText(""); } catch (e) { setErr(e instanceof Error ? e.message : "Could not save."); }
   };
+  const save = async (id: number) => {
+    setErr("");
+    try { onState(await req("PUT", `notes/${id}`, draft)); setEditing(null); } catch (e) { setErr(e instanceof Error ? e.message : "Could not save."); }
+  };
+  const order = { rule: 0, preference: 1, fact: 2 } as const;
+  const sorted = [...s.notes].sort((a, b) => order[a.kind] - order[b.kind] || b.id - a.id);
   return (
     <details className="filebox">
       <summary>What Opus knows about you ({s.notes.length})</summary>
-      <p className="hint">Tell Opus things like "I always want PDFs for clients" or "I get paid every second Thursday" in chat, or add them here. It uses these notes next time. Delete any you don't want kept. Passwords and account numbers are never saved.</p>
+      <p className="hint">Opus uses these every time you talk to it. A <b>rule</b> is something that must always or never happen ("never auto-pay rent"), a <b>preference</b> is how you like things done, a <b>fact</b> is something about your life or work. Tell Opus in chat, or add and edit them here. Passwords and account numbers are never saved.</p>
       <div className="rows tight">
-        {s.notes.map((n) => (
-          <div className="brow" key={n.id}>
-            <span className="bname">{n.text}<small className="soft"> {n.source === "chat" ? "saved from chat" : "you added"}</small></span>
-            {live && <button className="icon-btn" aria-label="Delete note" onClick={async () => { try { onState(await req("POST", `notes/${n.id}/remove`)); } catch { /* ignore */ } }}><Icon name="x" size={14} /></button>}
-          </div>
+        {sorted.map((n) => (
+          editing === n.id ? (
+            <form className="brow noteedit" key={n.id} onSubmit={(e) => { e.preventDefault(); void save(n.id); }}>
+              <input className="inp" value={draft.text} maxLength={200} aria-label="Note" onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
+              <select className="inp" value={draft.kind} aria-label="Kind" onChange={(e) => setDraft({ ...draft, kind: e.target.value as typeof draft.kind })}><option value="rule">Rule</option><option value="preference">Preference</option><option value="fact">Fact</option></select>
+              <button className="btn small primary" disabled={!draft.text.trim()}>Save</button>
+              <button type="button" className="btn small" onClick={() => setEditing(null)}>Cancel</button>
+            </form>
+          ) : (
+            <div className="brow" key={n.id}>
+              <span className="bname"><span className={`pill nk-${n.kind}`}>{KIND_LABEL[n.kind]}</span> {n.text}<small className="soft"> {n.source === "chat" ? "saved from chat" : "you added"}</small></span>
+              {live && <button className="textbtn" onClick={() => { setEditing(n.id); setDraft({ text: n.text, kind: n.kind }); }}>Edit</button>}
+              {live && <button className="icon-btn" aria-label="Delete note" onClick={async () => { try { onState(await req("POST", `notes/${n.id}/remove`)); } catch { /* ignore */ } }}><Icon name="x" size={14} /></button>}
+            </div>
+          )
         ))}
         {s.notes.length === 0 && <p className="empty">Nothing yet.</p>}
       </div>
       {live && (
         <form className="addrow" onSubmit={(e) => { e.preventDefault(); void add(); }}>
           <input className="inp" value={text} maxLength={200} onChange={(e) => setText(e.target.value)} placeholder="Add a note for Opus" aria-label="Add a note for Opus" />
+          <select className="inp" value={kind} aria-label="Kind of note" onChange={(e) => setKind(e.target.value as typeof kind)}><option value="fact">Fact</option><option value="preference">Preference</option><option value="rule">Rule</option></select>
           <button className="btn small primary" disabled={!text.trim()}><Icon name="plus" size={14} /> Add</button>
         </form>
       )}

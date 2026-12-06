@@ -913,3 +913,8 @@ button, a, .chip, .btn, .icon-btn, .nav-item, .rowbtn { touch-action: manipulati
 .reminders li { display: grid; grid-template-columns: minmax(120px, 190px) 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--hair); min-height: 44px; }
 .reminders li:first-child { border-top: 0; }
 @media (max-width: 640px) { .reminders li { grid-template-columns: 1fr auto; } .reminders li .when { grid-column: 1 / -1; } }
+
+.noteedit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.noteedit .inp:first-child { flex: 1 1 220px; min-width: 0; }
+.nk-rule { background: var(--gold-soft); color: var(--gold-ink); border-color: var(--gold-ink); }
+.addrow select.inp { max-width: 9rem; }

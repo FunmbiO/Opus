@@ -57,7 +57,8 @@ export interface Goal {
   history: GoalMonth[]; realisticMonthly: number | null; followThrough: number | null;
 }
 export interface Upcoming { id: string; name: string; amount: number; date: string; days: number }
-export interface Note { id: number; text: string; source: "you" | "chat"; createdAt: string }
+export type NoteKindName = "fact" | "preference" | "rule";
+export interface Note { id: number; text: string; source: "you" | "chat"; kind: NoteKindName; createdAt: string }
 export interface FixedItem { id: string; name: string; monthly: number; removable: boolean }
 export interface Charge { id: number; name: string; amount: number; charged: string | null; posted: string | null; subscriptionId: string | null; note: string }
 export interface Finance {
