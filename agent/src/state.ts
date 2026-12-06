@@ -1,4 +1,5 @@
 import { config } from "./config.js";
+import { routerStats } from "./router.js";
 import { getBriefPrefs, recentBriefs } from "./brief.js";
 import { calendarStatus } from "./calendar.js";
 import { captureSet, lastCapture } from "./capture.js";
@@ -103,6 +104,7 @@ export function buildState() {
     finance,
     money,
     work: buildWork(now),
+    models: routerStats(now),
     briefs: recentBriefs(4).map((b) => ({ id: b.id, kind: b.kind, ts: b.ts, title: b.title, text: b.text })),
     briefPrefs: getBriefPrefs(),
     calendar: calendarStatus(),

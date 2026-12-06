@@ -15,6 +15,7 @@ import { clearPay, PayError, setPay } from "./pay.js";
 import { captureAllowed, CaptureError, handleCapture, newCaptureKey } from "./capture.js";
 import { clearFeed, refreshCalendar, setFeed } from "./calendar.js";
 import { makeNow, setBriefPrefs } from "./brief.js";
+import { RouterError, setTier } from "./router.js";
 import { UnsafeUrl } from "./netsafe.js";
 import { addShift, confirmShift, newTrackerToken, onPhoneMessage, rejectShift, setWork, trackerAllowed, WorkError } from "./work.js";
 import { clearStubPassword, setStubPassword } from "./paystubs.js";
@@ -183,6 +184,12 @@ export function startServer(deps: Deps) {
 
         if (req.method === "GET" && path === "/api/state") return json(res, 200, buildState());
 
+        if (req.method === "PUT" && path === "/api/router") {
+          let b: Record<string, unknown>;
+          try { b = await readJson(req, 500); } catch { return json(res, 400, { error: "Bad request." }); }
+          try { setTier(String(b.job ?? ""), b.tier); } catch (e) { if (e instanceof RouterError) return json(res, 400, { error: e.message }); throw e; }
+          return json(res, 200, buildState());
+        }
         if (req.method === "POST" && path === "/api/capture/key") { const key = newCaptureKey(); return json(res, 200, { ...buildState(), captureKey: key }); }
         if (req.method === "PUT" && path === "/api/briefs/prefs") {
           let b: Record<string, unknown>;
