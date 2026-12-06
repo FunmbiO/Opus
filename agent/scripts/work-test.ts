@@ -158,4 +158,60 @@ reset();
 }
 function shiftRow(id: number) { return get<{ start_at: string; end_at: string | null }>("SELECT * FROM shifts WHERE id = ?", id)!; }
 
+// ---- what you should be paid ---------------------------------------------------------------------------------
+{
+  reset();
+  kvSet("pay", JSON.stringify({ anchor: "2026-03-12", everyDays: 14, amount: null, source: "you" }));
+  const now = new Date(at("2026-03-12", "12:00"));
+  assert.equal(w.lagDays().source, "assumed");
+  w.setWork({ lagDays: 6 });
+  const p = w.periods(now, TZ)!;
+  assert.deepEqual(p.current, { start: "2026-03-07", end: "2026-03-20", payday: "2026-03-26" });
+  assert.deepEqual(p.previous, { start: "2026-02-21", end: "2026-03-06", payday: "2026-03-12" });
+
+  assert.equal(w.expectedFor(p.current, TZ).gross, null, "no rate yet, no money figure");
+  w.setWork({ rate: 20 });
+  for (const d of ["2026-03-09", "2026-03-10", "2026-03-11", "2026-03-12", "2026-03-13"]) shift(at(d, "08:00"), at(d, "18:00"));
+  shift(at("2026-03-05", "09:00"), at("2026-03-05", "17:00"));
+  shift(at("2026-03-06", "09:00"), at("2026-03-06", "17:00"));
+  shift(at("2026-03-16", "08:00"), at("2026-03-16", "16:00"), "pending");
+  shift(at("2026-03-17", "08:00"), at("2026-03-17", "16:00"), "rejected");
+  const cur = w.expectedFor(p.current, TZ);
+  assert.deepEqual({ h: cur.hours, r: cur.regular, o: cur.overtime, g: cur.gross, ph: cur.pendingHours, ps: cur.pendingShifts, s: cur.shifts },
+    { h: 50, r: 40, o: 10, g: 1100, ph: 8, ps: 1, s: 5 });
+  const prev = w.expectedFor(p.previous, TZ);
+  assert.deepEqual({ h: prev.hours, o: prev.overtime, g: prev.gross }, { h: 16, o: 0, g: 320 });
+  ok("hours are counted by pay period, overtime by the week, and waiting or rejected shifts are not paid");
+
+  w.setWork({ otAfter: null });
+  assert.equal(w.expectedFor(p.current, TZ).gross, 1000, "no overtime rule: all at the plain rate");
+  w.setWork({ otAfter: 40, otMult: 2 });
+  assert.equal(w.expectedFor(p.current, TZ).gross, 1200);
+  w.setWork({ otMult: 1.5 });
+
+  run("DELETE FROM shifts");
+  shift(at("2026-03-10", "08:00"), at("2026-03-10", "16:07"));
+  assert.equal(w.expectedFor(p.current, TZ).hours, 8.12);
+  w.setWork({ roundMin: 15 });
+  assert.equal(w.expectedFor(p.current, TZ).hours, 8, "your employer's rounding is applied to each shift");
+  w.setWork({ roundMin: 0 });
+  ok("overtime can be off or a different multiple, and shifts can be rounded the way your employer does");
+
+  // A week that straddles the end of a pay period: overtime belongs to the days that went over, not to the whole week.
+  run("DELETE FROM shifts");
+  for (const d of ["2026-03-16", "2026-03-17", "2026-03-18", "2026-03-19", "2026-03-20", "2026-03-21"]) shift(at(d, "08:00"), at(d, "16:00")); // 8h x 6, Monday to Saturday
+  const end = w.expectedFor({ start: "2026-03-07", end: "2026-03-20" }, TZ);
+  assert.deepEqual({ h: end.hours, o: end.overtime }, { h: 40, o: 0 });
+  const next = w.expectedFor({ start: "2026-03-21", end: "2026-04-03" }, TZ);
+  assert.deepEqual({ h: next.hours, o: next.overtime }, { h: 8, o: 8 }, "Saturday's hours are all overtime and land in the next period");
+  ok("a week split by a pay period boundary puts overtime on the right side");
+
+  assert.throws(() => w.setWork({ rate: -5 }), /hourly rate/);
+  assert.throws(() => w.setWork({ place: "  " }), /circle/);
+  assert.throws(() => w.setWork({ roundMin: 7 }), /Rounding/);
+  assert.throws(() => w.setWork({ lagDays: 99 }), /0 to 30/);
+  assert.equal(w.getWork().rate, 20);
+  ok("bad settings are refused and leave the old ones alone");
+}
+
 console.log(`\nwork tests passed (${n} groups)`);
