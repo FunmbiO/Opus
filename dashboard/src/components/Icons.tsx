@@ -20,6 +20,7 @@ const P: Record<string, ReactElement> = {
   clients: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .6 3.2 2.3 3.5 5.2" /></>,
   file: <><path d="M6 3h8l4 4v14H6V3Z" /><path d="M14 3v4h4M9 12h6M9 16h6" /></>,
   plus: <><path d="M12 5v14M5 12h14" /></>,
+  mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>,
   lock: <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v2" /></>,
   wallet: <><path d="M3 8a2 2 0 0 1 2-2h12v3" /><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M16 14h2" /></>,
   x: <><path d="M6 6l12 12M18 6 6 18" /></>,

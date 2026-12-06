@@ -25,6 +25,7 @@ const DEMO_REPLY: Turn = {
 export function Ask({ s, onState, seed, clearSeed }: { s: State; onState: (st: State) => void; seed: string; clearSeed: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
+  const dictate = useDictation((t) => setText((x) => (x ? `${x} ${t}` : t)));
   const [busy, setBusy] = useState(false);
   const [attached, setAttached] = useState<Attached[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -134,6 +135,7 @@ export function Ask({ s, onState, seed, clearSeed }: { s: State; onState: (st: S
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <input ref={picker} type="file" hidden multiple accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.png,.jpg,.jpeg,.gif,.webp" onChange={(e) => attach(e.target.files)} />
         <button type="button" className="btn icon" aria-label="Attach a file" title="Attach a file (PDF, Word, Excel, CSV, text, image)" disabled={busy || uploading} onClick={() => picker.current?.click()}><Icon name="plus" size={18} /></button>
+        {dictate.supported && <button type="button" className={`btn icon${dictate.on ? " listening" : ""}`} aria-label={dictate.on ? "Stop listening" : "Dictate"} aria-pressed={dictate.on} title="Speak instead of typing" disabled={busy} onClick={dictate.toggle}><Icon name="mic" size={18} /></button>}
         <textarea
           value={text} rows={1} placeholder="Ask anything, or attach a file for Opus to read or rewrite…" aria-label="Message Opus"
           onChange={(e) => setText(e.target.value)}
@@ -253,4 +255,32 @@ function NotesBox({ s, onState }: { s: State; onState: (st: State) => void }) {
       {err && <p className="lock-err" role="alert">{err}</p>}
     </details>
   );
+}
+
+// ---- Dictation -------------------------------------------------------------------------------------------------------------
+// Uses the browser's own speech recognition when it has one (Safari on iPhone does). The words are typed into the box for you to
+// check before sending, and nothing is recorded or kept by Opus.
+interface Recog { lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null; start(): void; stop(): void }
+type RecogCtor = new () => Recog;
+const recogCtor = (): RecogCtor | null => {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as { SpeechRecognition?: RecogCtor; webkitSpeechRecognition?: RecogCtor };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+};
+function useDictation(onText: (t: string) => void) {
+  const [on, setOn] = useState(false);
+  const ref = useRef<Recog | null>(null);
+  const supported = recogCtor() !== null;
+  const toggle = () => {
+    if (on) { ref.current?.stop(); return; }
+    const C = recogCtor(); if (!C) return;
+    const r = new C();
+    r.lang = navigator.language || "en-CA"; r.interimResults = false; r.continuous = false;
+    r.onresult = (e) => { const t = Array.from(e.results).map((x) => x[0]?.transcript ?? "").join(" ").trim(); if (t) onText(t); };
+    r.onend = () => setOn(false); r.onerror = () => setOn(false);
+    ref.current = r; setOn(true);
+    try { r.start(); } catch { setOn(false); }
+  };
+  useEffect(() => () => { try { ref.current?.stop(); } catch { /* already stopped */ } }, []);
+  return { on, supported, toggle };
 }
