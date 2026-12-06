@@ -58,7 +58,7 @@ Set needs_reply to true only when a real person is waiting for an answer. Automa
 ${UNTRUSTED}
 Call record_triage exactly once.`;
 
-async function triageWithModel(deps: Deps, t: ThreadSummary) {
+export async function triageWithModel(deps: Deps, t: ThreadSummary) {
   const model = modelFor("triage");
   const res = await deps.llm.create({
     model,
