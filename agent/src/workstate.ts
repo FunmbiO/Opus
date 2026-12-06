@@ -31,3 +31,20 @@ export function buildWork(now = new Date()) {
   };
 }
 export type WorkState = ReturnType<typeof buildWork>;
+
+const usd = (n: number | null) => (n === null ? "unknown" : `$${n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+/** Plain text for Opus in chat: what the hours add up to and how the last paystubs compared. */
+export function workSummary(now = new Date()): string {
+  const w = buildWork(now);
+  const lines: string[] = [];
+  if (!w.tracker.set) lines.push("Hours tracking is not set up yet (OwnTracks key not made). Hours below come only from shifts typed in by hand.");
+  if (w.open) lines.push(`Currently at ${w.place} since ${w.open.from}.`);
+  if (w.pending.length) lines.push(`${w.pending.length} shift${w.pending.length === 1 ? "" : "s"} waiting for the user to confirm: ${w.pending.map((p) => `${p.date} ${p.from}${p.to ? `-${p.to}` : " (no end)"}`).join(", ")}. They are not counted yet.`);
+  if (w.current) {
+    const e = w.current.expected;
+    lines.push(`Current pay period ${w.current.period.start} to ${w.current.period.end}, payday ${w.current.period.payday}: ${e.hours}h confirmed (${e.overtime}h overtime), rate ${usd(w.rate)}, gross ${usd(e.gross)}${w.current.estimatedNet !== null ? `, about ${usd(w.current.estimatedNet)} after tax (estimated from earlier paystubs)` : ""}.${e.pendingHours ? ` Another ${e.pendingHours}h unconfirmed.` : ""}`);
+  } else lines.push("No pay schedule is known yet, so pay periods cannot be worked out.");
+  for (const s of w.stubs) lines.push(`Paystub ${s.payDate}: ${s.summary}${s.reasons.length && s.verdict !== "match" ? ` ${s.reasons.join(" ")}` : ""}${s.deposit ? ` Bank deposit ${usd(s.deposit.amount)} on ${s.deposit.date}.` : ""}`);
+  if (!w.stubs.length) lines.push(w.stubPassword ? "No paystubs read yet." : "No paystubs read yet; the paystub password has not been saved.");
+  return lines.join("\n");
+}

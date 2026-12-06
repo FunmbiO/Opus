@@ -9,6 +9,7 @@ import { buildDocument, DOC_TYPES, type DocType, type Sheet } from "./docs.js";
 import { mimeOf, readFile, saveFile } from "./files.js";
 import { financeSummary, financeWhatIf } from "./finance.js";
 import { spendingSummary } from "./spending.js";
+import { workSummary } from "./workstate.js";
 import { addNote } from "./notes.js";
 
 /**
@@ -103,6 +104,11 @@ export const TOOL_DEFS: Record<string, Tool> = {
     name: "spending_summary",
     description: "Read what the user actually spent on his cards: totals for today and the month, by category and vendor, and the latest purchases. Optional filters: since (YYYY-MM-DD, default the start of this month), category, merchant (part of a vendor name). Read only. Pending charges are included; transfers and card payments are not counted as spending.",
     input_schema: { type: "object", properties: { since: { type: "string" }, category: { type: "string" }, merchant: { type: "string" } } },
+  },
+  work_summary: {
+    name: "work_summary",
+    description: "Read the user's hours at work (from his phone), what he should be paid for the current pay period, shifts waiting for his confirmation, and how his last paystubs compared with his hours and with his bank deposits. Read only. Report the figures as given and say when something is an estimate.",
+    input_schema: { type: "object", properties: {} },
   },
   remember: {
     name: "remember",
@@ -429,6 +435,11 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     const i = (input ?? {}) as { since?: unknown; category?: unknown; merchant?: unknown };
     logActivity({ kind: "tool", job: ctx.job, tool: "spending_summary", summary: "Read your card spending" });
     return { output: spendingSummary({ since: typeof i.since === "string" ? i.since : undefined, category: typeof i.category === "string" ? i.category : undefined, merchant: typeof i.merchant === "string" ? i.merchant : undefined }) };
+  },
+
+  async work_summary(ctx) {
+    logActivity({ kind: "tool", job: ctx.job, tool: "work_summary", summary: "Read your hours and pay" });
+    return { output: workSummary() };
   },
 
   async finance_summary(ctx) {
