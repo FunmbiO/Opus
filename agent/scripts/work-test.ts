@@ -337,4 +337,134 @@ const stubDates = () => { const payDate = dayOffset(-3); const end = dayOffset(-
   ok("figures the model reports are checked, and anything that does not add up is thrown away");
 }
 
+// ---- does the paycheque match the hours? -----------------------------------------------------------------------
+const stubRow = (o: { id?: string; payDate: string; start?: string | null; end?: string | null; hours?: number | null; rate?: number | null; gross: number; net: number }) => {
+  const id = o.id ?? `s${Math.random().toString(36).slice(2, 8)}:1`;
+  run("INSERT INTO paystubs (id, thread_id, filename, pay_date, period_start, period_end, hours, rate, gross, net, created_at) VALUES (?, 't', 'x.pdf', ?, ?, ?, ?, ?, ?, ?, ?)",
+    id, o.payDate, o.start ?? null, o.end ?? null, o.hours ?? null, o.rate ?? null, o.gross, o.net, nowIso());
+  return get<import("../src/paystubs.js").Stub>("SELECT * FROM paystubs WHERE id = ?", id)!;
+};
+let txn = 0;
+const deposit = (date: string, amount: number) => {
+  run("INSERT OR IGNORE INTO bank_items (id, institution, access_token, cursor, created_at) VALUES ('i1', 'Bank', 'x', 'c', ?)", nowIso());
+  run("INSERT OR IGNORE INTO bank_accounts (id, item_id, name, mask, type, tracked, created_at) VALUES ('a1', 'i1', 'Chequing', '1', 'depository', 1, ?)", nowIso());
+  run("INSERT INTO transactions (id, account_id, date, amount, merchant, raw_name, category, category_source, pending, plaid_category, created_at, updated_at) VALUES (?, 'a1', ?, ?, 'ACME PAYROLL', 'ACME PAYROLL', 'Income', 'rule', 0, '', ?, ?)", `d${++txn}`, date, -amount, nowIso(), nowIso());
+};
+/** Ten days of eight hours inside the period of stubDates(). Overtime off so the arithmetic is plain: 80h x $20 = $1,600. */
+const tenDays = (status = "confirmed") => { const d = stubDates(); for (let i = 0; i < 10; i++) { const day = w.localDate(new Date(`${d.start}T12:00:00Z`).getTime() + (i + 1) * 86_400_000, TZ); shift(at(day, "08:00"), at(day, "16:00"), status); } };
+const setup = () => { reset(); const d = stubDates(); kvSet("pay", JSON.stringify({ anchor: d.payDate, everyDays: 14, amount: null, source: "you" })); w.setWork({ rate: 20, otAfter: null, lagDays: 6 }); tenDays(); return d; };
+
+{
+  const d = setup();
+  const same = wc.checkStub(stubRow({ payDate: d.payDate, start: d.start, end: d.end, hours: 80, rate: 20, gross: 1600, net: 1300 }));
+  assert.deepEqual({ v: same.verdict, h: same.expected.hours, g: same.expected.gross, hd: same.hoursDiff, gd: same.grossDiff }, { v: "match", h: 80, g: 1600, hd: 0, gd: 0 });
+  assert.match(same.summary, /matches your hours/);
+
+  const under = wc.checkStub(stubRow({ payDate: d.payDate, start: d.start, end: d.end, hours: 72, rate: 20, gross: 1440, net: 1170 }));
+  assert.equal(under.verdict, "under");
+  assert.equal(under.grossDiff, -160);
+  assert.match(under.summary, /\$160\.00 less/);
+  assert.ok(under.reasons.some((r) => /pays 72h; you confirmed 80h \(8h fewer\)/.test(r)), under.reasons.join("|"));
+
+  const over = wc.checkStub(stubRow({ payDate: d.payDate, start: d.start, end: d.end, hours: 84, rate: 20, gross: 1680, net: 1360 }));
+  assert.equal(over.verdict, "over");
+  assert.match(over.summary, /\$80\.00 more/);
+
+  assert.equal(wc.checkStub(stubRow({ payDate: d.payDate, start: d.start, end: d.end, hours: 80, rate: 20, gross: 1608, net: 1300 })).verdict, "match", "a few dollars of rounding is not a problem");
+  assert.equal(wc.checkStub(stubRow({ payDate: d.payDate, start: d.start, end: d.end, hours: 79.9, rate: 20, gross: 1598, net: 1300 })).verdict, "match", "a tenth of an hour is not a problem");
+  ok("a paystub is checked against your hours: match, under and over, with small differences forgiven and the gap explained");
+}
+
+{
+  const d = setup();
+  const noPeriod = wc.checkStub(stubRow({ payDate: d.payDate, hours: 80, gross: 1600, net: 1300 }));
+  assert.deepEqual(noPeriod.period, { start: d.start, end: d.end, payday: d.payDate }, "a stub that does not print its period gets one from your pay schedule");
+  assert.equal(noPeriod.verdict, "match");
+
+  w.setWork({ rate: 21 });
+  const diff = wc.checkStub(stubRow({ payDate: d.payDate, start: d.start, end: d.end, hours: 80, rate: 20, gross: 1600, net: 1300 }));
+  assert.equal(diff.verdict, "under", "you think you earn $21, the stub paid $20");
+  assert.ok(diff.reasons.some((r) => /rate is \$20\.00 an hour; yours is \$21\.00/.test(r)));
+
+  w.setWork({ rate: null });
+  const learned = wc.checkStub(stubRow({ payDate: d.payDate, start: d.start, end: d.end, hours: 80, rate: 20, gross: 1600, net: 1300 }));
+  assert.equal(learned.rateSource, "paystub");
+  assert.equal(learned.verdict, "match", "without a rate of your own, Opus uses the stub's and still checks the hours");
+  run("DELETE FROM paystubs");
+
+  w.setWork({ rate: 20 });
+  run("DELETE FROM shifts");
+  const none = wc.checkStub(stubRow({ payDate: d.payDate, start: d.start, end: d.end, hours: 80, rate: 20, gross: 1600, net: 1300 }));
+  assert.equal(none.verdict, "unchecked");
+  assert.match(none.summary, /no shifts recorded/);
+
+  reset(); kvSet("pay", JSON.stringify({ anchor: d.payDate, everyDays: 14, amount: null, source: "you" })); w.setWork({ rate: 20, otAfter: null, lagDays: 6 }); tenDays("pending");
+  const waiting = wc.checkStub(stubRow({ payDate: d.payDate, start: d.start, end: d.end, hours: 80, rate: 20, gross: 1600, net: 1300 }));
+  assert.equal(waiting.expected.hours, 0);
+  assert.equal(waiting.expected.pendingHours, 80);
+  assert.equal(waiting.verdict, "over", "unconfirmed shifts are not counted, and Opus says so");
+  assert.ok(waiting.reasons.some((r) => /80h more are still waiting/.test(r)));
+  ok("periods come from your pay schedule when the stub omits them, rates come from you or the stub, and unconfirmed shifts are called out");
+}
+
+{
+  const d = setup();
+  const stub = stubRow({ id: "z:1", payDate: d.payDate, start: d.start, end: d.end, hours: 72, rate: 20, gross: 1440, net: 1170 });
+  await wc.reportStub(stub);
+  let list = nf.listNotifications();
+  assert.equal(list.length, 1);
+  assert.equal(list[0]!.level, "notify");
+  assert.match(list[0]!.body, /\$160\.00 less than your hours/);
+  assert.equal(list[0]!.tab, "budget");
+  await wc.reportStub(stub);
+  assert.equal(nf.listNotifications().length, 1, "each paystub is reported once");
+
+  deposit(w.localDate(new Date(`${d.payDate}T12:00:00Z`).getTime() + 86_400_000, TZ), 1100);
+  await wc.reportStub(stub);
+  list = nf.listNotifications();
+  assert.equal(list.length, 2);
+  assert.match(list[0]!.body, /\$70\.00 less than your paystub's net of \$1,170\.00/);
+  await wc.reportStub(stub);
+  assert.equal(nf.listNotifications().length, 2, "and so is the deposit");
+  ok("a mismatch is reported once, the deposit is compared with the stub's net, and each is told only once");
+}
+
+{
+  const d = setup();
+  const ok1 = stubRow({ id: "m:1", payDate: d.payDate, start: d.start, end: d.end, hours: 80, rate: 20, gross: 1600, net: 1300 });
+  deposit(d.payDate, 1300.4);
+  await wc.reportStub(ok1);
+  const list = nf.listNotifications();
+  assert.equal(list.length, 1, "a paystub that matches and a deposit that matches is one quiet note");
+  assert.equal(list[0]!.level, "quiet");
+  assert.equal(list[0]!.read_at !== null, true, "quiet notes never badge");
+  const est = wc.estimateNet(1000)!;
+  assert.equal(est.net, 812.5, "about 81% of gross reaches the bank, learned from the paystub");
+  assert.equal(wc.estimateNet(null), null);
+  ok("when everything agrees Opus says so quietly, and learns your take-home share for the next estimate");
+}
+
+{
+  const d = setup();
+  ps.setStubPassword(PW);
+  const locked = await pdf(stubLines({ payDate: d.payDate, start: d.start, end: d.end, hours: 76, rate: 20, gross: 1520, net: 1240 }), PW);
+  const mb = mailbox([{ thread: "w1", name: "pay.pdf", data: locked }]);
+  run("INSERT INTO shifts (start_at, end_at, status, source, created_at) VALUES (?, NULL, 'open', 'phone', ?)", new Date(Date.now() - 30 * 3_600_000).toISOString(), nowIso());
+  const calls0 = seen.length;
+  await wc.watchWork(mb, reader, { force: true });
+  assert.equal(seen.length, calls0 + 1);
+  assert.equal(all("SELECT id FROM paystubs").length, 1);
+  const bodies = nf.listNotifications().map((x) => x.body);
+  assert.ok(bodies.some((b) => /never ended/.test(b)), "forgotten shift");
+  assert.ok(bodies.some((b) => /\$80\.00 less than your hours/.test(b)), bodies.join(" | "));
+  await wc.watchWork(mb, reader);
+  assert.equal(seen.length, calls0 + 1, "the timer does not scan again for a few hours");
+  await wc.watchWork(mb, reader, { force: true });
+  assert.equal(seen.length, calls0 + 1, "and a forced scan still never rereads a paystub");
+  assert.equal(nf.listNotifications().length, bodies.length);
+  const now = wc.outlookNow(new Date(), TZ);
+  assert.ok(now && now.period.end >= w.localDate(new Date(), TZ));
+  ok("the timer closes forgotten shifts, reads a new paystub, compares it, and then stays quiet");
+}
+
 console.log(`\nwork tests passed (${n} groups)`);
