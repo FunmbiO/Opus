@@ -330,6 +330,8 @@ addColumn("notifications", "why", "TEXT");     // one line on why Opus decided t
 addColumn("notifications", "ref", "TEXT");     // the shop this is about, so you can say "stop telling me about this one"
 addColumn("notifications", "ref_label", "TEXT");
 addColumn("notifications", "level", "TEXT");   // urgent | notify | quiet (money alerts only)
+addColumn("notes", "kind", "TEXT NOT NULL DEFAULT 'fact'");   // fact | preference | rule
+addColumn("notes", "updated_at", "TEXT");
 addColumn("approvals", "payload", "TEXT");     // the exact action, as validated JSON (reminder, budget change, calendar event)
 addColumn("approvals", "preview", "TEXT");     // what approving will do, written by Opus code from the payload, not by the model
 
