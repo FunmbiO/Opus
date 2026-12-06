@@ -15,6 +15,7 @@ import { passwordSet } from "./auth.js";
 import { startServer } from "./server.js";
 import { bankConfigured, syncAll } from "./bank.js";
 import { watchMoney } from "./moneywatch.js";
+import { watchWork } from "./workcheck.js";
 
 const cmd = process.argv[2];
 const usage = `Opus commands:
@@ -88,6 +89,10 @@ async function main() {
       const money = () => watchMoney(d.llm).catch((e) => console.warn("[money]", e instanceof Error ? e.message : e));
       setTimeout(money, 20_000);
       setInterval(money, 15 * 60_000);
+      // Hours at work: forgotten shifts, new paystubs, and whether the deposit matches. Every 15 minutes; paystubs are looked for every few hours.
+      const work = () => watchWork(config.mock ? null : d.mailbox, d.llm).catch((e) => { console.warn("[work]", e instanceof Error ? e.message : e); reportIfAuthError(e); });
+      setTimeout(work, 40_000);
+      setInterval(work, 15 * 60_000);
       // Card transactions: look for new ones every few minutes once a bank is linked. Always on, no AUTORUN needed.
       if (bankConfigured()) {
         const every = Math.max(2, config.plaid.syncEveryMin) * 60_000;

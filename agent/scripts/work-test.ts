@@ -351,7 +351,7 @@ const deposit = (date: string, amount: number) => {
   run("INSERT INTO transactions (id, account_id, date, amount, merchant, raw_name, category, category_source, pending, plaid_category, created_at, updated_at) VALUES (?, 'a1', ?, ?, 'ACME PAYROLL', 'ACME PAYROLL', 'Income', 'rule', 0, '', ?, ?)", `d${++txn}`, date, -amount, nowIso(), nowIso());
 };
 /** Ten days of eight hours inside the period of stubDates(). Overtime off so the arithmetic is plain: 80h x $20 = $1,600. */
-const tenDays = (status = "confirmed") => { const d = stubDates(); for (let i = 0; i < 10; i++) { const day = w.localDate(new Date(`${d.start}T12:00:00Z`).getTime() + (i + 1) * 86_400_000, TZ); shift(at(day, "08:00"), at(day, "16:00"), status); } };
+const tenDays = (status = "confirmed") => { const d = stubDates(); for (let i = 0; i < 10; i++) { const day = w.localDate(new Date(new Date(`${d.start}T12:00:00Z`).getTime() + (i + 1) * 86_400_000), TZ); shift(at(day, "08:00"), at(day, "16:00"), status); } };
 const setup = () => { reset(); const d = stubDates(); kvSet("pay", JSON.stringify({ anchor: d.payDate, everyDays: 14, amount: null, source: "you" })); w.setWork({ rate: 20, otAfter: null, lagDays: 6 }); tenDays(); return d; };
 
 {
@@ -419,7 +419,7 @@ const setup = () => { reset(); const d = stubDates(); kvSet("pay", JSON.stringif
   await wc.reportStub(stub);
   assert.equal(nf.listNotifications().length, 1, "each paystub is reported once");
 
-  deposit(w.localDate(new Date(`${d.payDate}T12:00:00Z`).getTime() + 86_400_000, TZ), 1100);
+  deposit(w.localDate(new Date(new Date(`${d.payDate}T12:00:00Z`).getTime() + 86_400_000), TZ), 1100);
   await wc.reportStub(stub);
   list = nf.listNotifications();
   assert.equal(list.length, 2);
