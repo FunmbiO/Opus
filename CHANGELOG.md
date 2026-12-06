@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+### Model router and evals
+- **Model router.** Every job has a tier: fast and cheap for sorting and reading (mail triage, card vendors, money alerts, paystubs, quick capture), strong for writing and planning (Ask, drafts, inquiries, cancellations, the subscription scan). Move any job to the other tier from the new **Models and cost** panel on Activity. Unknown jobs and damaged settings fall back to the careful model.
+- **Cost and latency per job.** Every model call is now timed. The panel shows calls, average time and cost this month for each job.
+- **Evals.** `npm run eval` scores 26 anonymised cases (triage, capture, hostile text, money alert levels) with plain code. Mock mode proves the runner; `--live` measures the real model and compares with a saved baseline. `docs/EVALS.md`, `npm run test:evals`, `npm run test:router`.
+
 ### Opus speaks first
 - **Morning brief and weekly money review**, written by code from your own numbers (no model, so free and cannot make things up). Saved on Today and sent as one short notification, once a day at the time you choose.
 - **"You haven't replied to X"**: threads waiting on you for three days or more, checked against the live thread so answering from your phone clears it. Each is mentioned once.
