@@ -33,7 +33,8 @@
     "test:work": "tsx scripts/work-test.ts",
     "test:actions": "tsx scripts/actions-test.ts",
     "test:memory": "tsx scripts/memory-test.ts",
-    "test:proactive": "tsx scripts/proactive-test.ts"
+    "test:proactive": "tsx scripts/proactive-test.ts",
+    "test:router": "tsx scripts/router-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",
