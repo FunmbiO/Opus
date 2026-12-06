@@ -98,6 +98,17 @@ export function Today({ s, go, dismissAlert, runTriage, busy, openDraft, cancelR
         </section>
       )}
 
+      {s.briefs.length > 0 && (
+        <section className="panel brief" aria-label="Briefs">
+          {s.briefs.slice(0, 2).map((b) => (
+            <article key={b.id}>
+              <div className="panel-head"><h2>{b.title}</h2>{s.mode === "demo" ? <span className="sample">Sample</span> : <span className="soft">{ago(b.ts, s.now)}</span>}</div>
+              <p className="brief-text">{b.text}</p>
+            </article>
+          ))}
+        </section>
+      )}
+
       {s.reminders.length > 0 && (
         <section className="panel" aria-label="Reminders">
           <div className="panel-head"><h2>Reminders</h2></div>
