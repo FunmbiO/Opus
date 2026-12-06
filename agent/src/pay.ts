@@ -53,9 +53,9 @@ const nextMonthKey = (month: string, n = 1) => { const [y, m] = month.split("-")
 
 // ---- What the bank says --------------------------------------------------------------
 
-interface Dep { date: string; amount: number }
+export interface Dep { date: string; amount: number }
 /** Money coming in that was sorted as Income, newest first. Looks at every linked account, tracked or not. */
-function deposits(sinceDays = 150, now = new Date()): Dep[] {
+export function deposits(sinceDays = 150, now = new Date()): Dep[] {
   const since = addDays(localYmd(now), -sinceDays);
   return all<{ date: string; amount: number }>("SELECT date, -amount AS amount FROM transactions WHERE category = 'Income' AND amount < 0 AND pending = 0 AND date >= ? ORDER BY date DESC", since)
     .map((d) => ({ date: d.date, amount: round2(d.amount) }));
@@ -76,7 +76,7 @@ export function detectPay(now = new Date()): PayConfig | null {
 }
 
 /** A deposit near a payday counts as that payday's pay (banks shift it by a day for weekends and holidays). */
-function depositFor(payday: string, amount: number | null, deps: Dep[]): Dep | undefined {
+export function depositFor(payday: string, amount: number | null, deps: Dep[]): Dep | undefined {
   return deps.find((d) => d.date >= addDays(payday, -2) && d.date <= addDays(payday, 3) && (amount === null || d.amount >= amount * 0.5));
 }
 

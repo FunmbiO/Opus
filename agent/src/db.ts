@@ -279,6 +279,35 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   created_at TEXT NOT NULL,
   last_ok_at TEXT
 );
+
+-- Time at work. A shift opens when your phone says you arrived and closes when it says you left. Nothing counts toward pay
+-- until you confirm it. status: open (still there) | pending (waiting for you) | confirmed | rejected.
+CREATE TABLE IF NOT EXISTS shifts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  start_at TEXT NOT NULL,
+  end_at TEXT,
+  status TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'phone',   -- phone | you
+  edited INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  decided_at TEXT
+);
+CREATE INDEX IF NOT EXISTS shifts_start ON shifts (start_at);
+
+-- What your paystubs say, read from your email. One row per paystub PDF.
+CREATE TABLE IF NOT EXISTS paystubs (
+  id TEXT PRIMARY KEY,                    -- <thread id>:<attachment number>
+  thread_id TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  pay_date TEXT NOT NULL,
+  period_start TEXT,
+  period_end TEXT,
+  hours REAL,
+  rate REAL,
+  gross REAL NOT NULL,
+  net REAL NOT NULL,
+  created_at TEXT NOT NULL
+);
 `);
 
 /** Adds a column to an existing table if it is not there yet (CREATE TABLE IF NOT EXISTS never changes an old table). */
