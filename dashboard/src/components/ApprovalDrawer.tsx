@@ -39,7 +39,7 @@ export function ApprovalDrawer({ a, s, busy, onClose, onApprove, onDismiss, onUn
             <div><dt>Why Opus flagged it</dt><dd>{sub.reason || "—"}</dd></div>
           </dl>
         )}
-        <div className="aq-outcome"><Icon name="shield" size={16} /><p><b>If you approve:</b> {meta.outcome}</p></div>
+        <div className="aq-outcome"><Icon name="shield" size={16} /><p><b>If you approve:</b> {a.preview ?? meta.outcome}</p></div>
         {pending ? (
           <div className="sub-actions">
             <button className="btn primary" disabled={busy} onClick={onApprove}>{busy ? "Working…" : meta.verb}</button>

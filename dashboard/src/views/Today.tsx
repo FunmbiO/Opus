@@ -16,9 +16,10 @@ interface Props {
   runTriage: () => void;
   busy: boolean;
   openDraft: (d: Draft) => void;
+  cancelReminder: (id: number) => void;
 }
 
-export function Today({ s, go, dismissAlert, runTriage, busy, openDraft }: Props) {
+export function Today({ s, go, dismissAlert, runTriage, busy, openDraft, cancelReminder }: Props) {
   const pending = s.approvals.filter((a) => a.status === "pending");
   const total = CATEGORIES.reduce((n, c) => n + s.today[c], 0);
   const review = s.subscriptions.filter((x) => x.verdict === "review" && x.monthlyEquivalent);
@@ -94,6 +95,21 @@ export function Today({ s, go, dismissAlert, runTriage, busy, openDraft }: Props
               </div>
             ))}
           </div>
+        </section>
+      )}
+
+      {s.reminders.length > 0 && (
+        <section className="panel" aria-label="Reminders">
+          <div className="panel-head"><h2>Reminders</h2></div>
+          <ul className="reminders">
+            {s.reminders.map((r) => (
+              <li key={r.id}>
+                <span className="when">{new Date(r.dueAt).toLocaleString("en-CA", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+                <span>{r.text}</span>
+                <button className="textbtn" onClick={() => cancelReminder(r.id)}>Cancel</button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

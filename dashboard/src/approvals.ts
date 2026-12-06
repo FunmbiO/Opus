@@ -13,6 +13,13 @@ export const KIND: Record<string, { label: string; verb: string; outcome: string
   },
 };
 
+const CHANGE = { verb: "Approve", outcome: "Opus makes exactly this change and nothing else." };
+KIND.reminder = { label: "Reminder", ...CHANGE };
+KIND.budget_move = { label: "Budget", ...CHANGE };
+KIND.budget_set = { label: "Budget", ...CHANGE };
+KIND.budget_add = { label: "Budget", ...CHANGE };
+KIND.calendar_event = { label: "Calendar", verb: "Approve", outcome: "Opus makes a calendar file for you to open and add. Nothing is added to your calendar by itself." };
+
 export const kindMeta = (kind: string) =>
   KIND[kind] ?? { label: kind || "Other", verb: "Approve: prepare it", outcome: "Opus prepares the next step for you to review. Nothing is sent or changed for you." };
 

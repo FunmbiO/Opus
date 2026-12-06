@@ -15,6 +15,7 @@ import { clearPay, PayError, setPay } from "./pay.js";
 import { addShift, confirmShift, newTrackerToken, onPhoneMessage, rejectShift, setWork, trackerAllowed, WorkError } from "./work.js";
 import { clearStubPassword, setStubPassword } from "./paystubs.js";
 import { watchWork } from "./workcheck.js";
+import { cancelReminder } from "./actions.js";
 import { addBill, addGoal, addLine, FinanceError, removeBill, removeGoal, removeLine, setAside, syncBudgetAlerts, undoSetAside, updateGoal, updateLine } from "./finance.js";
 import { addNote, NoteError, removeNote } from "./notes.js";
 import { BankError, connectDemoBank, createLinkToken, disconnect, finishLink, setCategory, setTracked, syncAll } from "./bank.js";
@@ -333,6 +334,8 @@ export function startServer(deps: Deps) {
           if (e instanceof FinanceError || e instanceof PayError || (e instanceof Error && /^Enter an amount/.test(e.message))) return json(res, 400, { error: e.message });
           throw e;
         }
+
+        if (req.method === "POST" && (c = /^\/api\/reminders\/(\d+)\/cancel$/.exec(path))) { cancelReminder(Number(c[1])); return json(res, 200, buildState()); }
 
         // ---- Hours at work and your paystubs ----
         try {

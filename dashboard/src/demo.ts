@@ -82,6 +82,7 @@ export function demoState(): State {
     money: demoMoney(),
     pay: demoPay(now),
     work: demoWork(now),
+    reminders: [],
     files: [],
     notes: [],
     backup: { lastAt: null, count: 0, folder: "data/backups" },

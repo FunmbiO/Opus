@@ -908,3 +908,8 @@ button, a, .chip, .btn, .icon-btn, .nav-item, .rowbtn { touch-action: manipulati
 .keybox { display: block; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--gold-ink); background: var(--gold-soft); user-select: all; }
 .worksettings { margin-top: 8px; }
 .workcard h2 .sample { margin-left: 8px; vertical-align: middle; }
+
+.reminders { list-style: none; margin: 0; padding: 0; }
+.reminders li { display: grid; grid-template-columns: minmax(120px, 190px) 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--hair); min-height: 44px; }
+.reminders li:first-child { border-top: 0; }
+@media (max-width: 640px) { .reminders li { grid-template-columns: 1fr auto; } .reminders li .when { grid-column: 1 / -1; } }

@@ -10,6 +10,8 @@ export interface Sub {
 export interface Approval {
   id: string; kind: string; title: string; reason: string; subscriptionId: string | null;
   createdAt: string; status: string; result?: string | null;
+  /** What approving will do, written by Opus code from the checked details. Present for reminders, budget changes and calendar files. */
+  preview?: string | null;
 }
 export type NoteKind = "approval" | "client" | "money" | "security" | "system";
 export type MoneyLevel = "urgent" | "notify" | "quiet";
@@ -96,6 +98,7 @@ export interface State {
   money: Money;
   pay: Pay;
   work: Work;
+  reminders: { id: number; text: string; dueAt: string }[];
   files: FileItem[];
   notes: Note[];
   backup: { lastAt: string | null; count: number; folder: string };

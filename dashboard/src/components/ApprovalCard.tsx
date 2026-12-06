@@ -34,7 +34,7 @@ export function ApprovalCard({ a, s, busy, selected, onApprove, onDismiss, onOpe
       {sub && <Facts sub={sub} now={s.now} />}
       <div className="aq-outcome">
         <Icon name="shield" size={16} />
-        <p><b>If you approve:</b> {meta.outcome}</p>
+        <p><b>If you approve:</b> {a.preview ?? meta.outcome}</p>
       </div>
       <div className="sub-actions">
         <button className="btn primary small" disabled={busy} onClick={onApprove}>{busy ? "Working…" : meta.verb}</button>
