@@ -209,6 +209,42 @@ try {
     assert.match(retry, /^\d+$/, "429 carries Retry-After");
     ok("sign-in is rate limited per caller and a forged header cannot dodge it"); }
 
+  { // the phone's key for OwnTracks: its own door, and it opens nothing else
+    const H = { "content-type": "application/json", "x-forwarded-for": "198.51.100.150" };
+    const basic = (u: string, p: string) => `Basic ${Buffer.from(`${u}:${p}`).toString("base64")}`;
+    const t = (event: string, minAgo: number) => JSON.stringify({ _type: "transition", event, desc: "Work", tst: Math.floor((Date.now() - minAgo * 60_000) / 1000), lat: 43.6532, lon: -79.3832, acc: 9 });
+    const key = (JSON.parse((await call("POST", "/api/work/tracker-key", { headers: H, body: "{}" })).body) as { trackerKey: string }).trackerKey;
+    assert.ok(key.length >= 30);
+    assert.equal((await call("POST", "/api/owntracks", { headers: H, body: t("enter", 120) })).status, 401, "no key");
+    assert.equal((await call("POST", "/api/owntracks", { headers: { ...H, authorization: basic("opus", "wrong") }, body: t("enter", 120) })).status, 401, "wrong key");
+    const A = { ...H, authorization: basic("opus", key) };
+    const loc = await call("POST", "/api/owntracks", { headers: A, body: JSON.stringify({ _type: "location", lat: 43.6532, lon: -79.3832, tst: Math.floor(Date.now() / 1000) }) });
+    assert.equal(loc.status, 200);
+    assert.equal(loc.body, "[]");
+    assert.equal((await call("POST", "/api/owntracks", { headers: A, body: t("enter", 120) })).status, 200);
+    assert.equal((await call("POST", "/api/owntracks", { headers: A, body: t("leave", 30) })).status, 200);
+    assert.equal((await call("POST", "/api/owntracks", { headers: A, body: "{nope" })).status, 400);
+    assert.equal((await call("POST", "/api/work/stub-password", { headers: H, body: JSON.stringify({ password: "hunter2-stub" }) })).status, 200);
+    const st = (await call("GET", "/api/state", { headers: H })).body;
+    const work = (JSON.parse(st) as { work: { pending: unknown[]; stubPassword: boolean; tracker: { set: boolean } } }).work;
+    assert.equal(work.pending.length, 1, "the shift is waiting for you to confirm");
+    assert.equal(work.stubPassword, true);
+    assert.equal(work.tracker.set, true);
+    for (const secret of [key, "hunter2-stub", "43.6532", "-79.3832"]) assert.equal(st.includes(secret), false, `state must not contain ${secret}`);
+
+    // once you have a password, the phone's key still works for the phone and for nothing else
+    const setup = await call("POST", "/api/auth/setup", { headers: { "content-type": "application/json" }, body: JSON.stringify({ password: "correct horse battery staple" }) });
+    assert.equal(setup.status, 200);
+    const session = (JSON.parse(setup.body) as { token: string }).token;
+    assert.equal((await call("POST", "/api/owntracks", { headers: { ...H, authorization: basic("opus", key) }, body: t("enter", 5) })).status, 200, "the phone does not need your login");
+    assert.equal((await call("POST", "/api/owntracks", { headers: { ...H, authorization: `Bearer ${session}` }, body: t("enter", 5) })).status, 401, "your login is not the phone's key");
+    assert.equal((await call("GET", "/api/state", { headers: { ...H, authorization: basic("opus", key) } })).status, 401, "the phone's key reads nothing");
+    assert.equal((await call("GET", "/api/state", { headers: { ...H, authorization: `Bearer ${key}` } })).status, 401);
+    assert.equal((await call("POST", "/api/work/shifts", { headers: { ...H, authorization: basic("opus", key) }, body: "{}" })).status, 401, "and changes nothing");
+    assert.equal((await call("GET", "/api/state", { headers: { ...H, authorization: `Bearer ${session}` } })).status, 200);
+    assert.equal(log.includes("43.6532") || log.includes(key) || log.includes("hunter2-stub"), false, "the server log holds no position, key or password");
+    ok("OwnTracks has its own key that only reports arrive and leave, no position or password reaches the state or log, and the key opens nothing else"); }
+
   { let blocked = 0;
     for (let i = 0; i < 260; i++) { const r = await call("GET", "/api/auth/status", { headers: { "x-forwarded-for": "203.0.113.77" } }); if (r.status === 429) blocked += 1; }
     assert.ok(blocked >= 15, `expected the general API limit to engage, blocked ${blocked}`);
