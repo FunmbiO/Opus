@@ -17,7 +17,7 @@ import { clearStubPassword, setStubPassword } from "./paystubs.js";
 import { watchWork } from "./workcheck.js";
 import { cancelReminder } from "./actions.js";
 import { addBill, addGoal, addLine, FinanceError, removeBill, removeGoal, removeLine, setAside, syncBudgetAlerts, undoSetAside, updateGoal, updateLine } from "./finance.js";
-import { addNote, NoteError, removeNote } from "./notes.js";
+import { addNote, NoteError, removeNote, updateNote } from "./notes.js";
 import { BankError, connectDemoBank, createLinkToken, disconnect, finishLink, setCategory, setTracked, syncAll } from "./bank.js";
 import { backupNow } from "./backups.js";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -312,7 +312,8 @@ export function startServer(deps: Deps) {
         // ---- Budget, bills and savings (you edit these; Opus only reads them) ----
         const afterFinance = () => { syncBudgetAlerts(); return buildState(); };
         try {
-          if (req.method === "POST" && path === "/api/notes") { const b = await body(); addNote(typeof b.text === "string" ? b.text : "", "you"); return json(res, 200, buildState()); }
+          if (req.method === "POST" && path === "/api/notes") { const b = await body(); addNote(typeof b.text === "string" ? b.text : "", "you", b.kind); return json(res, 200, buildState()); }
+          if (req.method === "PUT" && (c = /^\/api\/notes\/(\d+)$/.exec(path))) { const b = await body(); updateNote(Number(c[1]), { text: b.text, kind: b.kind }, "you"); return json(res, 200, buildState()); }
           if (req.method === "POST" && (c = /^\/api\/notes\/(\d+)\/remove$/.exec(path))) { removeNote(Number(c[1])); return json(res, 200, buildState()); }
           if (req.method === "POST" && path === "/api/backup") { backupNow("you asked"); return json(res, 200, buildState()); }
           if (req.method === "POST" && path === "/api/budget/lines") { addLine(await body()); return json(res, 200, afterFinance()); }

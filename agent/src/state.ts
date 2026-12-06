@@ -105,7 +105,7 @@ export function buildState() {
       perDay: money.pace?.perDay ?? 0, remaining: money.pace?.remaining ?? 0, used: money.pace?.used ?? 0, free: money.pace?.free ?? 0,
       hasBudget: !!money.pace, upcoming: finance.upcoming.map((u) => ({ name: u.name, amount: u.amount, date: u.date })), hasBank: money.accounts.length > 0,
     }),
-    notes: listNotes().map((n) => ({ id: n.id, text: n.text, source: n.source, createdAt: n.created_at })),
+    notes: listNotes().map((n) => ({ id: n.id, text: n.text, source: n.source, kind: n.kind, createdAt: n.created_at })),
     backup: backupStatus(),
     security: { ...securityInfo(), encryption: keyMode() },
     files: listFiles(40).map((f) => ({ id: f.id, name: f.name, kind: f.kind, size: f.size, source: f.source, createdAt: f.created_at })),
