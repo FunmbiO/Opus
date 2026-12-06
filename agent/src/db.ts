@@ -54,6 +54,24 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS briefs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,          -- morning | weekly
+  day TEXT NOT NULL,           -- local date it was made for
+  ts TEXT NOT NULL,
+  title TEXT NOT NULL,
+  text TEXT NOT NULL,
+  UNIQUE (kind, day)
+);
+
+CREATE TABLE IF NOT EXISTS captures (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL,
+  via TEXT NOT NULL,           -- shortcut | dashboard
+  text TEXT NOT NULL,
+  result TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS approvals (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL,
