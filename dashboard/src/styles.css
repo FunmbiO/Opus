@@ -918,3 +918,18 @@ button, a, .chip, .btn, .icon-btn, .nav-item, .rowbtn { touch-action: manipulati
 .noteedit .inp:first-child { flex: 1 1 220px; min-width: 0; }
 .nk-rule { background: var(--gold-soft); color: var(--gold-ink); border-color: var(--gold-ink); }
 .addrow select.inp { max-width: 9rem; }
+
+/* ---- briefs, connections, dictation ---- */
+.brief-text { white-space: pre-line; line-height: 1.55; margin: 0; }
+.brief article + article { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.connections .conn-block { padding: 14px 0; border-top: 1px solid var(--line); }
+.connections .conn-block:first-of-type { border-top: 0; }
+.conn-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 8px; }
+.conn-row.stack { flex-direction: column; align-items: stretch; }
+.conn-row input[type="url"] { width: 100%; }
+.keybox { margin: 10px 0; }
+.keybox .key { display: block; overflow-wrap: anywhere; padding: 10px 12px; border-radius: 10px; background: var(--surface-2, rgba(127, 127, 127, 0.12)); user-select: all; }
+.connections .steps { margin: 10px 0 0; padding-left: 20px; line-height: 1.6; }
+.btn.icon.listening { background: var(--accent); color: var(--on-accent, #fff); animation: opus-listen 1.2s ease-in-out infinite; }
+@keyframes opus-listen { 50% { opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { .btn.icon.listening { animation: none; } }

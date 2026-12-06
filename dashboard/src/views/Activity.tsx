@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { State } from "../types";
 import { ago } from "../format";
+import { Connections } from "./Connections";
 import { changePassword, req, signOut, signOutOthers } from "../api";
 
 export function Activity({ s, onState, onSignedOut }: { s: State; onState: (st: State) => void; onSignedOut: () => void }) {
@@ -71,6 +72,7 @@ export function Activity({ s, onState, onSignedOut }: { s: State; onState: (st: 
           {sMsg && <p className="hint" role="status">{sMsg}</p>}
         </section>
       )}
+      <Connections s={s} onState={onState} />
       <ol className="timeline">
         {s.activity.map((a) => (
           <li key={a.id}>
