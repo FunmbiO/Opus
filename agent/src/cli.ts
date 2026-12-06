@@ -16,6 +16,7 @@ import { startServer } from "./server.js";
 import { bankConfigured, syncAll } from "./bank.js";
 import { watchMoney } from "./moneywatch.js";
 import { watchWork } from "./workcheck.js";
+import { fireReminders } from "./actions.js";
 
 const cmd = process.argv[2];
 const usage = `Opus commands:
@@ -91,6 +92,8 @@ async function main() {
       setInterval(money, 15 * 60_000);
       // Hours at work: forgotten shifts, new paystubs, and whether the deposit matches. Every 15 minutes; paystubs are looked for every few hours.
       const work = () => watchWork(config.mock ? null : d.mailbox, d.llm).catch((e) => { console.warn("[work]", e instanceof Error ? e.message : e); reportIfAuthError(e); });
+      // Reminders you asked for come due once a minute.
+      setInterval(() => { fireReminders().catch((e) => console.warn("[reminders]", e instanceof Error ? e.message : e)); }, 60_000);
       setTimeout(work, 40_000);
       setInterval(work, 15 * 60_000);
       // Card transactions: look for new ones every few minutes once a bank is linked. Always on, no AUTORUN needed.

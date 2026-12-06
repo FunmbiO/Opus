@@ -5,6 +5,7 @@ import { contractTotals, getSettings, problems, rowToContract } from "./contract
 import { CATEGORIES, all, get, type Category } from "./db.js";
 import { buildFinance } from "./finance.js";
 import { buildWork } from "./workstate.js";
+import { waitingReminders } from "./actions.js";
 import { buildPay } from "./pay.js";
 import { buildMoney } from "./spending.js";
 import { listFiles } from "./files.js";
@@ -91,14 +92,15 @@ export function buildState() {
       monthlyEquivalent: s.monthly_equivalent, nextCharge: s.next_charge, lastSeen: s.last_seen,
       status: s.status, verdict: s.verdict, reason: s.reason, userDecided: s.source === "user",
     })),
-    approvals: all<{ id: string; kind: string; title: string; reason: string; subscription_id: string | null; created_at: string; status: string; result: string | null }>(
+    approvals: all<{ id: string; kind: string; title: string; reason: string; subscription_id: string | null; created_at: string; status: string; result: string | null; preview: string | null }>(
       "SELECT * FROM approvals WHERE status = 'pending' OR decided_at >= ? ORDER BY created_at DESC LIMIT 30",
       new Date(now.getTime() - 7 * 86_400_000).toISOString(),
-    ).map((a) => ({ id: a.id, kind: a.kind, title: a.title, reason: a.reason, subscriptionId: a.subscription_id, createdAt: a.created_at, status: a.status, result: a.result })),
+    ).map((a) => ({ id: a.id, kind: a.kind, title: a.title, reason: a.reason, subscriptionId: a.subscription_id, createdAt: a.created_at, status: a.status, result: a.result, preview: a.preview ?? null })),
     clients: buildClients(),
     finance,
     money,
     work: buildWork(now),
+    reminders: waitingReminders().map((r) => ({ id: r.id, text: r.text, dueAt: r.due_at })),
     pay: buildPay(now, {
       perDay: money.pace?.perDay ?? 0, remaining: money.pace?.remaining ?? 0, used: money.pace?.used ?? 0, free: money.pace?.free ?? 0,
       hasBudget: !!money.pace, upcoming: finance.upcoming.map((u) => ({ name: u.name, amount: u.amount, date: u.date })), hasBank: money.accounts.length > 0,
