@@ -12,6 +12,9 @@ import { reportIfAuthError } from "./reminders.js";
 import { buildState } from "./state.js";
 import { deleteClient } from "./clients.js";
 import { clearPay, PayError, setPay } from "./pay.js";
+import { addShift, confirmShift, newTrackerToken, onPhoneMessage, rejectShift, setWork, trackerAllowed, WorkError } from "./work.js";
+import { clearStubPassword, setStubPassword } from "./paystubs.js";
+import { watchWork } from "./workcheck.js";
 import { addBill, addGoal, addLine, FinanceError, removeBill, removeGoal, removeLine, setAside, syncBudgetAlerts, undoSetAside, updateGoal, updateLine } from "./finance.js";
 import { addNote, NoteError, removeNote } from "./notes.js";
 import { BankError, connectDemoBank, createLinkToken, disconnect, finishLink, setCategory, setTracked, syncAll } from "./bank.js";
@@ -141,6 +144,16 @@ export function startServer(deps: Deps) {
           if (!ok) { noteMiss(ip); return json(res, 401, { error: config.server.token ? "That access token is wrong." : "Set the first password from the PC Opus runs on, or run npm run password." }); }
           try { setPassword(String(b.password ?? "")); } catch (e) { if (e instanceof AuthError) return json(res, 400, { error: e.message }); throw e; }
           return json(res, 200, { token: createSession(ip, String(req.headers["user-agent"] ?? "")) });
+        }
+
+        // OwnTracks on your phone. It has its own key (not your login), can only say "arrived" or "left", and every other
+        // field in the message, including where you are, is dropped before anything is stored.
+        if (req.method === "POST" && path === "/api/owntracks") {
+          if (!trackerAllowed(req.headers.authorization)) { noteMiss(ip); return json(res, 401, { error: "Not allowed." }); }
+          let b: Record<string, unknown>;
+          try { b = await readJson(req, 4000); } catch { return json(res, 400, { error: "Bad request." }); }
+          await onPhoneMessage(b);
+          return json(res, 200, []);
         }
 
         if (!authorized(req, path)) { noteMiss(ip); return json(res, 401, { error: "Please sign in." }); }
@@ -318,6 +331,26 @@ export function startServer(deps: Deps) {
         } catch (e) {
           if (e instanceof NoteError) return json(res, 400, { error: e.message });
           if (e instanceof FinanceError || e instanceof PayError || (e instanceof Error && /^Enter an amount/.test(e.message))) return json(res, 400, { error: e.message });
+          throw e;
+        }
+
+        // ---- Hours at work and your paystubs ----
+        try {
+          if (req.method === "POST" && path === "/api/work/settings") { setWork(await body()); return json(res, 200, buildState()); }
+          if (req.method === "POST" && path === "/api/work/tracker-key") { const key = newTrackerToken(); return json(res, 200, { ...buildState(), trackerKey: key }); }
+          if (req.method === "POST" && path === "/api/work/shifts") { addShift(await body()); return json(res, 200, buildState()); }
+          if (req.method === "POST" && (c = /^\/api\/work\/shifts\/(\d+)\/confirm$/.exec(path))) { confirmShift(Number(c[1]), await body()); return json(res, 200, buildState()); }
+          if (req.method === "POST" && (c = /^\/api\/work\/shifts\/(\d+)\/reject$/.exec(path))) { rejectShift(Number(c[1])); return json(res, 200, buildState()); }
+          // The password goes from your browser to here and no further: not to the model, the logs or the state.
+          if (req.method === "POST" && path === "/api/work/stub-password") {
+            const b = await body();
+            try { setStubPassword(typeof b.password === "string" ? b.password : ""); } catch (e) { return json(res, 400, { error: e instanceof Error ? e.message : "Bad request." }); }
+            return json(res, 200, buildState());
+          }
+          if (req.method === "DELETE" && path === "/api/work/stub-password") { clearStubPassword(); return json(res, 200, buildState()); }
+          if (req.method === "POST" && path === "/api/run/paystubs") { await watchWork(config.mock ? null : deps.mailbox, deps.llm, { force: true }); return json(res, 200, buildState()); }
+        } catch (e) {
+          if (e instanceof WorkError) return json(res, 400, { error: e.message });
           throw e;
         }
 
