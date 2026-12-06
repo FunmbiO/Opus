@@ -5,6 +5,8 @@ import { buildMoney } from "./spending.js";
 import { getPrefs, type Tab } from "./notifications.js";
 import { getPayConfig, paydaysBetween, payAmount } from "./pay.js";
 import { handle, moneyContext, pruneSeen, type MoneyEvent } from "./moneyalerts.js";
+import { expectedFor, periods } from "./work.js";
+import { estimateNet } from "./workcheck.js";
 
 /**
  * The money alerts that are not about a new transaction: payday, budget lines filling up, and the problems Opus already
@@ -37,8 +39,18 @@ export async function watchMoney(llm: LLM, now = new Date()) {
   const cfg = getPayConfig();
   if (cfg && paydaysBetween(cfg, today, today).length > 0) {
     const each = payAmount(cfg);
+    // If Opus has been counting your hours, say what they come to for the period being paid today.
+    let hoursNote = "";
+    try {
+      const prev = periods(now, prefs.tz)?.previous;
+      const e = prev && prev.payday === today ? expectedFor(prev, prefs.tz) : null;
+      if (e && e.hours > 0 && e.gross !== null) {
+        const net = estimateNet(e.gross);
+        hoursNote = `. Your ${e.hours}h come to ${usd(e.gross)} before tax${net ? `, about ${usd(net.net)} after` : ""}`;
+      }
+    } catch { /* hours are optional */ }
     events.push({ key: `payday:${today}`, type: "income", what: "payday", tab: "budget", floor: "notify",
-      message: each ? `Payday today: about ${usd(each)} should arrive` : "Payday today", facts: { kind: "payday", expected: each }, signals: [],
+      message: (each ? `Payday today: about ${usd(each)} should arrive` : "Payday today") + hoursNote, facts: { kind: "payday", expected: each }, signals: [],
       decided: { level: "notify", why: "Today is your payday." } });
   }
 

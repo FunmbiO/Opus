@@ -467,4 +467,20 @@ const setup = () => { reset(); const d = stubDates(); kvSet("pay", JSON.stringif
   ok("the timer closes forgotten shifts, reads a new paystub, compares it, and then stays quiet");
 }
 
+{
+  reset();
+  const today = dayOffset(0);
+  kvSet("pay", JSON.stringify({ anchor: today, everyDays: 14, amount: 1300, source: "you" }));
+  w.setWork({ rate: 20, otAfter: null, lagDays: 6 });
+  const end = dayOffset(-6);
+  for (const back of [0, 1, 2]) { const day = w.localDate(new Date(new Date(`${end}T12:00:00Z`).getTime() - back * 86_400_000), TZ); shift(at(day, "08:00"), at(day, "16:00")); }
+  stubRow({ payDate: dayOffset(-14), start: dayOffset(-33), end: dayOffset(-20), hours: 80, rate: 20, gross: 1600, net: 1300 });
+  const { watchMoney } = await import("../src/moneywatch.js");
+  await watchMoney({ async create() { throw new Error("payday needs no judgement"); } } as never);
+  const body = nf.listNotifications().map((x) => x.body).find((b) => /Payday today/.test(b));
+  assert.ok(body, "payday alert raised");
+  assert.match(body!, /Your 24h come to \$480\.00 before tax, about \$390\.00 after/);
+  ok("on payday the alert says what your confirmed hours come to, before and after tax");
+}
+
 console.log(`\nwork tests passed (${n} groups)`);
