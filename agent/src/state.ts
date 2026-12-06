@@ -4,6 +4,7 @@ import { budgetLevel, monthSpend } from "./cost.js";
 import { contractTotals, getSettings, problems, rowToContract } from "./contracts.js";
 import { CATEGORIES, all, get, type Category } from "./db.js";
 import { buildFinance } from "./finance.js";
+import { buildWork } from "./workstate.js";
 import { buildPay } from "./pay.js";
 import { buildMoney } from "./spending.js";
 import { listFiles } from "./files.js";
@@ -97,6 +98,7 @@ export function buildState() {
     clients: buildClients(),
     finance,
     money,
+    work: buildWork(now),
     pay: buildPay(now, {
       perDay: money.pace?.perDay ?? 0, remaining: money.pace?.remaining ?? 0, used: money.pace?.used ?? 0, free: money.pace?.free ?? 0,
       hasBudget: !!money.pace, upcoming: finance.upcoming.map((u) => ({ name: u.name, amount: u.amount, date: u.date })), hasBank: money.accounts.length > 0,
