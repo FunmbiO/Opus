@@ -30,7 +30,8 @@
     "restore": "tsx --env-file-if-exists=.env scripts/restore.ts",
     "test:notify": "tsx scripts/notify-test.ts",
     "test:money": "tsx scripts/money-test.ts",
-    "test:work": "tsx scripts/work-test.ts"
+    "test:work": "tsx scripts/work-test.ts",
+    "test:actions": "tsx scripts/actions-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",
