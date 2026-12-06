@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+### Ask can act, and remembers
+- **Changes through the approval queue.** Ask can propose a reminder, a budget move, a budget change or addition, and a calendar file. Each waits in Approvals showing exactly what will happen (written from the checked details, not by the AI) and only your tap does it. Checked again at approval time; a budget that changed since says "Not done". Background jobs reading email cannot queue changes.
+- **Reminders** fire as a notification when due, show on Today, and can be cancelled.
+- **Memory.** Notes are rules, preferences or facts, can be edited, and Opus corrects a note instead of adding a second. Rules come first in what Opus is told.
+- `docs/ACTIONS.md`, `npm run test:actions`, `npm run test:memory`.
+
 ### Hours and pay
 - **Hours from your phone.** OwnTracks has a circle around your work and tells Opus only when you arrive and when you leave. No position is ever received, stored or logged. Each shift asks "Is this right?" and only confirmed shifts count. Drive-bys under 10 minutes are dropped, a quick return continues the same shift, and a shift that never ended asks you instead of guessing.
 - **What you should be paid.** Confirmed hours times your rate for each pay period, with weekly overtime (default after 40 hours at 1.5x) and optional rounding. After-tax is an estimate learned from your paystubs.
