@@ -214,6 +214,9 @@ async function main() {
     if (!config.anthropicKey) { console.error("--live needs ANTHROPIC_API_KEY in agent/.env or the environment."); process.exit(2); }
     config.mock = false;
     llm = (await import("../src/llm.js")).makeLLM();
+    // One tiny call first, so a wrong key or an outage stops the run here instead of failing every case.
+    try { await llm.create({ model: (await import("../src/router.js")).modelOfTier("fast"), system: "Reply with ok.", tools: [], messages: [{ role: "user", content: "ok" }], max_tokens: 5 }); }
+    catch (e) { console.error(`Could not reach the model, so nothing was run: ${e instanceof Error ? e.message : String(e)}\nCheck ANTHROPIC_API_KEY (no spaces or quotes) and your connection.`); process.exit(2); }
   }
   console.log(live ? "Live run: the real model is answering. This costs a few cents.\n" : "Mock run: replaying each case's reference answer. This checks the runner and the scoring, not the model.\n");
 
@@ -228,7 +231,9 @@ async function main() {
   if (live) {
     mkdirSync(join(here, "results"), { recursive: true });
     writeFileSync(join(here, "results", `${summary.at.replace(/[:.]/g, "-")}.json`), JSON.stringify(summary, null, 2));
-    if (args.includes("--save-baseline")) { writeFileSync(baselinePath, JSON.stringify(summary, null, 2)); console.log("Saved as the new baseline."); }
+    const crashed = summary.results.filter((r) => /^crashed:/.test(r.detail)).length;
+    if (args.includes("--save-baseline") && crashed > 0) console.log(`Not saved as the baseline: ${crashed} case(s) crashed instead of being answered. Fix that and run again.`);
+    else if (args.includes("--save-baseline")) { writeFileSync(baselinePath, JSON.stringify(summary, null, 2)); console.log("Saved as the new baseline."); }
     else if (existsSync(baselinePath) && !suiteArg) {
       const d = compare(JSON.parse(readFileSync(baselinePath, "utf8")) as RunSummary, summary);
       console.log(`Against the baseline: ${d.scoreDelta >= 0 ? "+" : ""}${d.scoreDelta} points.${d.fixed.length ? ` Fixed: ${d.fixed.join(", ")}.` : ""}`);
