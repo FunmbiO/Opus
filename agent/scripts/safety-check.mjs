@@ -40,13 +40,18 @@ for (const f of files) {
   if (/from\s+["']\.\/send\.js["']/.test(text) && !SENDER_ALLOWED_IMPORTERS.includes(name)) {
     fail(f, "Only server.ts may import send.ts (so the model can never reach it)", "import ./send.js");
   }
-  if (name === SEND_FILE && /users\.drafts\.send\b/.test(text)) fail(f, "send.ts may only use messages.send", "users.drafts.send");
+  // send.ts may send a draft it was told to send, and update that same draft first. It may never delete one.
+  if (name === SEND_FILE && /users\.drafts\.delete\b/.test(text)) fail(f, "send.ts may not delete drafts", "users.drafts.delete");
 
   for (const { re, why } of rules) {
     if (name === SEND_FILE && re.source.startsWith("gmail\\.users")) {
       // Inside send.ts, allow only messages.send out of the dangerous list.
       const m2 = /gmail\.users\.\w+\.(send|delete|trash|untrash|modify|batchModify|batchDelete|import|insert)\b/g;
-      for (const hit of text.matchAll(m2)) if (hit[0] !== "gmail.users.messages.send") fail(f, why, hit[0]);
+      for (const hit of text.matchAll(m2)) if (hit[0] !== "gmail.users.messages.send" && hit[0] !== "gmail.users.drafts.send") fail(f, why, hit[0]);
+      continue;
+    }
+    if (name === SEND_FILE && re.source.startsWith("users\\.drafts")) {
+      for (const hit of text.matchAll(/users\.drafts\.(send|delete|update)\b/g)) if (hit[1] === "delete") fail(f, why, hit[0]);
       continue;
     }
     const m = re.exec(text);

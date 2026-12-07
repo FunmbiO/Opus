@@ -47,7 +47,7 @@ export interface Mailbox {
   listUnreadInbox(max: number): Promise<ThreadSummary[]>;
   search(query: string, max: number): Promise<ThreadSummary[]>;
   getThread(id: string): Promise<ThreadFull>;
-  createDraft(args: DraftArgs): Promise<{ draftId: string; viewUrl: string }>;
+  createDraft(args: DraftArgs): Promise<{ draftId: string; viewUrl: string; to: string }>;
   /** The address of the mailbox itself, so Opus never mistakes it for a client. */
   ownAddress(): Promise<string>;
   /** Downloads one attachment so it can be read. Read only. */
@@ -249,6 +249,6 @@ class GmailMailbox implements Mailbox {
       requestBody: { message: { raw: Buffer.from(raw).toString("base64url"), threadId } },
     });
     const msgId = res.data.message?.id ?? "";
-    return { draftId: res.data.id ?? "", viewUrl: `https://mail.google.com/mail/u/0/#drafts?compose=${msgId}` };
+    return { draftId: res.data.id ?? "", viewUrl: `https://mail.google.com/mail/u/0/#drafts?compose=${msgId}`, to: toAddr };
   }
 }

@@ -38,7 +38,8 @@
     "eval": "tsx evals/run.ts",
     "test:evals": "tsx scripts/evals-test.ts",
     "test:autoapply": "tsx scripts/autoapply-test.ts",
-    "test:senders": "tsx scripts/senders-test.ts"
+    "test:senders": "tsx scripts/senders-test.ts",
+    "test:drafts": "tsx scripts/drafts-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",

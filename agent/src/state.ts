@@ -1,5 +1,7 @@
 import { config } from "./config.js";
 import { getAuto } from "./autoapply.js";
+import { draftProblems, draftVersion, recipientOf, waitingDrafts } from "./drafts.js";
+import { listLearned } from "./senders.js";
 import { routerStats } from "./router.js";
 import { getBriefPrefs, recentBriefs } from "./brief.js";
 import { calendarStatus } from "./calendar.js";
@@ -89,9 +91,12 @@ export function buildState() {
     spend: { monthUsd: spend, targetUsd: config.budget.targetUsd, alertUsd: config.budget.alertUsd, level: budgetLevel(spend) },
     today,
     week,
-    drafts: all<{ id: number; subject: string; sender: string; category: Category; body: string; view_url: string | null; created_at: string }>(
-      "SELECT id, subject, sender, category, body, view_url, created_at FROM drafts WHERE status = 'waiting' ORDER BY created_at DESC LIMIT 20",
-    ).map((d) => ({ id: d.id, subject: d.subject, sender: d.sender, category: d.category, preview: d.body.slice(0, 1500), viewUrl: d.view_url, createdAt: d.created_at })),
+    drafts: waitingDrafts().map((d) => ({
+      id: d.id, subject: d.subject, sender: d.sender, category: d.category as Category, preview: d.body.slice(0, 1500), viewUrl: d.view_url, createdAt: d.created_at,
+      body: d.body, to: recipientOf(d), kind: d.kind, tainted: !!d.tainted, status: d.status === "waiting" ? "waiting" as const : "sending" as const,
+      sendAt: d.send_at, version: draftVersion(d), problems: draftProblems({ to: recipientOf(d), subject: d.subject, body: d.body }),
+    })),
+    senders: listLearned().map((r) => ({ addr: r.addr, source: r.source, reason: r.reason })),
     subscriptions: all<SubRow>("SELECT * FROM subscriptions ORDER BY (next_charge IS NULL), next_charge").map((s) => ({
       id: s.id, name: s.name, plan: s.plan, billing: s.billing, amount: s.amount, cycle: s.cycle,
       monthlyEquivalent: s.monthly_equivalent, nextCharge: s.next_charge, lastSeen: s.last_seen,

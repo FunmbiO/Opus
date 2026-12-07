@@ -365,13 +365,14 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     let subject = t?.subject ?? str(input.subject, 200);
     if (!subject && threadId) subject = await ctx.mailbox.getThread(threadId).then((x) => x.subject).catch(() => "");
     run(
-      `INSERT INTO drafts (thread_id, gmail_draft_id, subject, sender, category, body, view_url, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting', ?)`,
-      threadId ?? "", draft.draftId, subject, t?.sender ?? str(input.to, 200), t?.category ?? "personal", body, draft.viewUrl, nowIso(),
+      `INSERT INTO drafts (thread_id, gmail_draft_id, subject, sender, category, body, view_url, status, created_at, to_addr, kind, tainted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?, 'reply', ?)`,
+      threadId ?? "", draft.draftId, subject, t?.sender ?? str(input.to, 200), t?.category ?? "personal", body, draft.viewUrl, nowIso(), draft.to ?? "", ctx.state?.tainted ? 1 : 0,
     );
     logActivity({ kind: "tool", job: ctx.job, tool: "gmail_create_draft", summary: `Saved a draft for "${subject}". Not sent.` });
-    await notify(`Draft ready for review: ${subject}`, { kind: "approval", tab: "today" });
-    return { output: "Draft saved in Gmail. It has not been sent." };
+    const who = (t?.sender ?? "").replace(/<.*>/, "").trim();
+    await notify(`Reply ready to review${who ? ` for ${who}` : ""}: ${subject}`, { kind: "approval", tab: "today" });
+    return { output: "Draft saved. It has not been sent: the user reviews it, edits it if needed and presses Send themselves." };
   },
 
   async record_inquiry(ctx, input) {

@@ -127,7 +127,9 @@ export class MockMailbox implements Mailbox {
   async createDraft(args: DraftArgs) {
     this.drafts += 1;
     const draftId = `mock-draft-${this.drafts}`;
-    return { draftId, viewUrl: `https://mail.google.com/mail/u/0/#drafts?compose=${draftId}` };
+    const fx = args.threadId ? FIXTURES.find((f) => f.id === args.threadId) : undefined;
+    const to = args.to ?? (args.blankTo ? "" : /<([^>]+)>/.exec(fx?.sender ?? "")?.[1] ?? fx?.sender ?? "");
+    return { draftId, viewUrl: `https://mail.google.com/mail/u/0/#drafts?compose=${draftId}`, to };
   }
 }
 

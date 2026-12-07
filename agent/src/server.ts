@@ -6,7 +6,9 @@ import { config } from "./config.js";
 import { get, logActivity, nowIso, run } from "./db.js";
 import { getContract, saveSettings, updateContract, buildPdf, createContract } from "./contracts.js";
 import { decideApproval, revertApproval, runAsk, runTriage, runWebInquiry, undoApproval, type Deps } from "./jobs.js";
-import { sendContract, SendRefused } from "./send.js";
+import { sendContract, sendDraft, SendRefused } from "./send.js";
+import { cancelSend, DraftError, dismissDraft, editDraft, queueSend, releaseStuckSends, SEND_DELAY_MS } from "./drafts.js";
+import { forget as forgetSender } from "./senders.js";
 import { unlockAttachment, UnlockError } from "./unlock.js";
 import { reportIfAuthError } from "./reminders.js";
 import { buildState } from "./state.js";
@@ -82,6 +84,8 @@ function authorized(req: IncomingMessage, path: string): boolean {
 
 // Slows down guessing: after 10 wrong tokens in a minute from one address, that address waits.
 const misses = new Map<string, { n: number; since: number }>();
+/** Countdowns for emails you pressed Send on. A restart drops them, and releaseStuckSends then puts those drafts back. */
+const sendTimers = new Map<number, ReturnType<typeof setTimeout>>();
 function throttled(ip: string): boolean {
   const m = misses.get(ip);
   return !!m && Date.now() - m.since < 60_000 && m.n >= 10;
@@ -232,7 +236,7 @@ export function startServer(deps: Deps) {
           return json(res, 200, buildState());
         }
 
-        const m = /^\/api\/(approvals|subscriptions|alerts|drafts)\/([^/]+)\/(approve|dismiss|keep|prepare)$/.exec(path);
+        const m = /^\/api\/(approvals|subscriptions|alerts)\/([^/]+)\/(approve|dismiss|keep|prepare)$/.exec(path);
         if (req.method === "POST" && m) {
           const [, kind, id, action] = m as unknown as [string, string, string, string];
           if (kind === "approvals" && (action === "approve" || action === "dismiss")) {
@@ -254,8 +258,6 @@ export function startServer(deps: Deps) {
             }
           } else if (kind === "alerts" && action === "dismiss") {
             run("UPDATE alerts SET dismissed = 1 WHERE id = ?", id);
-          } else if (kind === "drafts" && action === "dismiss") {
-            run("UPDATE drafts SET status = 'dismissed' WHERE id = ?", Number(id));
           } else {
             return json(res, 400, { error: "Unsupported action." });
           }
@@ -306,6 +308,47 @@ export function startServer(deps: Deps) {
           const o = b.outcome === "booked" || b.outcome === "declined" ? b.outcome : null;
           run("UPDATE inquiries SET outcome = ? WHERE id = ?", o, Number(c[1]));
           logActivity({ kind: "system", job: "inquiry", summary: o ? `You marked inquiry #${c[1]} as ${o}` : `You reopened inquiry #${c[1]}` });
+          return json(res, 200, buildState());
+        }
+        // ---- email drafts: edit, send (after a 10 second countdown you can cancel), dismiss ----
+        if ((c = /^\/api\/drafts\/(\d+)(?:\/(send|unsend|dismiss))?$/.exec(path))) {
+          const id = Number(c[1]), act = c[2];
+          try {
+            if (req.method === "PUT" && !act) {
+              const b = await body();
+              editDraft(id, { to: typeof b.to === "string" ? b.to : undefined, subject: typeof b.subject === "string" ? b.subject : undefined, body: typeof b.body === "string" ? b.body : undefined });
+              return json(res, 200, buildState());
+            }
+            if (req.method === "POST" && act === "send") {
+              // Your tap, with exactly what was on your screen. The countdown gives you a few seconds to change your mind.
+              const b = await body();
+              if (b.approved !== true || typeof b.to !== "string" || typeof b.subject !== "string" || typeof b.body !== "string" || typeof b.version !== "string") return json(res, 400, { error: "Approval is required." });
+              queueSend(id, { to: b.to, subject: b.subject, body: b.body, version: b.version });
+              clearTimeout(sendTimers.get(id));
+              sendTimers.set(id, setTimeout(() => {
+                sendTimers.delete(id);
+                sendDraft(id).catch((e) => console.error("[send]", e instanceof Error ? e.message : e));
+              }, SEND_DELAY_MS + 250));
+              return json(res, 200, buildState());
+            }
+            if (req.method === "POST" && act === "unsend") {
+              clearTimeout(sendTimers.get(id)); sendTimers.delete(id);
+              if (!cancelSend(id)) return json(res, 409, { error: "Too late: it has already gone." });
+              return json(res, 200, buildState());
+            }
+            if (req.method === "POST" && act === "dismiss") {
+              const b = await body().catch(() => ({} as Record<string, unknown>));
+              dismissDraft(id, { neverFromSender: b.never === true });
+              return json(res, 200, buildState());
+            }
+          } catch (e) {
+            if (e instanceof DraftError || e instanceof SendRefused) return json(res, 409, { error: e.message, problems: (e as DraftError).problems });
+            throw e;
+          }
+        }
+        if (req.method === "POST" && path === "/api/senders/forget") {
+          const b = await body();
+          if (typeof b.addr === "string") forgetSender(b.addr.toLowerCase().trim());
           return json(res, 200, buildState());
         }
         if (req.method === "POST" && (c = /^\/api\/contracts\/(\d+)\/send$/.exec(path))) {
@@ -536,6 +579,7 @@ export function startServer(deps: Deps) {
   server.keepAliveTimeout = 5_000;
   server.maxHeadersCount = 64;
 
+  releaseStuckSends(); // nothing is mid-countdown after a restart
   server.listen(config.server.port, config.server.host, () => {
     console.log(`Opus is running at http://${config.server.host}:${config.server.port}`);
     if (config.server.host !== "127.0.0.1" && !config.server.token) {

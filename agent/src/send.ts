@@ -1,9 +1,11 @@
 import { config } from "./config.js";
-import { cleanRecipients, encodeHeader } from "./mailsafe.js";
+import { cleanHeader, cleanRecipients, encodeHeader, safeCopied } from "./mailsafe.js";
 import { buildPdf, getContract, getSettings, problems, type Contract } from "./contracts.js";
 import { get, logActivity, nowIso, run } from "./db.js";
 import { gmailClient } from "./gmail.js";
 import { notify } from "./notify.js";
+import { draftProblems, getDraft, recipientOf, type DraftRow } from "./drafts.js";
+import { addrOf, learn, markReplied } from "./senders.js";
 
 /**
  * THE ONLY PLACE OPUS CAN SEND EMAIL.
@@ -11,9 +13,15 @@ import { notify } from "./notify.js";
  * - Not a model tool: nothing the model can call reaches this file.
  * - Only server.ts imports it, and only from the "Approve and send" route
  *   that you trigger by hand in the dashboard. `npm run safety` enforces both.
- * - It sends one thing: the saved contract PDF plus its cover note, to the
- *   address on the contract, exactly as it was when you approved it.
+ * - It sends two things: the saved contract PDF plus its cover note, to the
+ *   address on the contract, exactly as it was when you approved it; and an
+ *   email draft (a reply, or a new email you asked for in chat) exactly as you
+ *   last saw it, after a 10 second countdown you can cancel.
  */
+
+/** A stand-in for Gmail, for tests only. The server never sets it. */
+let testGmail: ReturnType<typeof gmailClient> | null = null;
+export const useSendClient = (g: ReturnType<typeof gmailClient> | null) => { testGmail = g; };
 
 export class SendRefused extends Error {
   constructor(message: string, public problems: string[] = []) {
@@ -118,4 +126,95 @@ export async function sendContract(a: Approval): Promise<{ messageId: string }> 
   logActivity({ kind: "system", job: "contracts", summary: `You approved and sent the contract to ${c.clientName} (${c.clientEmail.trim()})${config.mock ? " [mock, not really sent]" : ""}` });
   await notify(`Contract sent to ${c.clientName}.`, { kind: "client", tab: "clients" });
   return { messageId };
+}
+
+
+// ---- email drafts -------------------------------------------------------------------------------------------------------
+
+/** The message exactly as it goes out. Pure, so it can be checked without sending anything. */
+export function buildDraftRaw(d: { to: string; subject: string; body: string }, thread?: { inReplyTo?: string; references?: string }): string {
+  const to = cleanRecipients(d.to);
+  const biz = getSettings().business;
+  const from = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(biz.email) ? [`From: ${encodeHeader(biz.name)} <${biz.email}>`, `Reply-To: ${biz.email}`] : [];
+  const refs = thread?.inReplyTo ? [`In-Reply-To: ${thread.inReplyTo}`, `References: ${[thread.references, thread.inReplyTo].filter(Boolean).join(" ")}`] : [];
+  return [
+    ...from,
+    `To: ${to}`,
+    `Subject: ${encodeHeader(cleanHeader(d.subject, "Subject", 300))}`,
+    ...refs,
+    "MIME-Version: 1.0",
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrap(b64(d.body)),
+    "",
+  ].join("\r\n");
+}
+
+/**
+ * Sends one draft, after its countdown. Checks everything again, because time has passed since you pressed Send.
+ * Claims the draft first, so two timers or two taps can never send it twice.
+ */
+export async function sendDraft(id: number, now = new Date()): Promise<{ messageId: string }> {
+  const d0 = getDraft(id);
+  if (!d0) throw new SendRefused("That draft no longer exists.");
+  if (d0.status !== "sending") throw new SendRefused(d0.status === "sent" ? "That one was already sent." : "That send was cancelled.");
+  if (!d0.send_at || Date.parse(d0.send_at) > now.getTime() + 500) throw new SendRefused("The countdown has not finished yet.");
+  const to = recipientOf(d0);
+  const issues = draftProblems({ to, subject: d0.subject, body: d0.body });
+  if (issues.length) throw new SendRefused("It is not ready to send.", issues);
+  // The claim: only one caller gets past this line.
+  if (Number(run("UPDATE drafts SET status = 'sending-now' WHERE id = ? AND status = 'sending'", id).changes) !== 1) throw new SendRefused("That send was cancelled.");
+  const d = getDraft(id) as DraftRow;
+
+  try {
+    let messageId = `mock-${Date.now()}`;
+    if (config.mock) {
+      console.log(`[mock] Would send "${d.subject}" to ${to}. Nothing was sent.`);
+    } else {
+      const gmail = testGmail ?? gmailClient();
+      let thread: { inReplyTo?: string; references?: string } | undefined;
+      let threadId: string | undefined;
+      if (d.thread_id) {
+        try {
+          const t = await gmail.users.threads.get({ userId: "me", id: d.thread_id, format: "metadata", metadataHeaders: ["Message-ID", "References"] });
+          const msgs = t.data.messages ?? [];
+          const last = msgs[msgs.length - 1];
+          const hdr = (n: string) => last?.payload?.headers?.find((h) => h.name?.toLowerCase() === n.toLowerCase())?.value ?? "";
+          const id2 = safeCopied(hdr("Message-ID"));
+          if (id2) thread = { inReplyTo: id2, references: safeCopied(hdr("References")) ?? "" };
+          threadId = d.thread_id;
+        } catch { /* a new conversation is better than no reply */ }
+      }
+      const raw = Buffer.from(buildDraftRaw({ to, subject: d.subject, body: d.body }, thread)).toString("base64url");
+      // Reuse the Gmail draft when there is one, so it leaves your Drafts folder instead of lingering after it is sent.
+      if (d.gmail_draft_id && !d.gmail_draft_id.startsWith("mock")) {
+        try {
+          await gmail.users.drafts.update({ userId: "me", id: d.gmail_draft_id, requestBody: { id: d.gmail_draft_id, message: { raw, threadId } } });
+          const res = await gmail.users.drafts.send({ userId: "me", requestBody: { id: d.gmail_draft_id } });
+          messageId = res.data.id ?? messageId;
+        } catch (e) {
+          const code = (e as { code?: number })?.code;
+          if (code !== 404) throw e;
+          const res = await gmail.users.messages.send({ userId: "me", requestBody: { raw, threadId } }); // the draft was deleted in Gmail
+          messageId = res.data.id ?? messageId;
+        }
+      } else {
+        const res = await gmail.users.messages.send({ userId: "me", requestBody: { raw, threadId } });
+        messageId = res.data.id ?? messageId;
+      }
+    }
+    run("UPDATE drafts SET status = 'sent', sent_at = ?, sent_message_id = ?, send_at = NULL WHERE id = ?", now.toISOString(), messageId, id);
+    const addr = addrOf(to);
+    markReplied(addr);
+    if (d.kind === "reply") learn(addr, "person", "opus", "you replied to them");
+    logActivity({ kind: "system", job: "drafts", summary: `You approved and sent "${d.subject.slice(0, 80)}" to ${to}${config.mock ? " [mock, not really sent]" : ""}` });
+    await notify(`Sent to ${to}: ${d.subject}`, { kind: "approval", tab: "today" });
+    return { messageId };
+  } catch (e) {
+    // It did not go. Put it back where you can see it, so nothing is lost and nothing is half-sent.
+    run("UPDATE drafts SET status = 'waiting', send_at = NULL WHERE id = ?", id);
+    await notify(`Could not send "${d.subject}". It is back in your drafts.`, { kind: "approval", tab: "today", urgent: true }).catch(() => undefined);
+    throw e;
+  }
 }
