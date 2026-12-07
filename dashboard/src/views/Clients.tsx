@@ -32,13 +32,13 @@ const toEdit = (c: Contract): Edit => ({
   coverSubject: c.coverSubject, coverBody: c.coverBody,
 });
 
-export function Clients({ s, a }: { s: State; a: ClientActions }) {
+export function Clients({ s, a, openDraft }: { s: State; a: ClientActions; openDraft?: (id: number) => void }) {
   const [openId, setOpenId] = useState<number | null>(null);
   const [settings, setSettings] = useState(false);
   const open = s.clients.find((c) => c.id === openId);
 
   if (settings) return <SettingsPanel initial={s.jaded} a={a} back={() => setSettings(false)} />;
-  if (open) return <Detail c={open} s={s} a={a} back={() => setOpenId(null)} />;
+  if (open) return <Detail c={open} s={s} a={a} openDraft={openDraft} back={() => setOpenId(null)} />;
 
   const active = s.clients.filter((c) => c.stage !== "booked" && c.stage !== "declined");
   const count = (st: Stage) => s.clients.filter((c) => c.stage === st).length;
@@ -88,7 +88,7 @@ export function Clients({ s, a }: { s: State; a: ClientActions }) {
 
 // ---- One client ------------------------------------------------------------
 
-function Detail({ c, s, a, back }: { c: Client; s: State; a: ClientActions; back: () => void }) {
+function Detail({ c, s, a, back, openDraft }: { c: Client; s: State; a: ClientActions; back: () => void; openDraft?: (id: number) => void }) {
   const k = c.contract;
   const [f, setF] = useState<Edit | null>(k ? toEdit(k) : null);
   const [confirm, setConfirm] = useState(false);
@@ -137,7 +137,8 @@ function Detail({ c, s, a, back }: { c: Client; s: State; a: ClientActions; back
         {c.draft ? (
           <>
             <pre className="preview big-preview">{c.draft.body}</pre>
-            <p className="drawer-note">This is in your Gmail Drafts. Fill in the [CONFIRM] parts, then send it yourself. Opus does not send replies.</p>
+            {openDraft && s.drafts.some((x) => x.id === c.draft!.id) && <button className="btn primary" onClick={() => openDraft(c.draft!.id)}>Review and send</button>}
+            <p className="drawer-note">Fill in the [CONFIRM] parts, edit anything, then press Send. It is also in your Gmail Drafts.</p>
           </>
         ) : <p className="empty">No reply drafted yet.</p>}
       </section>

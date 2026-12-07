@@ -425,7 +425,7 @@ export default function App() {
             : <div className="banner">Preview mode. Your subscriptions and alerts are real (from your inbox audit). Drafts, activity, spend and the weekly chart are samples.</div>
         )}
         {tab === "today" && <Today s={s} go={(t) => setTab(t)} dismissAlert={dismissAlert} runTriage={runTriage} busy={busy === "triage"} openDraft={(d) => setDraft({ id: d.id })} cancelReminder={(id) => run(`rem${id}`, `reminders/${id}/cancel`, (p) => ({ ...p, reminders: p.reminders.filter((x) => x.id !== id) }), "Reminder cancelled")} />}
-        {tab === "clients" && <Clients s={s} a={clientActions} />}
+        {tab === "clients" && <Clients s={s} a={clientActions} openDraft={(id) => setDraft({ id })} />}
         {tab === "ask" && <Ask s={s} onState={setS} seed={seed} clearSeed={() => setSeed("")} openDraft={(id) => setDraft({ id })} />}
         {tab === "budget" && <Budget s={s} a={budgetActions} m={moneyActions} w={workActions} start={s.money.accounts.length > 0 || s.money.configured ? "spending" : "plan"} />}
         {tab === "subs" && <Subscriptions s={s} keep={keep} prepare={prepare} query={query} setQuery={setQuery} />}
