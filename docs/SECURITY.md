@@ -109,3 +109,4 @@ instead of opening a public issue.
   document or memory-from-file tools, so a shared file cannot talk Opus into anything. Files accepted: PDF, photos, text,
   Word, Excel, up to 6 MB.
 - **Briefs are written by code, not a model.** They cannot be talked into saying anything that is not in your own data.
+- **Doing things at once is guarded.** Reminders and calendar files made on request are applied immediately, but only if Opus read nothing from outside in that answer; otherwise they queue for your approval. Prior chat turns are not tracked, which is a known limit.

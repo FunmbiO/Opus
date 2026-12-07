@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+### Do it straight away, and a better phone layout
+- **Asking means doing.** When you ask Opus in Ask or quick capture to set a reminder or make a calendar file, it happens at once and the reply shows an **Undo** button. Budget changes wait for a one-tap **Do it** in the reply (switch them to automatic in Activity, off by default). Opus can never send, pay or delete.
+- **Safety guard.** If Opus read outside content while answering (email, a file, the web, shop names, your calendar), every change waits for your tap, whatever the switches say. Only the current answer's reads count; earlier messages in the same chat are not tracked.
+- **Undo** refuses when what it would touch has changed since (a reminder that already fired, a budget line you edited).
+- **Phone pass.** Hover effects only on devices that hover; compact banners; the Home Screen tip only on Today; the tab bar steps aside and the composer unpins while the keyboard is open; filter rows and starter ideas scroll sideways; settings rows, the Models table and action buttons laid out for thumbs.
 ### Model router and evals
 - **Model router.** Every job has a tier: fast and cheap for sorting and reading (mail triage, card vendors, money alerts, paystubs, quick capture), strong for writing and planning (Ask, drafts, inquiries, cancellations, the subscription scan). Move any job to the other tier from the new **Models and cost** panel on Activity. Unknown jobs and damaged settings fall back to the careful model.
 - **Cost and latency per job.** Every model call is now timed. The panel shows calls, average time and cost this month for each job.

@@ -44,3 +44,7 @@ adding a second. You can add, edit and delete notes yourself. Passwords, PINs, a
 A rule is guidance for Opus, not a lock: the approval queue is what stops anything from happening without you.
 
 Tests: `npm run test:actions` and `npm run test:memory`.
+
+## Doing it straight away
+
+When you ask in your own words, reminders and calendar files are made at once and the reply shows **Undo**. Budget changes (move money, change or add a line) wait for **Do it** unless you turn them on under Activity, Do it straight away. If Opus read an email, a file, the web, a shop name or your calendar during that answer, everything waits for your tap. Limit: the guard only looks at what was read during the current answer, not earlier messages in the chat. Opus never sends email, pays or deletes. Undo only works while the thing is unchanged.
