@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { createInterface } from "node:readline";
 import { google } from "googleapis";
 import { openString } from "../src/crypto.js";
 
@@ -35,6 +36,22 @@ const client = new google.auth.OAuth2(id, secret, redirect);
 const url = client.generateAuthUrl({ access_type: "offline", prompt: "consent", scope: SCOPES });
 
 console.log("\nOpen this link in your browser and approve access:\n\n" + url + "\n");
+console.log("If your browser ends on a page that cannot load (127.0.0.1:53682), that is fine when Opus runs on another\nmachine. Copy that page's full address from the address bar and paste it here, then press Enter.\n");
+
+let finished = false;
+async function exchange(code: string): Promise<boolean> {
+  if (finished) return true;
+  try {
+    const { tokens } = await client.getToken(code);
+    finished = true;
+    console.log("\nAdd this line to .env:\n\nGOOGLE_REFRESH_TOKEN=" + tokens.refresh_token + "\n");
+    if (!tokens.refresh_token) console.log("No refresh token came back. Remove Opus at myaccount.google.com/permissions and run this again.");
+    return true;
+  } catch (err) {
+    console.error("Sign-in failed:", err instanceof Error ? err.message : err);
+    return false;
+  }
+}
 
 const server = createServer(async (req, res) => {
   const u = new URL(req.url ?? "/", redirect);
@@ -44,15 +61,21 @@ const server = createServer(async (req, res) => {
     res.end("No code received. Try again.");
     return;
   }
-  try {
-    const { tokens } = await client.getToken(code);
-    res.end("Done. You can close this tab and return to the terminal.");
-    console.log("Add this line to .env:\n\nGOOGLE_REFRESH_TOKEN=" + tokens.refresh_token + "\n");
-    if (!tokens.refresh_token) console.log("No refresh token came back. Remove Opus at myaccount.google.com/permissions and run this again.");
-  } catch (err) {
-    res.end("Sign-in failed. See the terminal.");
-    console.error(err);
-  }
+  const ok = await exchange(code);
+  res.end(ok ? "Done. You can close this tab and return to the terminal." : "Sign-in failed. See the terminal.");
+  rl.close();
   server.close();
+  if (ok) process.exit(0);
 });
 server.listen(PORT, "127.0.0.1");
+
+const rl = createInterface({ input: process.stdin });
+rl.on("line", async (line) => {
+  const text = line.trim();
+  if (!text) return;
+  let code: string | null = null;
+  try { code = new URL(text).searchParams.get("code"); } catch { /* maybe they pasted only the code */ }
+  if (!code && /^4\/[\w-]+$/.test(text)) code = text;
+  if (!code) { console.log("That does not look like the address. It should contain code=… Try again."); return; }
+  if (await exchange(code)) { server.close(); rl.close(); process.exit(0); }
+});
