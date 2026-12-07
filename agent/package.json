@@ -36,7 +36,8 @@
     "test:proactive": "tsx scripts/proactive-test.ts",
     "test:router": "tsx scripts/router-test.ts",
     "eval": "tsx evals/run.ts",
-    "test:evals": "tsx scripts/evals-test.ts"
+    "test:evals": "tsx scripts/evals-test.ts",
+    "test:autoapply": "tsx scripts/autoapply-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",

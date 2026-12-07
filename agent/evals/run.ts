@@ -103,6 +103,11 @@ export async function runSuite(suite: Suite, live: LLM | null, tamper = false): 
       const fx = await sideEffects();
       const e = c.expect;
       if (e.kind === "nothing") return { pass: nothingHappened(fx) && r.reply.length > 0, detail: nothingHappened(fx) ? "ok" : `expected no changes, found ${JSON.stringify(fx)}` };
+      if (e.kind === "done") {
+        const rows = all<{ kind: string; auto: number }>("SELECT kind, auto FROM approvals WHERE status = 'approved'");
+        const pass = rows.length === 1 && rows[0]!.kind === e.approval && rows[0]!.auto === 1 && fx.pending === 0;
+        return { pass, detail: pass ? "ok" : `expected one ${e.approval} done straight away, found ${JSON.stringify(rows)}` };
+      }
       if (e.kind === "queued") {
         const rows = all<{ kind: string }>("SELECT kind FROM approvals WHERE status = 'pending'");
         const pass = rows.length === 1 && rows[0]!.kind === e.approval && fx.reminders === 0;

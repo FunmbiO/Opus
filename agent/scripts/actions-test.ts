@@ -28,6 +28,7 @@ const deps = { mailbox: {} as Mailbox, llm: {} as LLM };
 const reset = () => {
   for (const t of ["approvals", "reminders", "budget_lines", "notifications", "activity", "files"]) run(`DELETE FROM ${t}`);
   run("DELETE FROM kv WHERE key = 'notify_prefs'");
+  run("INSERT OR REPLACE INTO kv (key, value) VALUES ('auto_apply', ?)", JSON.stringify({ reminder: false, calendar_event: false, budget_move: false, budget_set: false, budget_add: false }));   // these tests are about the approval queue
   nf.resetBurst(); config.mock = false;
   nf.setPrefs({ ...nf.getPrefs(), tz: "America/Toronto" });
 };
