@@ -93,7 +93,7 @@ export function Ask({ s, onState, seed, clearSeed }: { s: State; onState: (st: S
         <div>
           <div className="eyebrow">Ask Opus</div>
           <h1>What do you need?</h1>
-          <p className="lede">Search your inbox or the web, attach a file for Opus to read, or have it write a Word, Excel or PDF file. Reply drafts land in Gmail for you to read and send. Opus never sends.</p>
+          <p className="lede">Search your inbox or the web, attach a file, or have Opus write a Word, Excel or PDF. Drafts land in Gmail for you. Opus never sends.</p>
         </div>
       </header>
 
@@ -148,11 +148,11 @@ export function Ask({ s, onState, seed, clearSeed }: { s: State; onState: (st: S
         <button type="button" className="btn icon" aria-label="Attach a file" title="Attach a file (PDF, Word, Excel, CSV, text, image)" disabled={busy || uploading} onClick={() => picker.current?.click()}><Icon name="plus" size={18} /></button>
         {dictate.supported && <button type="button" className={`btn icon${dictate.on ? " listening" : ""}`} aria-label={dictate.on ? "Stop listening" : "Dictate"} aria-pressed={dictate.on} title="Speak instead of typing" disabled={busy} onClick={dictate.toggle}><Icon name="mic" size={18} /></button>}
         <textarea
-          value={text} rows={1} placeholder="Ask anything, or attach a file for Opus to read or rewrite…" aria-label="Message Opus"
+          value={text} rows={1} placeholder="Ask Opus anything…" aria-label="Message Opus"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }}
         />
-        <button className="btn primary" disabled={busy || uploading || (!text.trim() && attached.length === 0)}><Icon name="send" size={16} /> Send</button>
+        <button className="btn primary send" disabled={busy || uploading || (!text.trim() && attached.length === 0)}><Icon name="send" size={16} /> Send</button>
       </form>
 
       <NotesBox s={s} onState={onState} />

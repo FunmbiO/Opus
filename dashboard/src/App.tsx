@@ -20,6 +20,7 @@ import { InstallTip } from "./components/InstallTip";
 import { NotificationCentre, type NoteActions } from "./components/NotificationCentre";
 import { disablePush, enablePush, resync } from "./push";
 import { useScrollLock } from "./scrollLock";
+import { useKeyboard } from "./keyboard";
 import { DEMO_BUILD, EMBED } from "./mode";
 import { Boot } from "./components/Boot";
 import { calcTotals, money } from "./format";
@@ -62,6 +63,7 @@ export default function App() {
   const [boot, setBoot] = useState(shouldBoot);
   const [bell, setBell] = useState(false);
   useScrollLock(more);
+  useKeyboard();
 
   // A new page starts at the top. Without this the window keeps the old page's scroll position: a short page opens
   // scrolled to nowhere, or a long one opens halfway down.
@@ -408,7 +410,7 @@ export default function App() {
           <div className="brand"><OMark bold size={36} />Opus</div>
           <div><button className="icon-btn bell-btn" onClick={() => setBell(true)} aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}><Icon name="bell" />{unread > 0 && <b className="badge">{unread}</b>}</button><button className="icon-btn" onClick={() => { void refresh(); say("Refreshed"); }} aria-label="Refresh"><Icon name="refresh" /></button><button className="icon-btn" onClick={() => setPalette(true)} aria-label="Search"><Icon name="search" /></button><button className="icon-btn" onClick={cycleTheme} aria-label="Change theme"><Icon name={theme === "light" ? "sun" : "moon"} /></button></div>
         </div>
-        {!EMBED && <InstallTip />}
+        {!EMBED && tab === "today" && <InstallTip />}
         {s.mode === "live" && !s.security.passwordSet && (
           <div className="banner warn">
             <span>Opus has no password yet, so anyone who can reach this page can use it.</span>
