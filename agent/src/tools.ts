@@ -11,7 +11,8 @@ import { financeSummary, financeWhatIf } from "./finance.js";
 import { spendingSummary } from "./spending.js";
 import { workSummary } from "./workstate.js";
 import { agendaText } from "./calendar.js";
-import { ACTION_KINDS, ActionError, perform, prepare } from "./actions.js";
+import { ACTION_KINDS, ActionError, performUndoable, prepare } from "./actions.js";
+import { isAuto } from "./autoapply.js";
 import { addNote, updateNote } from "./notes.js";
 
 /**
@@ -245,7 +246,12 @@ export const toolsFor = (names: string[]): Tool[] => names.map((n) => TOOL_DEFS[
 export interface ToolContext {
   job: string;
   mailbox: Mailbox;
+  /** Shared by every tool call in one run. `tainted` becomes true once Opus has read anything from outside. */
+  state?: { tainted: boolean };
 }
+
+/** Tools whose results carry text written by someone else (an email, a file, the web, a shop name, a calendar invite). */
+export const OUTSIDE_TEXT = new Set(["gmail_search", "gmail_get_thread", "gmail_read_attachment", "read_file", "web_search", "spending_summary", "calendar_agenda"]);
 
 export interface ToolOutput {
   output: string;
@@ -519,19 +525,22 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     if (get("SELECT id FROM approvals WHERE status = 'pending' AND kind = ? AND payload = ?", p.kind, payload)) return { output: "That is already waiting in the approval queue." };
     if ((get<{ n: number }>("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND payload IS NOT NULL")?.n ?? 0) >= 15) return { output: "There are already 15 changes waiting for the user. Ask them to go through those first.", isError: true };
     const id = `ap-${Date.now().toString(36)}-${all("SELECT id FROM approvals").length}`;
-    // A reminder you just dictated is already your decision, and the worst it can do is buzz your phone. Everything else waits for a tap.
-    if (ctx.job === "capture" && p.kind === "reminder") {
-      const result = perform(p.kind, payload);
-      run("INSERT INTO approvals (id, kind, title, reason, subscription_id, status, result, created_at, decided_at, payload, preview) VALUES (?, ?, ?, ?, NULL, 'approved', ?, ?, ?, ?, ?)",
-        id, p.kind, p.preview.slice(0, 160), str(input.reason, 300), result, nowIso(), nowIso(), payload, p.preview);
-      logActivity({ kind: "tool", job: ctx.job, tool: "propose_change", summary: `Set from your capture: ${p.preview}` });
-      return { output: `Done: ${result}` };
+    // You asked for it in your own words, and Opus has read nothing from outside during this answer: do it now. Otherwise it waits for your tap.
+    const wanted = isAuto(p.kind);
+    if (wanted && !ctx.state?.tainted) {
+      let done;
+      try { done = performUndoable(p.kind, payload); }
+      catch (e) { if (e instanceof ActionError) return { output: `Not done: ${e.message}`, isError: true }; throw e; }
+      run("INSERT INTO approvals (id, kind, title, reason, subscription_id, status, result, created_at, decided_at, payload, preview, undo, auto) VALUES (?, ?, ?, ?, NULL, 'approved', ?, ?, ?, ?, ?, ?, 1)",
+        id, p.kind, p.preview.slice(0, 160), str(input.reason, 300), done.result, nowIso(), nowIso(), payload, p.preview, done.undo);
+      logActivity({ kind: "tool", job: ctx.job, tool: "propose_change", summary: `Done straight away: ${p.preview}` });
+      return { output: `DONE. ${done.result} It has been done already and the user can undo it. Say that it is done, not that it is waiting.` };
     }
     run("INSERT INTO approvals (id, kind, title, reason, subscription_id, status, created_at, payload, preview) VALUES (?, ?, ?, ?, NULL, 'pending', ?, ?, ?)",
       id, p.kind, p.preview.slice(0, 160), str(input.reason, 300), nowIso(), payload, p.preview);
     logActivity({ kind: "tool", job: ctx.job, tool: "propose_change", summary: `Added to your approval queue: ${p.preview}` });
     await notify(`Needs your decision: ${p.preview}`, { kind: "approval", tab: "approvals" });
-    return { output: `Waiting in the user's approval queue: ${p.preview} It has NOT been done. Tell the user it needs their approval.` };
+    return { output: `Waiting in the user's approval queue: ${p.preview} It has NOT been done. Tell the user it needs their approval${wanted ? " (it would have been done straight away, but you read outside content in this answer, so it waits as a precaution)" : ""}.` };
   },
 
   async propose_action(ctx, input) {
@@ -552,6 +561,7 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
 };
 
 export async function executeTool(ctx: ToolContext, name: string, input: Input): Promise<ToolOutput> {
+  if (ctx.state && OUTSIDE_TEXT.has(name)) ctx.state.tainted = true;
   const handler = HANDLERS[name];
   if (!handler) {
     logActivity({ kind: "system", job: ctx.job, summary: `Blocked an unknown tool request: ${name}` });

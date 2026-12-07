@@ -41,12 +41,14 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
   let spent = 0;
   let text = "";
   let nudged = false;
+  const state = { tainted: false };   // flips once anything written by someone else has been read in this run
 
   for (let turn = 1; turn <= maxTurns; turn++) {
     const res = await o.llm.create({ model: o.model, system: o.system, tools, messages, max_tokens: o.maxTokens ?? 1500 });
 
     // Web searches are billed per search, on top of tokens (about $10 per 1,000).
     const searches = res.content.filter((b) => b.type === "server_tool_use").length;
+    if (searches > 0) state.tainted = true;
     const cost = costUsd(o.model, res.usage) + searches * 0.01;
     spent += cost;
     logActivity({
@@ -79,7 +81,7 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
       // Only tools this job was given may run, even if the model asks for another.
       const allowed = o.tools.includes(call.name);
       const out = allowed
-        ? await executeTool({ job: o.job, mailbox: o.mailbox }, call.name, call.input as Record<string, unknown>)
+        ? await executeTool({ job: o.job, mailbox: o.mailbox, state }, call.name, call.input as Record<string, unknown>)
         : { output: `Tool "${call.name}" is not available in this job.`, isError: true };
       const images = (out as { images?: { media_type: "image/jpeg" | "image/png" | "image/gif" | "image/webp"; data: string }[] }).images;
       results.push({
