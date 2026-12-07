@@ -967,3 +967,11 @@ html[data-locked] { overflow: hidden; }
 .ask { min-height: calc(100vh - 100px); min-height: calc(100dvh - 100px); }
 /* Keyboard moves (j / k) scroll the selected row into view, not under the bottom bar. */
 [data-id] { scroll-margin: 16px 0 calc(var(--tabbar-h, 0px) + 16px); }
+
+/* ---- change cards in Ask, and the straight-away switches ---- */
+.made.change { align-items: center; }
+.made.change.done strong { color: var(--ok, inherit); }
+.made.change.bad strong { color: var(--bad, inherit); }
+.change-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.switchrow { align-items: flex-start; }
+.switchrow > span { display: grid; gap: 2px; }

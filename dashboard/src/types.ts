@@ -12,6 +12,8 @@ export interface Approval {
   createdAt: string; status: string; result?: string | null;
   /** What approving will do, written by Opus code from the checked details. Present for reminders, budget changes and calendar files. */
   preview?: string | null;
+  /** Opus did this straight away because you asked, and it can still be undone. */
+  auto?: boolean; undoable?: boolean;
 }
 export type NoteKind = "approval" | "client" | "money" | "security" | "system";
 export type MoneyLevel = "urgent" | "notify" | "quiet";
@@ -100,6 +102,7 @@ export interface State {
   pay: Pay;
   work: Work;
   reminders: { id: number; text: string; dueAt: string }[];
+  autoApply: Record<"reminder" | "calendar_event" | "budget_move" | "budget_set" | "budget_add", boolean>;
   models: { fast: string; strong: string; totalUsd: number; jobs: { job: string; label: string; tier: "fast" | "strong"; model: string; changed: boolean; calls: number; avgMs: number | null; slowestMs: number | null; inTokens: number; outTokens: number; costUsd: number }[] };
   briefs: { id: number; kind: "morning" | "weekly"; ts: string; title: string; text: string }[];
   briefPrefs: { morning: { on: boolean; time: string }; weekly: { on: boolean; day: number; time: string } };

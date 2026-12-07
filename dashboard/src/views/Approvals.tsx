@@ -8,9 +8,9 @@ import { SafetyTiers } from "../components/SafetyTiers";
 import { ApprovalSummary } from "../components/ApprovalSummary";
 import { decidedOf, filterApprovals, pendingOf, sortApprovals, type KindFilter, type SortKey } from "../approvals";
 
-interface Props { s: State; decide: (id: string, action: "approve" | "dismiss") => void; undo: (id: string) => unknown; busy: string | null }
+interface Props { s: State; decide: (id: string, action: "approve" | "dismiss") => void; undo: (id: string) => unknown; revert: (id: string) => unknown; busy: string | null }
 
-export function Approvals({ s, decide, undo, busy }: Props) {
+export function Approvals({ s, decide, undo, revert, busy }: Props) {
   const [filter, setFilter] = useState<KindFilter>("all");
   const [sort, setSort] = useState<SortKey>("newest");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -111,13 +111,16 @@ export function Approvals({ s, decide, undo, busy }: Props) {
             {done.map((a) => (
               <div className="aq-done" key={a.id}>
                 <button className="aq-done-open" onClick={() => setOpenId(a.id)}>
-                  <span className={`pill ${a.status === "approved" ? "v-keep" : "v-unclear"}`}>{a.status === "approved" ? "Prepared" : "Not now"}</span>
+                  <span className={`pill ${a.status === "approved" ? "v-keep" : "v-unclear"}`}>{a.status === "approved" ? (a.auto ? "Done" : "Prepared") : a.status === "undone" ? "Undone" : "Not now"}</span>
                   <span className="aq-done-main">
                     <strong>{a.title}</strong>
                     <small>{a.status === "dismissed" ? "You said not now." : a.result ?? "Prepared."}</small>
                   </span>
                   <span className="when">{ago(a.createdAt, s.now)}</span>
                 </button>
+                {a.status === "approved" && a.undoable && (
+                  <button className="btn small aq-undo" disabled={busy === a.id} onClick={() => revert(a.id)} title="Take this change back">Undo</button>
+                )}
                 {a.status === "dismissed" && (
                   <button className="btn small aq-undo" disabled={busy === a.id} onClick={() => undo(a.id)} title="Put this back in the queue">Undo</button>
                 )}

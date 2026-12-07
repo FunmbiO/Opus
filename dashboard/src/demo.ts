@@ -83,6 +83,7 @@ export function demoState(): State {
     pay: demoPay(now),
     work: demoWork(now),
     reminders: [],
+    autoApply: { reminder: true, calendar_event: true, budget_move: false, budget_set: false, budget_add: false },
     models: { fast: "claude-haiku-4-5", strong: "claude-sonnet-5-5", totalUsd: 1.84, jobs: [
       { job: "triage", label: "Sorting new mail", tier: "fast", model: "claude-haiku-4-5", changed: false, calls: 412, avgMs: 640, slowestMs: 2100, inTokens: 98000, outTokens: 14000, costUsd: 0.17 },
       { job: "categorize", label: "Naming card vendors", tier: "fast", model: "claude-haiku-4-5", changed: false, calls: 31, avgMs: 910, slowestMs: 1800, inTokens: 12000, outTokens: 3000, costUsd: 0.03 },

@@ -256,6 +256,10 @@ export default function App() {
       approvals: p.approvals.map((a) => a.id === id && a.status === "dismissed" ? { ...a, status: "pending", result: null } : a),
     }), "Put back in the queue");
 
+  /** Take back something Opus did straight away, or that you approved. The agent refuses if it was changed since. */
+  const revert = (id: string) =>
+    exec(id, () => act(`approvals/${id}/revert`), (p) => p, "Undone");
+
   const keep = (id: string) =>
     run(id, `subscriptions/${id}/keep`, (p) => ({ ...p, subscriptions: p.subscriptions.map((x) => x.id === id ? { ...x, verdict: "keep", userDecided: true } : x) }), "Marked as keep");
 
@@ -421,7 +425,7 @@ export default function App() {
         {tab === "ask" && <Ask s={s} onState={setS} seed={seed} clearSeed={() => setSeed("")} />}
         {tab === "budget" && <Budget s={s} a={budgetActions} m={moneyActions} w={workActions} start={s.money.accounts.length > 0 || s.money.configured ? "spending" : "plan"} />}
         {tab === "subs" && <Subscriptions s={s} keep={keep} prepare={prepare} query={query} setQuery={setQuery} />}
-        {tab === "approvals" && <Approvals s={s} decide={decide} undo={undo} busy={busy} />}
+        {tab === "approvals" && <Approvals s={s} decide={decide} undo={undo} revert={revert} busy={busy} />}
         {tab === "activity" && <Activity s={s} onState={setS} onSignedOut={refresh} />}
       </main>
 

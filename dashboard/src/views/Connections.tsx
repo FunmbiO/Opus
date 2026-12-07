@@ -3,6 +3,13 @@ import type { State } from "../types";
 import { ago } from "../format";
 import { makeCaptureKey, req } from "../api";
 
+const AUTO: { k: keyof State["autoApply"]; label: string; hint: string }[] = [
+  { k: "reminder", label: "Reminders", hint: "Set when you ask. Undo cancels it." },
+  { k: "calendar_event", label: "Calendar files", hint: "Made when you ask. Undo removes the file." },
+  { k: "budget_move", label: "Moving money between budget lines", hint: "Changes your plan, so it asks first unless you turn this on." },
+  { k: "budget_set", label: "Changing a budget line", hint: "Changes your plan, so it asks first unless you turn this on." },
+  { k: "budget_add", label: "Adding a budget line", hint: "Changes your plan, so it asks first unless you turn this on." },
+];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** Briefs, the calendar feed and quick capture from the phone. Lives on the Activity page next to Security. */
@@ -26,6 +33,17 @@ export function Connections({ s, onState }: { s: State; onState: (st: State) => 
   return (
     <section className="panel connections" aria-label="Briefs, calendar and capture">
       <div className="panel-head"><h2>Briefs, calendar and quick capture</h2>{!live && <span className="sample">Needs the live agent</span>}</div>
+
+      <div className="conn-block">
+        <strong>Do it straight away</strong>
+        <p className="hint">When you ask Opus for something in your own words, these happen at once and show an Undo button. Anything else waits in Approvals. If Opus read an email, a file, the web, your shop names or your calendar while answering, everything waits for your tap, whatever you pick here. Opus can never send email, pay or delete.</p>
+        {AUTO.map((a) => (
+          <label className="conn-row switchrow" key={a.k}>
+            <input type="checkbox" checked={s.autoApply[a.k]} disabled={!live || busy === "auto"} onChange={(e) => go("auto", async () => onState(await req("PUT", "auto-apply", { ...s.autoApply, [a.k]: e.target.checked })))} />
+            <span><b>{a.label}</b><small className="soft"> {a.hint}</small></span>
+          </label>
+        ))}
+      </div>
 
       <div className="conn-block">
         <strong>Briefs</strong>

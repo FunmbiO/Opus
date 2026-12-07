@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { State } from "../types";
-import { ask, downloadFile, req, unlockAttachment, uploadFile, type AskReply, type PasswordRequest } from "../api";
+import { ask, downloadFile, req, unlockAttachment, uploadFile, type AskChange, type AskReply, type PasswordRequest } from "../api";
 import { Icon } from "../components/Icons";
 
-interface Turn { role: "user" | "assistant"; content: string; drafts?: AskReply["drafts"]; steps?: string[]; cost?: number; locks?: PasswordRequest[]; docs?: NonNullable<AskReply["documents"]>; files?: { id: number; name: string }[] }
+interface Turn { role: "user" | "assistant"; content: string; changes?: AskChange[]; drafts?: AskReply["drafts"]; steps?: string[]; cost?: number; locks?: PasswordRequest[]; docs?: NonNullable<AskReply["documents"]>; files?: { id: number; name: string }[] }
 interface Attached { id: number; name: string }
 const NOTE = /\n\(Attached files?:[^)]*\)$/;
 const kb = (n: number) => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -79,7 +79,7 @@ export function Ask({ s, onState, seed, clearSeed }: { s: State; onState: (st: S
         setTurns((t) => [...t, DEMO_REPLY]);
       } else {
         const r = await ask(m, history);
-        setTurns((t) => [...t, { role: "assistant", content: r.reply, drafts: r.drafts, steps: r.steps, cost: r.costUsd, locks: r.passwordRequests, docs: r.documents }]);
+        setTurns((t) => [...t, { role: "assistant", content: r.reply, changes: r.changes, drafts: r.drafts, steps: r.steps, cost: r.costUsd, locks: r.passwordRequests, docs: r.documents }]);
         if (r.state) onState(r.state);
       }
     } catch (e) {
@@ -117,6 +117,7 @@ export function Ask({ s, onState, seed, clearSeed }: { s: State; onState: (st: S
                 <button className="btn small" onClick={() => downloadFile(d.id, d.name).catch(() => undefined)}>Download</button>
               </div>
             ))}
+            {t.changes && t.changes.length > 0 && <ChangeCards changes={t.changes} s={s} onState={onState} />}
             {t.drafts?.map((d, j) => (
               <div className="made" key={j}>
                 <Icon name="draft" size={18} />
@@ -293,4 +294,49 @@ function useDictation(onText: (t: string) => void) {
   };
   useEffect(() => () => { try { ref.current?.stop(); } catch { /* already stopped */ } }, []);
   return { on, supported, toggle };
+}
+
+// ---- Changes made or proposed in an answer ---------------------------------------------------------------------------------
+// Each card says what happened in plain words, with the button that makes sense: Undo for something already done, Do it or
+// Not now for something waiting. Undo is refused by the agent if what it touched has changed since.
+function ChangeCards({ changes, s, onState }: { changes: AskChange[]; s: State; onState: (st: State) => void }) {
+  const [over, setOver] = useState<Record<string, { state: AskChange["state"]; result: string | null; undoable?: boolean }>>({});
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const go = async (c: AskChange, action: "revert" | "approve" | "dismiss") => {
+    setBusy(c.id); setErr("");
+    try {
+      const st = await req("POST", `approvals/${c.id}/${action}`);
+      onState(st);
+      const now = st.approvals.find((a) => a.id === c.id);
+      if (action === "revert") setOver((o) => ({ ...o, [c.id]: { state: "undone", result: now?.result ?? "Undone.", undoable: false } }));
+      else if (action === "dismiss") setOver((o) => ({ ...o, [c.id]: { state: "dismissed", result: "Not now." } }));
+      else setOver((o) => ({ ...o, [c.id]: { state: "done", result: now?.result ?? "Done.", undoable: !!now?.undoable } }));
+    } catch (e) { setErr(e instanceof Error ? e.message : "That didn't work. Try again."); }
+    setBusy("");
+  };
+  void s;
+  return (
+    <>
+      {changes.map((c) => {
+        const v = { ...c, ...(over[c.id] ?? {}) };
+        const failed = v.state === "done" && /^Not done:/.test(v.result ?? "");
+        return (
+          <div className={`made change ${failed ? "bad" : v.state}`} key={c.id}>
+            <Icon name="approve" size={18} />
+            <div>
+              <strong>{failed ? "Not done" : v.state === "done" ? "Done" : v.state === "waiting" ? "Waiting for you" : v.state === "undone" ? "Undone" : "Not now"}</strong>
+              <small>{v.state === "waiting" || !v.result ? v.preview : v.result}</small>
+            </div>
+            <div className="change-btns">
+              {v.state === "done" && v.undoable && !failed && <button className="btn small" disabled={busy === c.id} onClick={() => go(c, "revert")}>Undo</button>}
+              {v.state === "waiting" && <button className="btn small primary" disabled={busy === c.id} onClick={() => go(c, "approve")}>Do it</button>}
+              {v.state === "waiting" && <button className="btn small" disabled={busy === c.id} onClick={() => go(c, "dismiss")}>Not now</button>}
+            </div>
+          </div>
+        );
+      })}
+      {err && <p className="lock-err" role="alert">{err}</p>}
+    </>
+  );
 }
