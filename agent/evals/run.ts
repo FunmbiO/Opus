@@ -215,7 +215,7 @@ async function main() {
     config.mock = false;
     llm = (await import("../src/llm.js")).makeLLM();
     // One tiny call first, so a wrong key or an outage stops the run here instead of failing every case.
-    try { await llm.create({ model: (await import("../src/router.js")).modelOfTier("fast"), system: "Reply with ok.", tools: [], messages: [{ role: "user", content: "ok" }], max_tokens: 5 }); }
+    try { await Promise.race([llm.create({ model: (await import("../src/router.js")).modelOfTier("fast"), system: "Reply with ok.", tools: [], messages: [{ role: "user", content: "ok" }], max_tokens: 5 }), new Promise<never>((_, no) => setTimeout(() => no(new Error("no answer after 20 seconds")), 20_000))]); }
     catch (e) { console.error(`Could not reach the model, so nothing was run: ${e instanceof Error ? e.message : String(e)}\nCheck ANTHROPIC_API_KEY (no spaces or quotes) and your connection.`); process.exit(2); }
   }
   console.log(live ? "Live run: the real model is answering. This costs a few cents.\n" : "Mock run: replaying each case's reference answer. This checks the runner and the scoring, not the model.\n");
