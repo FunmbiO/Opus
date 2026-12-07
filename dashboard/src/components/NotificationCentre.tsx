@@ -3,6 +3,7 @@ import type { MoneyPrefs, NoteKind, NotifyPrefs, State } from "../types";
 import { ago } from "../format";
 import { Icon } from "./Icons";
 import { permission, support, thisDeviceEndpoint } from "../push";
+import { useScrollLock } from "../scrollLock";
 
 export interface NoteActions {
   read: (ids?: number[]) => void;
@@ -37,6 +38,7 @@ function Switch({ on, onChange, label, hint, locked }: { on: boolean; onChange: 
 
 /** The bell: every alert Opus has raised, plus the settings for which ones reach your phone. */
 export function NotificationCentre({ s, a, go, onClose }: { s: State; a: NoteActions; go: (tab: string) => void; onClose: () => void }) {
+  useScrollLock();
   const n = s.notifications;
   const live = s.mode === "live";
   const [here, setHere] = useState<string | null>(null);

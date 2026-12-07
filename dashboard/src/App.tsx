@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Contract, Draft, JadedSettings, State } from "./types";
 import { act, ApiError, bankLinkToken, load, makeTrackerKey, openPdf, req, saveToken } from "./api";
 import { forgetLink, openPlaid, rememberLink, savedLink } from "./plaid";
@@ -19,6 +19,7 @@ import { OMark } from "./components/OMark";
 import { InstallTip } from "./components/InstallTip";
 import { NotificationCentre, type NoteActions } from "./components/NotificationCentre";
 import { disablePush, enablePush, resync } from "./push";
+import { useScrollLock } from "./scrollLock";
 import { DEMO_BUILD, EMBED } from "./mode";
 import { Boot } from "./components/Boot";
 import { calcTotals, money } from "./format";
@@ -60,6 +61,16 @@ export default function App() {
   const [seed, setSeed] = useState("");
   const [boot, setBoot] = useState(shouldBoot);
   const [bell, setBell] = useState(false);
+  useScrollLock(more);
+
+  // A new page starts at the top. Without this the window keeps the old page's scroll position: a short page opens
+  // scrolled to nowhere, or a long one opens halfway down.
+  const lastTab = useRef(tab);
+  useLayoutEffect(() => {
+    if (lastTab.current === tab) return;
+    lastTab.current = tab;
+    window.scrollTo(0, 0);
+  }, [tab]);
 
   useEffect(() => {
     const el = document.documentElement;
@@ -68,17 +79,35 @@ export default function App() {
   }, [theme]);
   const cycleTheme = () => setTheme((t) => (t === "system" ? "dark" : t === "dark" ? "light" : "system"));
 
-  // Gold light that follows the pointer along panel borders.
+  // Gold light that follows the pointer along panel borders. At most once per frame, passive, and not while the page is scrolling
+  // (the pointer is not really moving then, and measuring layout mid-scroll is what makes it stutter).
   useEffect(() => {
-    const f = (e: PointerEvent) => {
+    let raf = 0, ev: PointerEvent | null = null, scrolledAt = 0;
+    const onScroll = () => { scrolledAt = performance.now(); };
+    const apply = () => {
+      raf = 0;
+      const e = ev; ev = null;
+      if (!e || performance.now() - scrolledAt < 120) return;
       const p = (e.target as HTMLElement).closest?.(".panel") as HTMLElement | null;
       if (!p) return;
       const r = p.getBoundingClientRect();
       p.style.setProperty("--mx", `${e.clientX - r.left}px`);
       p.style.setProperty("--my", `${e.clientY - r.top}px`);
     };
-    window.addEventListener("pointermove", f);
-    return () => window.removeEventListener("pointermove", f);
+    const f = (e: PointerEvent) => { ev = e; if (!raf) raf = requestAnimationFrame(apply); };
+    window.addEventListener("pointermove", f, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { if (raf) cancelAnimationFrame(raf); window.removeEventListener("pointermove", f); window.removeEventListener("scroll", onScroll); };
+  }, []);
+
+  // A focused number box eats the mouse wheel (it changes the number instead of scrolling), which feels like the page froze.
+  useEffect(() => {
+    const f = (e: WheelEvent) => {
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement && el.type === "number" && e.target === el) el.blur();
+    };
+    window.addEventListener("wheel", f, { passive: true });
+    return () => window.removeEventListener("wheel", f);
   }, []);
 
   // Keyboard: Ctrl/Cmd+K opens the palette. 1-6 switch pages when you are not typing.

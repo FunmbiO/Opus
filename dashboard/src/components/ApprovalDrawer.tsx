@@ -3,6 +3,7 @@ import type { Approval, State } from "../types";
 import { ago, dueLabel, money } from "../format";
 import { kindMeta, linkedSub } from "../approvals";
 import { Icon } from "./Icons";
+import { useScrollLock } from "../scrollLock";
 
 interface Props {
   a: Approval; s: Pick<State, "subscriptions" | "now">; busy: boolean;
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export function ApprovalDrawer({ a, s, busy, onClose, onApprove, onDismiss, onUndo }: Props) {
+  useScrollLock();
   useEffect(() => {
     const f = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", f);

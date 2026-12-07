@@ -26,6 +26,14 @@
 - **Paystubs read from your email.** Opus opens the locked PDF with a password you save once (sealed on your server, never shown to the AI, the log or the page), reads six figures, checks every one, and compares the paystub with your hours and with the deposit that lands in your bank. Under, over or matching, with the working shown. Each is told once.
 - Ask can answer "how many hours have I worked and what should I be paid?". The payday alert says what your confirmed hours come to.
 - New card on the Budget page, `docs/WORK.md`, `npm run test:work`, and a security test that the phone's key opens nothing else.
+### Scrolling (fixed)
+- **Root cause:** `html, body { overflow-x: hidden }` turned the page body into a scroll container, and `overscroll-behavior: none` on it stopped wheel and touch scrolling from reaching the real page. Scrolling only worked when the pointer was over a fixed or sticky element, which is why it felt random, mostly on PC. Now `body { overflow-x: clip }` (clipping without becoming a scroller) and the overscroll rule sits on `html`.
+- The page background is a fixed layer instead of `background-attachment: fixed`, which repainted the whole window on every scroll frame.
+- Drawers, the palette and the More sheet hold the page still behind them and scroll on their own, with a counted lock so stacked overlays cannot leave the page stuck.
+- Changing tab starts at the top; opening Ask no longer jumps the page; Ask only follows new messages when you are already near the bottom.
+- The scrollbar space is reserved so short and long pages are the same width; phone heights use `dvh`; `j`/`k` no longer smooth-scroll against the wheel; the timeline strip no longer traps vertical scrolling.
+- The panel glow runs once per frame and not while scrolling; a focused number box no longer eats the wheel; the orbit pauses while scrolling, draws at 30 fps and reads colours only when the theme changes.
+- `npm run check:scroll` (desktop and phone) keeps this honest. It fails if the old rule is put back.
 
 ### Logo (redesigned)
 - New mark: a fine open ring with the Opus car driving through the gap, in front of the ring's thin side and behind its thick left stroke. Gold with a metallic highlight and an ember tail. Drawn by `dashboard/scripts/make-logo.mjs` from the car outline in `CarMark.tsx`; replaces the diamond and the earlier script O.

@@ -2,8 +2,10 @@ import { useEffect } from "react";
 import type { Draft } from "../types";
 import { CAT, ago } from "../format";
 import { Icon } from "./Icons";
+import { useScrollLock } from "../scrollLock";
 
 export function DraftDrawer({ draft, now, onClose, onDismiss }: { draft: Draft; now: string; onClose: () => void; onDismiss: () => void }) {
+  useScrollLock();
   useEffect(() => {
     const f = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", f);

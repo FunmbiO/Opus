@@ -282,8 +282,6 @@ kbd { font: 600 .7rem var(--body); border: 1px solid currentColor; padding: 1px 
 }
 
 /* ---- Wow pass ---- */
-:root[data-theme="dark"] body { background: radial-gradient(1100px 520px at 72% -8%, rgba(210,176,114,.12), transparent 70%), radial-gradient(700px 400px at 0% 100%, rgba(61,191,143,.06), transparent 70%), var(--paper); background-attachment: fixed; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body { background: radial-gradient(1100px 520px at 72% -8%, rgba(210,176,114,.12), transparent 70%), var(--paper); background-attachment: fixed; } }
 .meter-value, .tl-total, .big { background: var(--gold-grad); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
 .rowbtn:hover .big { background: none; -webkit-text-fill-color: var(--gold); color: var(--gold); }
 
@@ -315,7 +313,10 @@ kbd { font: 600 .7rem var(--body); border: 1px solid currentColor; padding: 1px 
 }
 .stage > * { min-width: 0; }
 .stage-orbit { overflow: hidden; }
-html, body { overflow-x: hidden; }
+/* Never make html or body a scroll container (overflow hidden/auto). A body that scrolls "by itself" with
+   overscroll-behavior none swallows the mouse wheel and touch drags: the page then only scrolls when the pointer happens
+   to be over a fixed or sticky element. overflow-x: clip hides sideways overflow without creating a scroller. */
+body { overflow-x: clip; }
 main { min-width: 0; }
 @media (max-width: 880px) { .shell { grid-template-columns: minmax(0, 1fr); } }
 
@@ -385,7 +386,7 @@ select.inp { width: auto; min-width: 220px; }
 
 /* Phone polish */
 html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
-body { overscroll-behavior-y: none; }
+html { overscroll-behavior-y: none; }
 @media (max-width: 880px) {
   /* 16px stops iPhones zooming in when a field is tapped */
   input, textarea, select, .inp { font-size: 16px; }
@@ -581,9 +582,6 @@ body { overscroll-behavior-y: none; }
 :root[data-theme="dark"] { --lift: #34342f; --on-green: #000000; --mark: #d2b072; }
 
 /* dot-grid ground (replaces the old glow) */
-body { background-image: radial-gradient(color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1.5px); background-size: 22px 22px; background-attachment: fixed; }
-:root[data-theme="dark"] body { background: radial-gradient(rgba(245,245,240,.09) 1px, transparent 1.5px) 0 0 / 22px 22px, var(--paper); background-attachment: fixed; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body { background: radial-gradient(rgba(245,245,240,.09) 1px, transparent 1.5px) 0 0 / 22px 22px, var(--paper); background-attachment: fixed; } }
 .panel::before { display: none; }
 .btn, .chip, .search, .inp, .idea, .sample, .badge, .pill, kbd, .toast, .banner { border-radius: 4px; }
 .panel, .alert, .lockcard, .palette, .rowbtn, .drawer { border-radius: 6px; }
@@ -734,9 +732,6 @@ body { background-image: radial-gradient(color-mix(in srgb, var(--ink) 9%, trans
 :root[data-theme="dark"] { --ember: #ff7a45; --copper: #c0703a; --teal: #38c9b8; --violet: #8b7cf6; --c-jaded: #ff7a45; --c-school: #38c9b8; --c-bills: #d2b072; --c-personal: #8b7cf6; --c-junk: #3a3a35; }
 
 /* faint ambient colour at the top corners of the page */
-body { background-image: radial-gradient(620px 320px at 92% -6%, color-mix(in srgb, var(--ember) 11%, transparent), transparent 70%), radial-gradient(560px 300px at 4% -8%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 70%), radial-gradient(color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1.5px); background-size: auto, auto, 22px 22px; background-attachment: fixed; }
-:root[data-theme="dark"] body { background: radial-gradient(620px 320px at 92% -6%, rgba(255,122,69,.11), transparent 70%), radial-gradient(560px 300px at 4% -8%, rgba(210,176,114,.09), transparent 70%), radial-gradient(rgba(245,245,240,.09) 1px, transparent 1.5px) 0 0 / 22px 22px, var(--paper); background-attachment: fixed; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body { background: radial-gradient(620px 320px at 92% -6%, rgba(255,122,69,.11), transparent 70%), radial-gradient(560px 300px at 4% -8%, rgba(210,176,114,.09), transparent 70%), radial-gradient(rgba(245,245,240,.09) 1px, transparent 1.5px) 0 0 / 22px 22px, var(--paper); background-attachment: fixed; } }
 
 /* gold that warms to copper */
 .btn.primary { background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 82%, #fff), var(--gold) 52%, var(--copper)); }
@@ -765,7 +760,8 @@ body { background-image: radial-gradient(620px 320px at 92% -6%, color-mix(in sr
 
 /* ======== iPhone and small screens ======== */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--paper); }
-body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+body { -webkit-tap-highlight-color: transparent; }
+html { overscroll-behavior-y: none; }
 button, a, .chip, .btn, .icon-btn, .nav-item, .rowbtn { touch-action: manipulation; -webkit-touch-callout: none; }
 .btn, .chip, .nav-item, .tabbar button, .icon-btn, .sheet-item { -webkit-user-select: none; user-select: none; }
 .shell { min-height: 100vh; min-height: 100dvh; }
@@ -944,3 +940,30 @@ button, a, .chip, .btn, .icon-btn, .nav-item, .rowbtn { touch-action: manipulati
   .models .mrow > [data-label]::before { content: attr(data-label) ": "; opacity: 0.65; }
 }
 @media (prefers-reduced-motion: reduce) { .btn.icon.listening { animation: none; } }
+
+/* The page background: soft colour at the top corners and a dot grid. It lives on a fixed layer of its own, not on
+   body with background-attachment: fixed, which repaints the whole window on every scroll frame (and on phones is
+   ignored or stutters). A fixed layer is composited once and just stays put. One rule for both themes: the colours
+   come from the theme variables. */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(620px 320px at 92% -6%, color-mix(in srgb, var(--ember) 11%, transparent), transparent 70%),
+    radial-gradient(560px 300px at 4% -8%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 70%),
+    radial-gradient(color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1.5px) 0 0 / 22px 22px;
+}
+
+/* ---- scrolling ---- */
+/* Reserve the scrollbar's space on every page, so short and long pages are the same width and nothing shifts sideways. */
+html { scrollbar-gutter: stable; }
+/* While a drawer, the palette or a sheet is open, the page behind it holds still (see scrollLock.ts). */
+html[data-locked] { overflow: hidden; }
+/* Scrolling to the end of a drawer, list or sheet must not carry on into the page behind it. */
+.drawer, .palette, .pal-list, .sheet, .preview, .tl-scroll, .composer textarea { overscroll-behavior: contain; }
+/* A sideways scroller must not trap the vertical wheel. */
+.tl-scroll { overflow-y: hidden; }
+/* Use the visible height on phones, where 100vh is taller than the screen while the address bar is showing. */
+.nav { height: 100vh; height: 100dvh; }
+.ask { min-height: calc(100vh - 100px); min-height: calc(100dvh - 100px); }
+/* Keyboard moves (j / k) scroll the selected row into view, not under the bottom bar. */
+[data-id] { scroll-margin: 16px 0 calc(var(--tabbar-h, 0px) + 16px); }
