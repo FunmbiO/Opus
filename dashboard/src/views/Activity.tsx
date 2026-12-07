@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { State } from "../types";
 import { ago } from "../format";
 import { Connections } from "./Connections";
+import { Senders } from "./Senders";
 import { Models } from "./Models";
 import { changePassword, req, signOut, signOutOthers } from "../api";
 
@@ -74,6 +75,7 @@ export function Activity({ s, onState, onSignedOut }: { s: State; onState: (st: 
         </section>
       )}
       <Models s={s} onState={onState} />
+      <Senders s={s} onState={onState} />
       <Connections s={s} onState={onState} />
       <ol className="timeline">
         {s.activity.map((a) => (

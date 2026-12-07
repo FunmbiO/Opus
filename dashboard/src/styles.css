@@ -1096,3 +1096,6 @@ html[data-locked] { overflow: hidden; }
   .draft-editor .draft-actions { position: sticky; bottom: 0; z-index: 3; background: var(--paper); margin: 0 -16px; padding: 10px 16px calc(env(safe-area-inset-bottom) + 10px); border-top: 1px solid var(--hair); }
   .draft-editor .field textarea { min-height: 32vh; }
 }
+.senders .brow { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); }
+.senders .brow > div { min-width: 0; overflow-wrap: anywhere; flex: 1 1 200px; }
+@media (max-width: 880px) { .senders .brow .btn { flex: 1 1 100%; justify-content: center; } }
