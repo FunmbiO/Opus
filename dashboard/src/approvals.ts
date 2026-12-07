@@ -18,7 +18,7 @@ KIND.reminder = { label: "Reminder", ...CHANGE };
 KIND.budget_move = { label: "Budget", ...CHANGE };
 KIND.budget_set = { label: "Budget", ...CHANGE };
 KIND.budget_add = { label: "Budget", ...CHANGE };
-KIND.calendar_event = { label: "Calendar", verb: "Approve", outcome: "Opus makes a calendar file for you to open and add. Nothing is added to your calendar by itself." };
+KIND.calendar_event = { label: "Calendar", verb: "Approve", outcome: "Opus adds the event to your Google Calendar. If calendar access is not set up yet, it saves a file for you to open instead." };
 
 export const kindMeta = (kind: string) =>
   KIND[kind] ?? { label: kind || "Other", verb: "Approve: prepare it", outcome: "Opus prepares the next step for you to review. Nothing is sent or changed for you." };

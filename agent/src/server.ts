@@ -192,7 +192,7 @@ export function startServer(deps: Deps) {
         }
         const revert = /^\/api\/approvals\/([^/]+)\/revert$/.exec(path);
         if (req.method === "POST" && revert) {
-          const r = revertApproval(revert[1]!);
+          const r = await revertApproval(revert[1]!);
           return json(res, r.ok ? 200 : 400, r.ok ? buildState() : { error: r.message });
         }
         if (req.method === "PUT" && path === "/api/router") {

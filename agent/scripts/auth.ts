@@ -19,6 +19,8 @@ import { openString } from "../src/crypto.js";
 const SCOPES = [
   "https://www.googleapis.com/auth/gmail.readonly",
   "https://www.googleapis.com/auth/gmail.compose",
+  // Lets Opus add events to your calendar when you ask. It only creates events, and only removes ones it made.
+  "https://www.googleapis.com/auth/calendar.events",
 ];
 const PORT = 53682;
 const redirect = `http://127.0.0.1:${PORT}/callback`;

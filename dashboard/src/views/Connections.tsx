@@ -5,7 +5,7 @@ import { makeCaptureKey, req } from "../api";
 
 const AUTO: { k: keyof State["autoApply"]; label: string; hint: string }[] = [
   { k: "reminder", label: "Reminders", hint: "Set when you ask. Undo cancels it." },
-  { k: "calendar_event", label: "Calendar files", hint: "Made when you ask. Undo removes the file." },
+  { k: "calendar_event", label: "Calendar events", hint: "Added to Google Calendar when you ask. Undo removes it." },
   { k: "budget_move", label: "Moving money between budget lines", hint: "Changes your plan, so it asks first unless you turn this on." },
   { k: "budget_set", label: "Changing a budget line", hint: "Changes your plan, so it asks first unless you turn this on." },
   { k: "budget_add", label: "Adding a budget line", hint: "Changes your plan, so it asks first unless you turn this on." },

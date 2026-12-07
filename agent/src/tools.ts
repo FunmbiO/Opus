@@ -208,7 +208,7 @@ export const TOOL_DEFS: Record<string, Tool> = {
   },
   propose_change: {
     name: "propose_change",
-    description: "Ask the user to approve a change Opus can make for them: set a reminder, move money between two budget lines, change or add a budget line, or make a calendar file for an event. This does NOT do it. It puts it in the approval queue showing exactly what will happen, and only the user's tap makes it happen. Never tell the user it is done. Details by kind: reminder {text, at}; budget_move {fromId, toId, amount} (monthly dollars, ids from finance_summary); budget_set {id, amount}; budget_add {kind: expense|saving|income, name, amount}; calendar_event {title, start, end?, location?, notes?}. Dates are ISO with a time zone offset.",
+    description: "Ask the user to approve a change Opus can make for them: set a reminder, move money between two budget lines, change or add a budget line, or add an event to the user's Google Calendar. This does NOT do it. It puts it in the approval queue showing exactly what will happen, and only the user's tap makes it happen. Never tell the user it is done. Details by kind: reminder {text, at}; budget_move {fromId, toId, amount} (monthly dollars, ids from finance_summary); budget_set {id, amount}; budget_add {kind: expense|saving|income, name, amount}; calendar_event {title, start, end?, location?, notes?}. Dates are ISO with a time zone offset.",
     input_schema: {
       type: "object",
       properties: {
@@ -529,7 +529,7 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     const wanted = isAuto(p.kind);
     if (wanted && !ctx.state?.tainted) {
       let done;
-      try { done = performUndoable(p.kind, payload); }
+      try { done = await performUndoable(p.kind, payload); }
       catch (e) { if (e instanceof ActionError) return { output: `Not done: ${e.message}`, isError: true }; throw e; }
       run("INSERT INTO approvals (id, kind, title, reason, subscription_id, status, result, created_at, decided_at, payload, preview, undo, auto) VALUES (?, ?, ?, ?, NULL, 'approved', ?, ?, ?, ?, ?, ?, 1)",
         id, p.kind, p.preview.slice(0, 160), str(input.reason, 300), done.result, nowIso(), nowIso(), payload, p.preview, done.undo);

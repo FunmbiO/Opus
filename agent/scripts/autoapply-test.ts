@@ -61,11 +61,11 @@ console.log("Straight-away actions and Undo");
   assert.equal(all("SELECT id FROM reminders WHERE status = 'waiting'").length, 1, "set straight away");
   const row = rows()[0]!; assert.equal(row.status, "approved"); assert.equal(row.auto, 1); assert.ok(row.undo);
   assert.deepEqual(r.changes!.map((c) => [c.kind, c.state, c.undoable]), [["reminder", "done", true]], "the reply carries a card with Undo");
-  const rev = revertApproval(row.id);
+  const rev = (await revertApproval(row.id));
   assert.equal(rev.ok, true); assert.match(rev.message, /cancelled/);
   assert.equal(all("SELECT id FROM reminders WHERE status = 'waiting'").length, 0);
   assert.equal(rows()[0]!.status, "undone");
-  assert.equal(revertApproval(row.id).ok, false, "undo works once");
+  assert.equal((await revertApproval(row.id)).ok, false, "undo works once");
   ok("a plain request in Ask is done at once, shows Undo, and Undo cancels it");
 }
 
@@ -109,22 +109,22 @@ console.log("Straight-away actions and Undo");
   const mv = rows().find((r) => r.kind === "budget_move")!;
   // you changed Dining afterwards: undo must not overwrite that
   run("UPDATE budget_lines SET amount = 999 WHERE id = ?", d);
-  let rev = revertApproval(mv.id); assert.equal(rev.ok, false); assert.match(rev.message, /changed since/);
+  let rev = (await revertApproval(mv.id)); assert.equal(rev.ok, false); assert.match(rev.message, /changed since/);
   assert.equal(amount(d), 999, "your later edit is untouched"); assert.equal(rows().find((r) => r.id === mv.id)!.status, "approved", "still undoable once the lines match again");
   run("UPDATE budget_lines SET amount = 250 WHERE id = ?", d);
-  rev = revertApproval(mv.id); assert.equal(rev.ok, true); assert.equal(amount(d), 300); assert.equal(amount(g), 200);
+  rev = (await revertApproval(mv.id)); assert.equal(rev.ok, true); assert.equal(amount(d), 300); assert.equal(amount(g), 200);
 
   out = await propose({ job: "ask", state: { tainted: false } }, "budget_set", { id: g, amount: 260 });
   assert.equal(amount(g), 260);
-  const set = rows().find((r) => r.kind === "budget_set")!; assert.equal(revertApproval(set.id).ok, true); assert.equal(amount(g), 200);
+  const set = rows().find((r) => r.kind === "budget_set")!; assert.equal((await revertApproval(set.id)).ok, true); assert.equal(amount(g), 200);
 
   out = await propose({ job: "ask", state: { tainted: false } }, "budget_add", { kind: "expense", name: "Gym", amount: 40 });
   const gym = get<{ id: number }>("SELECT id FROM budget_lines WHERE name = 'Gym'")!.id;
   const add = rows().find((r) => r.kind === "budget_add")!;
   run("UPDATE budget_lines SET amount = 45 WHERE id = ?", gym);
-  assert.equal(revertApproval(add.id).ok, false, "a line you edited is not removed");
+  assert.equal((await revertApproval(add.id)).ok, false, "a line you edited is not removed");
   run("UPDATE budget_lines SET amount = 40 WHERE id = ?", gym);
-  assert.equal(revertApproval(add.id).ok, true); assert.equal(get("SELECT id FROM budget_lines WHERE name = 'Gym'"), undefined);
+  assert.equal((await revertApproval(add.id)).ok, true); assert.equal(get("SELECT id FROM budget_lines WHERE name = 'Gym'"), undefined);
   ok("budget changes done straight away can be undone, but never over something you changed since");
 }
 
@@ -135,7 +135,7 @@ console.log("Straight-away actions and Undo");
   assert.match(out.output, /NOT been done/); assert.equal(amount(d), 300); assert.equal(rows()[0]!.status, "pending");
   await decideApproval({ mailbox, llm: {} as LLM }, rows()[0]!.id, "approve");
   assert.equal(amount(d), 250, "a tap still does it"); assert.ok(rows()[0]!.undo, "and a tap can be undone too");
-  assert.equal(revertApproval(rows()[0]!.id).ok, true); assert.equal(amount(d), 300);
+  assert.equal((await revertApproval(rows()[0]!.id)).ok, true); assert.equal(amount(d), 300);
   ok("with a kind switched off it waits for your tap, and what you tapped can be undone as well");
 }
 
@@ -157,14 +157,46 @@ console.log("Straight-away actions and Undo");
   const ev = await propose({ job: "ask", state: { tainted: false } }, "calendar_event", { title: "Dentist", start: inDays(2) });
   assert.match(ev.output, /^DONE/); assert.equal(all("SELECT id FROM files").length, 1);
   const row = rows()[0]!;
-  assert.equal(revertApproval(row.id).ok, true); assert.equal(all("SELECT id FROM files").length, 0, "the calendar file is removed");
+  assert.equal((await revertApproval(row.id)).ok, true); assert.equal(all("SELECT id FROM files").length, 0, "the calendar file is removed");
   // a reminder that already went off cannot be undone
   await propose({ job: "ask", state: { tainted: false } }, "reminder", { text: "Quick one", at: new Date(Date.now() + 2 * 60_000).toISOString() });
   const rem = rows().find((r) => r.kind === "reminder")!;
   await a.fireReminders(new Date(Date.now() + 5 * 60_000));
-  const rev = revertApproval(rem.id); assert.equal(rev.ok, false); assert.match(rev.message, /already gone off/);
-  assert.equal(revertApproval("nope").ok, false);
+  const rev = (await revertApproval(rem.id)); assert.equal(rev.ok, false); assert.match(rev.message, /already gone off/);
+  assert.equal((await revertApproval("nope")).ok, false);
   ok("a calendar file is removed on undo, and a reminder that already went off says so instead of pretending");
+}
+
+{
+  // Straight into Google Calendar when it is connected, a file when it is not, and undo removes only what Opus made.
+  reset({ calendar_event: true });
+  const gcal = await import("../src/gcal.js");
+  const made: Record<string, unknown>[] = []; const ours = new Set<string>(); const removed: string[] = [];
+  gcal.useCalendarApi({
+    insert: async (ev) => { made.push(ev as unknown as Record<string, unknown>); const id = `ev${made.length}`; ours.add(id); return { id, link: "x" }; },
+    removeOurs: async (id) => { if (!ours.has(id)) return false; ours.delete(id); removed.push(id); return true; },
+  });
+  const ev = await propose({ job: "ask", state: { tainted: false } }, "calendar_event", { title: "Dinner with Sam", start: inDays(3), location: "Pizzeria" });
+  assert.match(ev.output, /^DONE/); assert.match(ev.output, /Google Calendar/);
+  assert.equal(made.length, 1); assert.equal(made[0]!.title, "Dinner with Sam"); assert.equal(made[0]!.tz, "America/Toronto");
+  assert.equal(all("SELECT id FROM files").length, 0, "no file is made when the calendar took it");
+  const row = rows()[0]!;
+  assert.equal((await revertApproval(row.id)).ok, true); assert.deepEqual(removed, ["ev1"]);
+  assert.equal((await revertApproval(row.id)).ok, false);
+  // an event that is not Opus's own is never deleted
+  const own = JSON.stringify({ eventId: "someone-elses" });
+  await assert.rejects(a.undoAction("calendar_event", own), /not one Opus made|already gone/);
+  assert.deepEqual(removed, ["ev1"]);
+  // Google has not been given calendar access yet: fall back to the file and say what to do
+  gcal.useCalendarApi({ insert: async () => { throw new gcal.CalendarUnavailable("no", "needs-reauth"); }, removeOurs: async () => false });
+  const fb = await propose({ job: "ask", state: { tainted: false } }, "calendar_event", { title: "Haircut", start: inDays(4) });
+  assert.match(fb.output, /^DONE/); assert.match(fb.output, /npm run auth/); assert.equal(all("SELECT id FROM files").length, 1);
+  // any other failure is reported, not hidden behind a file
+  gcal.useCalendarApi({ insert: async () => { throw new Error("boom"); }, removeOurs: async () => false });
+  const bad = await propose({ job: "ask", state: { tainted: false } }, "calendar_event", { title: "Oops", start: inDays(5) });
+  assert.doesNotMatch(bad.output, /^DONE/);
+  gcal.useCalendarApi(null);
+  ok("events go straight into Google Calendar, undo removes only Opus's own, and without access it falls back to a file and says how to fix it");
 }
 
 {

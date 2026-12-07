@@ -226,11 +226,11 @@ export function undoApproval(id: string): UndoResult {
 }
 
 /** Takes back a change that was done (by your tap or straight away). Refuses if what it touched has changed since. */
-export function revertApproval(id: string): { ok: boolean; message: string } {
+export async function revertApproval(id: string): Promise<{ ok: boolean; message: string }> {
   const a = get<{ id: string; kind: string; title: string; status: string; undo: string | null }>("SELECT * FROM approvals WHERE id = ?", id);
   if (!a || a.status !== "approved" || !a.undo || !isActionKind(a.kind)) return { ok: false, message: "That can't be undone." };
   try {
-    const msg = undoAction(a.kind, a.undo);
+    const msg = await undoAction(a.kind, a.undo);
     run("UPDATE approvals SET status = 'undone', result = ?, undo = NULL WHERE id = ?", msg, id);
     logActivity({ kind: "system", job: "approvals", summary: `You undid: ${a.title}. ${msg}` });
     return { ok: true, message: msg };
@@ -255,7 +255,7 @@ export async function decideApproval(deps: Deps, id: string, decision: "approve"
   if (isActionKind(a.kind)) {
     // A change Opus proposed. Checked again now, then done. If it can no longer be done safely, it says so and does nothing.
     try {
-      const done = performUndoable(a.kind, a.payload);
+      const done = await performUndoable(a.kind, a.payload);
       run("UPDATE approvals SET result = ?, undo = ? WHERE id = ?", done.result, done.undo, id);
       logActivity({ kind: "system", job: "approvals", summary: done.result });
     } catch (e) {
@@ -337,7 +337,7 @@ You are Opus, ${who().name}'s personal assistant app, powered by Claude. They ta
 Right now it is ${new Intl.DateTimeFormat("en-CA", { timeZone: getPrefs().tz, dateStyle: "full", timeStyle: "short" }).format(new Date())} in his time zone (${getPrefs().tz}).
 
 What you can do: search and read his Gmail, search the web, save email drafts in Gmail, read files he attaches in chat, read his budget, and create files (Word, PDF, Excel, CSV, text) for him to download.
-What you can do with his approval: set reminders, move money between budget lines, change or add a budget line, and make a calendar file for an event. Call propose_change. Depending on his settings, and on whether you have read anything from outside (an email, file, web page) during this answer, it is either done straight away (he can undo it) or it waits in his approval queue. The tool result says which: say exactly that, never claim a change is done unless the result says DONE.
+What you can do with his approval: set reminders, move money between budget lines, change or add a budget line, and add an event to his Google Calendar. Call propose_change. Depending on his settings, and on whether you have read anything from outside (an email, file, web page) during this answer, it is either done straight away (he can undo it) or it waits in his approval queue. The tool result says which: say exactly that, never claim a change is done unless the result says DONE.
 What you cannot do: send email, delete anything, cancel anything or change settings. If he asks, say plainly that he does those himself, and offer a draft or the steps.
 
 Rules:

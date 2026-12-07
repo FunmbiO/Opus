@@ -2,6 +2,7 @@ import { all, cleanForLog, get, logActivity, nowIso, run } from "./db.js";
 import { addLine, removeLine, updateLine } from "./finance.js";
 import { deleteFile, saveFile } from "./files.js";
 import { getPrefs, raise } from "./notifications.js";
+import { calendarApi, CalendarUnavailable } from "./gcal.js";
 
 /**
  * Things Opus can ask to do for you. Each one is a fixed kind with a fixed shape. Opus proposes it, the exact effect is
@@ -47,7 +48,7 @@ interface Done { text: string; undo?: Record<string, unknown> }
 interface Spec<P> {
   validate(input: Record<string, unknown>, now: Date): P;
   preview(p: P): string;
-  run(p: P): Done;
+  run(p: P): Done | Promise<Done>;
 }
 
 const reminder: Spec<{ text: string; at: string }> = {
@@ -126,13 +127,26 @@ const calendarEvent: Spec<{ title: string; start: string; end: string; location:
     if (Date.parse(end) - Date.parse(start) > 14 * 86_400_000) bad("That event is longer than two weeks.");
     return { title, start, end, location: clean(i.location, 160), notes: clean(i.notes, 500) };
   },
-  preview: (p) => `Make a calendar file for "${p.title}" on ${fmtWhen(p.start)}${p.location ? ` at ${p.location}` : ""}. Open it on your phone to add it.`,
-  run: (p) => {
+  preview: (p) => `Add "${p.title}" to your calendar on ${fmtWhen(p.start)}${p.location ? ` at ${p.location}` : ""}.`,
+  run: async (p) => {
+    try {
+      const made = await calendarApi().insert({ ...p, tz: getPrefs().tz });
+      return { text: `Added "${p.title}" to your Google Calendar for ${fmtWhen(p.start)}.`, undo: { eventId: made.id } };
+    } catch (e) {
+      if (!(e instanceof CalendarUnavailable)) throw e;
+      // Google is not connected for calendars yet: fall back to a file you open on your phone.
+      const f = makeIcs(p);
+      const why = e.reason === "needs-reauth" ? " To let me add events directly, run npm run auth on the server once more and allow calendar access." : "";
+      return { text: `Saved ${f.name} in your Files. Open it on your phone and tap Add to Calendar.${why}`, undo: { fileId: f.id } };
+    }
+  },
+};
+const makeIcs = (p: { title: string; start: string; end: string; location: string; notes: string }) => {
+  {
     const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Opus//EN", "BEGIN:VEVENT", `UID:opus-${Date.now().toString(36)}@opus`, `DTSTAMP:${icsTime(new Date().toISOString())}`,
       `DTSTART:${icsTime(p.start)}`, `DTEND:${icsTime(p.end)}`, `SUMMARY:${esc(p.title)}`, ...(p.location ? [`LOCATION:${esc(p.location)}`] : []), ...(p.notes ? [`DESCRIPTION:${esc(p.notes)}`] : []), "END:VEVENT", "END:VCALENDAR"].join("\r\n") + "\r\n";
-    const f = saveFile(`${p.title.replace(/[^\w -]+/g, "").trim().slice(0, 40) || "event"}.ics`, Buffer.from(ics, "utf8"), "opus");
-    return { text: `Saved ${f.name} in your Files. Open it on your phone and tap Add to Calendar.`, undo: { fileId: f.id } };
-  },
+    return saveFile(`${p.title.replace(/[^\w -]+/g, "").trim().slice(0, 40) || "event"}.ics`, Buffer.from(ics, "utf8"), "opus");
+  }
 };
 
 const SPECS = { reminder, budget_move: budgetMove, budget_set: budgetSet, budget_add: budgetAdd, calendar_event: calendarEvent } as unknown as Record<ActionKind, Spec<unknown>>;
@@ -141,7 +155,7 @@ export interface Proposed { kind: ActionKind; payload: Record<string, unknown>; 
 
 /** Checks a proposal from the model. Throws ActionError with a plain message the model can use to fix it. */
 export function prepare(kind: string, input: unknown, now = new Date()): Proposed {
-  if (!isActionKind(kind)) bad(`"${kind}" is not something Opus can do. It can set reminders, change the budget and make calendar files.`);
+  if (!isActionKind(kind)) bad(`"${kind}" is not something Opus can do. It can set reminders, change the budget and add calendar events.`);
   if (!input || typeof input !== "object" || Array.isArray(input)) bad("Send the details as an object.");
   const spec = SPECS[kind as ActionKind];
   const payload = spec.validate(input as Record<string, unknown>, now) as Record<string, unknown>;
@@ -149,7 +163,7 @@ export function prepare(kind: string, input: unknown, now = new Date()): Propose
 }
 
 /** Does it, after you approved it. Everything is checked again because time has passed since it was suggested. */
-export function performUndoable(kind: string, payloadJson: string | null, now = new Date()): { result: string; undo: string | null } {
+export async function performUndoable(kind: string, payloadJson: string | null, now = new Date()): Promise<{ result: string; undo: string | null }> {
   if (!isActionKind(kind)) bad("This is not an action Opus can do.");
   let payload: unknown;
   try { payload = JSON.parse(payloadJson ?? ""); } catch { bad("The details of this action are missing."); }
@@ -157,15 +171,15 @@ export function performUndoable(kind: string, payloadJson: string | null, now = 
   // Checked again (a reminder you approve late is still valid), but what runs is the payload you were shown, so a line that was
   // renamed or changed since is noticed by run() instead of being quietly replaced by its new self.
   spec.validate(payload as Record<string, unknown>, new Date(now.getTime() - 86_400_000));
-  const done = spec.run(payload);
+  const done = await spec.run(payload);
   return { result: done.text, undo: done.undo ? JSON.stringify(done.undo) : null };
 }
-export const perform = (kind: string, payloadJson: string | null, now = new Date()): string => performUndoable(kind, payloadJson, now).result;
+export const perform = async (kind: string, payloadJson: string | null, now = new Date()): Promise<string> => (await performUndoable(kind, payloadJson, now)).result;
 
 /** Takes an action back. Only if nothing it touched has changed since, so it never overwrites something you did afterwards. */
-export function undoAction(kind: string, undoJson: string | null): string {
+export async function undoAction(kind: string, undoJson: string | null): Promise<string> {
   if (!isActionKind(kind)) bad("This is not an action Opus can take back.");
-  let u: Record<string, number>;
+  let u: Record<string, number> & { eventId?: string };
   try { u = JSON.parse(undoJson ?? ""); } catch { return bad("There is nothing recorded to take back."); }
   const amountOf2 = (id: number) => get<LineRow>("SELECT * FROM budget_lines WHERE id = ?", id);
   if (kind === "reminder") {
@@ -175,7 +189,13 @@ export function undoAction(kind: string, undoJson: string | null): string {
     run("UPDATE reminders SET status = 'cancelled' WHERE id = ?", u.reminderId!);
     return "Reminder cancelled.";
   }
-  if (kind === "calendar_event") { return deleteFile(u.fileId!) ? "Calendar file removed from your Files." : bad("That file is already gone."); }
+  if (kind === "calendar_event") {
+    if (typeof u.eventId === "string") {
+      const gone = await calendarApi().removeOurs(u.eventId).catch((e) => bad(e instanceof CalendarUnavailable ? "Google would not let Opus change your calendar just now, so the event is still there." : "Could not reach your calendar. Try again."));
+      return gone ? "Removed it from your calendar." : bad("That event is already gone, or is not one Opus made.");
+    }
+    return deleteFile(u.fileId!) ? "Calendar file removed from your Files." : bad("That file is already gone.");
+  }
   if (kind === "budget_set") {
     const l = amountOf2(u.id!); if (!l || l.amount !== u.now) return bad("That line changed since, so nothing was reverted.");
     updateLine(l.id, { amount: u.was }); return `${l.name} is back to ${usd(u.was!)} a month.`;
