@@ -1,6 +1,6 @@
 import { all, cleanForLog, get, logActivity, nowIso, run } from "./db.js";
-import { addLine, updateLine } from "./finance.js";
-import { saveFile } from "./files.js";
+import { addLine, removeLine, updateLine } from "./finance.js";
+import { deleteFile, saveFile } from "./files.js";
 import { getPrefs, raise } from "./notifications.js";
 
 /**
@@ -42,10 +42,12 @@ const line = (id: unknown): LineRow => {
   return row ?? bad("That budget line does not exist.");
 };
 
+/** What running an action says, and what is needed to take it back. */
+interface Done { text: string; undo?: Record<string, unknown> }
 interface Spec<P> {
   validate(input: Record<string, unknown>, now: Date): P;
   preview(p: P): string;
-  run(p: P): string;
+  run(p: P): Done;
 }
 
 const reminder: Spec<{ text: string; at: string }> = {
@@ -56,8 +58,8 @@ const reminder: Spec<{ text: string; at: string }> = {
   },
   preview: (p) => `Remind you: "${p.text}" on ${fmtWhen(p.at)}.`,
   run: (p) => {
-    run("INSERT INTO reminders (text, due_at, created_at) VALUES (?, ?, ?)", p.text, p.at, nowIso());
-    return `Reminder set for ${fmtWhen(p.at)}.`;
+    const id = Number(run("INSERT INTO reminders (text, due_at, created_at) VALUES (?, ?, ?)", p.text, p.at, nowIso()).lastInsertRowid);
+    return { text: `Reminder set for ${fmtWhen(p.at)}.`, undo: { reminderId: id } };
   },
 };
 
@@ -78,9 +80,10 @@ const budgetMove: Spec<{ fromId: number; fromName: string; toId: number; toName:
     const f = line(p.fromId), t = line(p.toId);
     if (f.name !== p.fromName || t.name !== p.toName) bad("Those lines changed since this was suggested, so nothing was moved.");
     if (p.amount > f.amount) bad(`${f.name} no longer has ${usd(p.amount)} to move, so nothing was moved.`);
-    updateLine(f.id, { amount: round2(f.amount - p.amount) });
-    updateLine(t.id, { amount: round2(t.amount + p.amount) });
-    return `Moved ${usd(p.amount)} a month from ${f.name} to ${t.name}.`;
+    const fromNow = round2(f.amount - p.amount), toNow = round2(t.amount + p.amount);
+    updateLine(f.id, { amount: fromNow });
+    updateLine(t.id, { amount: toNow });
+    return { text: `Moved ${usd(p.amount)} a month from ${f.name} to ${t.name}.`, undo: { fromId: f.id, toId: t.id, fromWas: f.amount, toWas: t.amount, fromNow, toNow } };
   },
 };
 
@@ -95,7 +98,7 @@ const budgetSet: Spec<{ id: number; name: string; was: number; amount: number }>
     const l = line(p.id);
     if (l.name !== p.name) bad("That line changed since this was suggested, so nothing was changed.");
     updateLine(l.id, { amount: p.amount });
-    return `${l.name} is now ${usd(p.amount)} a month (it was ${usd(l.amount)}).`;
+    return { text: `${l.name} is now ${usd(p.amount)} a month (it was ${usd(l.amount)}).`, undo: { id: l.id, was: l.amount, now: p.amount } };
   },
 };
 
@@ -108,7 +111,7 @@ const budgetAdd: Spec<{ kind: "expense" | "saving" | "income"; name: string; amo
     return { kind, name, amount: amountOf(i.amount) };
   },
   preview: (p) => `Add a ${p.kind === "expense" ? "spending" : p.kind} line: ${p.name}, ${usd(p.amount)} a month.`,
-  run: (p) => { addLine({ kind: p.kind, name: p.name, amount: p.amount }); return `Added ${p.name} at ${usd(p.amount)} a month.`; },
+  run: (p) => { const id = addLine({ kind: p.kind, name: p.name, amount: p.amount }); return { text: `Added ${p.name} at ${usd(p.amount)} a month.`, undo: { id, amount: p.amount } }; },
 };
 
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
@@ -128,7 +131,7 @@ const calendarEvent: Spec<{ title: string; start: string; end: string; location:
     const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Opus//EN", "BEGIN:VEVENT", `UID:opus-${Date.now().toString(36)}@opus`, `DTSTAMP:${icsTime(new Date().toISOString())}`,
       `DTSTART:${icsTime(p.start)}`, `DTEND:${icsTime(p.end)}`, `SUMMARY:${esc(p.title)}`, ...(p.location ? [`LOCATION:${esc(p.location)}`] : []), ...(p.notes ? [`DESCRIPTION:${esc(p.notes)}`] : []), "END:VEVENT", "END:VCALENDAR"].join("\r\n") + "\r\n";
     const f = saveFile(`${p.title.replace(/[^\w -]+/g, "").trim().slice(0, 40) || "event"}.ics`, Buffer.from(ics, "utf8"), "opus");
-    return `Saved ${f.name} in your Files. Open it on your phone and tap Add to Calendar.`;
+    return { text: `Saved ${f.name} in your Files. Open it on your phone and tap Add to Calendar.`, undo: { fileId: f.id } };
   },
 };
 
@@ -146,7 +149,7 @@ export function prepare(kind: string, input: unknown, now = new Date()): Propose
 }
 
 /** Does it, after you approved it. Everything is checked again because time has passed since it was suggested. */
-export function perform(kind: string, payloadJson: string | null, now = new Date()): string {
+export function performUndoable(kind: string, payloadJson: string | null, now = new Date()): { result: string; undo: string | null } {
   if (!isActionKind(kind)) bad("This is not an action Opus can do.");
   let payload: unknown;
   try { payload = JSON.parse(payloadJson ?? ""); } catch { bad("The details of this action are missing."); }
@@ -154,7 +157,36 @@ export function perform(kind: string, payloadJson: string | null, now = new Date
   // Checked again (a reminder you approve late is still valid), but what runs is the payload you were shown, so a line that was
   // renamed or changed since is noticed by run() instead of being quietly replaced by its new self.
   spec.validate(payload as Record<string, unknown>, new Date(now.getTime() - 86_400_000));
-  return spec.run(payload);
+  const done = spec.run(payload);
+  return { result: done.text, undo: done.undo ? JSON.stringify(done.undo) : null };
+}
+export const perform = (kind: string, payloadJson: string | null, now = new Date()): string => performUndoable(kind, payloadJson, now).result;
+
+/** Takes an action back. Only if nothing it touched has changed since, so it never overwrites something you did afterwards. */
+export function undoAction(kind: string, undoJson: string | null): string {
+  if (!isActionKind(kind)) bad("This is not an action Opus can take back.");
+  let u: Record<string, number>;
+  try { u = JSON.parse(undoJson ?? ""); } catch { return bad("There is nothing recorded to take back."); }
+  const amountOf2 = (id: number) => get<LineRow>("SELECT * FROM budget_lines WHERE id = ?", id);
+  if (kind === "reminder") {
+    const r = get<{ status: string }>("SELECT status FROM reminders WHERE id = ?", u.reminderId!);
+    if (!r) return bad("That reminder is already gone.");
+    if (r.status !== "waiting") return bad("That reminder has already gone off or been cancelled.");
+    run("UPDATE reminders SET status = 'cancelled' WHERE id = ?", u.reminderId!);
+    return "Reminder cancelled.";
+  }
+  if (kind === "calendar_event") { return deleteFile(u.fileId!) ? "Calendar file removed from your Files." : bad("That file is already gone."); }
+  if (kind === "budget_set") {
+    const l = amountOf2(u.id!); if (!l || l.amount !== u.now) return bad("That line changed since, so nothing was reverted.");
+    updateLine(l.id, { amount: u.was }); return `${l.name} is back to ${usd(u.was!)} a month.`;
+  }
+  if (kind === "budget_move") {
+    const f = amountOf2(u.fromId!), t = amountOf2(u.toId!);
+    if (!f || !t || f.amount !== u.fromNow || t.amount !== u.toNow) return bad("Those lines changed since, so nothing was reverted.");
+    updateLine(f.id, { amount: u.fromWas }); updateLine(t.id, { amount: u.toWas }); return `Moved it back: ${f.name} and ${t.name} are as they were.`;
+  }
+  const l = amountOf2(u.id!); if (!l || l.amount !== u.amount) return bad("That line changed since, so nothing was removed.");
+  removeLine(l.id); return `Removed ${l.name}.`;
 }
 
 // ---- reminders ---------------------------------------------------------------------------------------------------------

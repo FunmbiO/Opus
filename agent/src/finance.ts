@@ -238,7 +238,7 @@ export function addLine(b: Record<string, unknown>) {
   const kind = b.kind;
   if (kind !== "income" && kind !== "expense" && kind !== "saving") bad("Pick income, spending or saving.");
   const name = text(b.name) || bad("Give it a name.");
-  run("INSERT INTO budget_lines (kind, name, amount, created_at) VALUES (?, ?, ?, ?)", kind as string, name, money(b.amount), nowIso());
+  return Number(run("INSERT INTO budget_lines (kind, name, amount, created_at) VALUES (?, ?, ?, ?)", kind as string, name, money(b.amount), nowIso()).lastInsertRowid);
 }
 export function updateLine(id: number, b: Record<string, unknown>) {
   const cur = get<LineRow>("SELECT * FROM budget_lines WHERE id = ?", id) ?? bad("That line is gone.");
