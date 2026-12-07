@@ -352,7 +352,9 @@ addColumn("notes", "kind", "TEXT NOT NULL DEFAULT 'fact'");   // fact | preferen
 addColumn("notes", "updated_at", "TEXT");
 addColumn("activity", "ms", "INTEGER NOT NULL DEFAULT 0");   // how long a model call took, for the Models panel
 addColumn("approvals", "payload", "TEXT");     // the exact action, as validated JSON (reminder, budget change, calendar event)
-addColumn("approvals", "preview", "TEXT");     // what approving will do, written by Opus code from the payload, not by the model
+addColumn("approvals", "preview", "TEXT");
+addColumn("approvals", "undo", "TEXT");        // what is needed to take an action back
+addColumn("approvals", "auto", "INTEGER NOT NULL DEFAULT 0");   // 1 when Opus did it straight away because you asked     // what approving will do, written by Opus code from the payload, not by the model
 
 export const nowIso = () => new Date().toISOString();
 
