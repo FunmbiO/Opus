@@ -147,14 +147,14 @@ export function Today({ s, go, dismissAlert, runTriage, busy, openDraft, cancelR
 
         <section className="panel">
           <Meter spend={s.spend} />
-          <div className="safe"><Icon name="shield" size={18} /><span>Opus can write drafts and suggest actions. It cannot send, delete or cancel anything.</span></div>
+          <div className="safe"><Icon name="shield" size={18} /><span>Opus writes drafts and suggests actions. Email only goes out when you press Send, and it cannot delete or cancel anything.</span></div>
         </section>
       </div>
 
       <div className="grid-2">
         <section className="panel">
-          <div className="panel-head"><h2>Drafts waiting</h2>{s.mode === "demo" && <span className="sample">Sample</span>}</div>
-          {s.drafts.length === 0 && <p className="empty">No drafts. Nothing needs a reply right now.</p>}
+          <div className="panel-head"><h2>Ready for you to review</h2>{s.mode === "demo" && <span className="sample">Sample</span>}</div>
+          {s.drafts.length === 0 && <p className="empty">Nothing needs a reply right now.</p>}
           {s.drafts.map((d) => (
             <article className="draft" key={d.id} onClick={() => openDraft(d)} tabIndex={0} role="button" onKeyDown={(e) => e.key === "Enter" && openDraft(d)}>
               <div className="draft-top">
@@ -162,9 +162,9 @@ export function Today({ s, go, dismissAlert, runTriage, busy, openDraft, cancelR
                 <strong>{d.subject}</strong>
                 <span className="when">{ago(d.createdAt, s.now)}</span>
               </div>
-              <div className="from">Reply to {d.sender.replace(/<.*>/, "").trim()}</div>
+              <div className="from">{d.kind === "compose" ? `New email to ${d.to || "…"}` : `Reply to ${d.sender.replace(/<.*>/, "").trim()}`}{d.status === "sending" ? " · sending…" : ""}</div>
               <pre className="preview">{d.preview}</pre>
-              <span className="link">Read the full draft</span>
+              <span className="link">Review and send</span>
             </article>
           ))}
         </section>

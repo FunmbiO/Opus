@@ -59,7 +59,7 @@ export const act = (path: string) => call(`/api/${path}`, "POST");
 
 export interface PasswordRequest { threadId: string; number: number; filename: string; subject: string }
 export interface AskChange { id: string; kind: string; preview: string; state: "done" | "waiting" | "undone" | "dismissed"; result: string | null; undoable: boolean }
-export interface AskReply { changes?: AskChange[]; passwordRequests?: PasswordRequest[]; documents?: { id: number; name: string; kind: string; size: number }[]; reply: string; drafts: { subject: string; viewUrl: string | null }[]; steps?: string[]; costUsd: number; state?: State }
+export interface AskReply { changes?: AskChange[]; passwordRequests?: PasswordRequest[]; documents?: { id: number; name: string; kind: string; size: number }[]; reply: string; drafts: { id: number; subject: string; viewUrl: string | null; to: string; kind: string }[]; steps?: string[]; costUsd: number; state?: State }
 
 export async function ask(message: string, history: { role: "user" | "assistant"; content: string }[]): Promise<AskReply> {
   const t = token();

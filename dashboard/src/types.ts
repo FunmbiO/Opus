@@ -27,7 +27,14 @@ export interface ShopRule { key: string; label: string; level: "never" | "always
 export interface NotifyPrefs { kinds: Record<NoteKind, boolean>; money: MoneyPrefs; quiet: { on: boolean; from: string; to: string }; tz: string; hideDetails: boolean }
 export interface Notifications { unread: number; items: NotificationItem[]; rules: ShopRule[]; prefs: NotifyPrefs; devices: number; telegram: boolean }
 export interface Alert { id: string; severity: string; title: string; detail: string }
-export interface Draft { id: number; subject: string; sender: string; category: Category; preview: string; viewUrl: string | null; createdAt: string }
+export interface Draft {
+  id: number; subject: string; sender: string; category: Category; preview: string; viewUrl: string | null; createdAt: string;
+  /** The full text, who it goes to, and what state it is in. Replies are to a thread; "compose" is a new email you asked for. */
+  body: string; to: string; kind: "reply" | "compose"; tainted: boolean; status: "waiting" | "sending"; sendAt: string | null;
+  /** The draft as you saw it. Sent back with Send, so a stale screen cannot send. */
+  version: string; problems: string[];
+}
+export interface LearnedSender { addr: string; source: "you" | "opus"; reason: string }
 export interface Activity { id: number; ts: string; kind: string; job: string; summary: string }
 export interface Item { label: string; amount: number }
 export interface Totals { subtotal: number; discount: number; tax: number; total: number; deposit: number; balance: number }
@@ -94,6 +101,8 @@ export interface State {
   today: Record<Category, number>;
   week: DayCounts[];
   drafts: Draft[];
+  /** Senders Opus will not write reply drafts for, and why. You can undo any of them. */
+  senders: LearnedSender[];
   subscriptions: Sub[];
   approvals: Approval[];
   clients: Client[];

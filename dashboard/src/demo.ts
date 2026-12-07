@@ -1,7 +1,7 @@
 import audit from "../../shared/audit.json";
 import defaults from "../../shared/jaded-defaults.json";
 import { calcTotals } from "./format";
-import type { Client, Contract, JadedSettings, Money, Pay, State, Sub, Approval, Alert, Work } from "./types";
+import type { Client, Contract, JadedSettings, Money, Pay, State, Sub, Approval, Alert, Work, Category } from "./types";
 
 /**
  * Shown when the dashboard can't reach the agent (for example the standalone preview file).
@@ -63,7 +63,8 @@ export function demoState(): State {
         preview: "Hi Priya,\n\nThank you so much for reaching out, and congratulations! I'd love to hear more about your day.\n\n[CONFIRM: availability for June 19, 2027]\n[CONFIRM: package options and pricing]\n\nWould a quick call this week work?" },
       { id: 2, subject: "Dinner on Sunday?", sender: "Sam Okafor", category: "personal", viewUrl: null, createdAt: h(7),
         preview: "Hey Sam, Sunday works. Around 6 is perfect. Want me to bring dessert?\n\n[CONFIRM: that you're free Sunday evening]" },
-    ],
+    ].map((d) => ({ ...d, category: d.category as Category, body: d.preview, to: d.id === 1 ? "priya.nair@example.com" : "sam.okafor@example.com", kind: "reply" as const, tainted: false, status: "waiting" as const, sendAt: null, version: "1", problems: [] as string[] })),
+    senders: [{ addr: "news@example.com", source: "opus" as const, reason: "a mass mailing with an unsubscribe link, and you have never written to them" }],
     clients: demoClients(),
     finance: {
       income: 0, fixed: 290.9, planned: 0, saving: 0, left: -290.9, savingsRate: null, hasIncome: false, unpricedCount: 3,

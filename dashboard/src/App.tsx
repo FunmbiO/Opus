@@ -57,7 +57,9 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(readTheme);
   const [palette, setPalette] = useState(false);
   const [more, setMore] = useState(false);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Pick<Draft, "id"> | null>(null);
+  // Always show the latest version of the open draft, so a countdown or an edit from another device is seen.
+  const openDraft = draft ? s?.drafts.find((d) => d.id === draft.id) ?? null : null;
   const [query, setQuery] = useState("");
   const [seed, setSeed] = useState("");
   const [boot, setBoot] = useState(shouldBoot);
@@ -373,7 +375,7 @@ export default function App() {
     { id: "triage", label: "Sort inbox now", group: "Actions", icon: "refresh", run: runTriage },
     { id: "theme", label: `Theme: ${theme === "system" ? "match system (switch to dark)" : theme === "dark" ? "dark (switch to light)" : "light (switch to system)"}`, group: "Actions", icon: theme === "light" ? "sun" : "moon", run: cycleTheme },
     ...s.subscriptions.map((x) => ({ id: `sub-${x.id}`, label: x.name, group: "Subscriptions", icon: "subs", hint: x.amount != null ? money(x.amount) : undefined, run: () => { setQuery(x.name); setTab("subs"); } })),
-    ...s.drafts.map((d) => ({ id: `dr-${d.id}`, label: d.subject || "Draft", group: "Drafts", icon: "draft", run: () => { setTab("today"); setDraft(d); } })),
+    ...s.drafts.map((d) => ({ id: `dr-${d.id}`, label: d.subject || "Draft", group: "Drafts", icon: "draft", run: () => { setTab("today"); setDraft({ id: d.id }); } })),
   ];
 
   return (
@@ -422,9 +424,9 @@ export default function App() {
             ? <div className="banner demo-banner">Demo with sample data. Nothing here is real, and nothing you do is saved or sent.</div>
             : <div className="banner">Preview mode. Your subscriptions and alerts are real (from your inbox audit). Drafts, activity, spend and the weekly chart are samples.</div>
         )}
-        {tab === "today" && <Today s={s} go={(t) => setTab(t)} dismissAlert={dismissAlert} runTriage={runTriage} busy={busy === "triage"} openDraft={setDraft} cancelReminder={(id) => run(`rem${id}`, `reminders/${id}/cancel`, (p) => ({ ...p, reminders: p.reminders.filter((x) => x.id !== id) }), "Reminder cancelled")} />}
+        {tab === "today" && <Today s={s} go={(t) => setTab(t)} dismissAlert={dismissAlert} runTriage={runTriage} busy={busy === "triage"} openDraft={(d) => setDraft({ id: d.id })} cancelReminder={(id) => run(`rem${id}`, `reminders/${id}/cancel`, (p) => ({ ...p, reminders: p.reminders.filter((x) => x.id !== id) }), "Reminder cancelled")} />}
         {tab === "clients" && <Clients s={s} a={clientActions} />}
-        {tab === "ask" && <Ask s={s} onState={setS} seed={seed} clearSeed={() => setSeed("")} />}
+        {tab === "ask" && <Ask s={s} onState={setS} seed={seed} clearSeed={() => setSeed("")} openDraft={(id) => setDraft({ id })} />}
         {tab === "budget" && <Budget s={s} a={budgetActions} m={moneyActions} w={workActions} start={s.money.accounts.length > 0 || s.money.configured ? "spending" : "plan"} />}
         {tab === "subs" && <Subscriptions s={s} keep={keep} prepare={prepare} query={query} setQuery={setQuery} />}
         {tab === "approvals" && <Approvals s={s} decide={decide} undo={undo} revert={revert} busy={busy} />}
@@ -466,7 +468,7 @@ export default function App() {
 
       {bell && <NotificationCentre s={s} a={noteActions} go={(t) => { if (TABS.some((x) => x.id === t)) setTab(t as Tab); }} onClose={() => setBell(false)} />}
       {palette && <Palette commands={commands} onClose={() => setPalette(false)} onAsk={askOpus} />}
-      {draft && <DraftDrawer draft={draft} now={s.now} onClose={() => setDraft(null)} onDismiss={() => { const id = draft.id; setDraft(null); run(`d${id}`, `drafts/${id}/dismiss`, (p) => ({ ...p, drafts: p.drafts.filter((x) => x.id !== id) }), "Removed from the list"); }} />}
+      {openDraft && <DraftDrawer draft={openDraft} now={s.now} demo={s.mode === "demo"} onClose={() => setDraft(null)} onState={setS} refresh={refresh} />}
 
       <div className={toast ? "toast show" : "toast"} role="status">{toast}</div>
     </div>

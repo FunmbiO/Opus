@@ -1077,3 +1077,22 @@ html[data-locked] { overflow: hidden; }
   .ideas .idea { flex-basis: 62%; }
 }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---- email draft editor ---- */
+.draft-editor { gap: 12px; }
+.draft-editor .field { display: grid; gap: 6px; font: 650 .8rem var(--mono); color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
+.draft-editor .field input, .draft-editor .field textarea { font: 400 1rem var(--body); text-transform: none; letter-spacing: 0; color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); border-radius: 6px; padding: 10px 12px; width: 100%; box-sizing: border-box; }
+.draft-editor .field textarea { min-height: 38vh; line-height: 1.55; resize: vertical; }
+.draft-editor .field input:disabled, .draft-editor .field textarea:disabled { opacity: .6; }
+.warn-note { margin: 0; padding: 10px 12px; border: 1.5px solid var(--gold-ink, var(--gold)); background: var(--paper-2); border-radius: 6px; font-size: .88rem; }
+.problems { margin: 0; padding: 0 0 0 18px; color: var(--bad); font-size: .9rem; }
+.draft-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.draft-actions .btn.primary { flex: 1 1 140px; justify-content: center; }
+.countdown { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 2px solid var(--ink); border-radius: 8px; background: var(--paper-2); font-weight: 700; }
+.dismiss-menu { display: grid; gap: 8px; }
+.dismiss-menu .btn { text-align: left; justify-content: flex-start; white-space: normal; height: auto; padding-top: 10px; padding-bottom: 10px; }
+@media (max-width: 880px) {
+  /* Send, Save and Dismiss stay on screen while you scroll the message */
+  .draft-editor .draft-actions { position: sticky; bottom: 0; z-index: 3; background: var(--paper); margin: 0 -16px; padding: 10px 16px calc(env(safe-area-inset-bottom) + 10px); border-top: 1px solid var(--hair); }
+  .draft-editor .field textarea { min-height: 32vh; }
+}

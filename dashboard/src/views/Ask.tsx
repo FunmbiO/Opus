@@ -22,7 +22,7 @@ const DEMO_REPLY: Turn = {
   content: "This is the preview file, so I'm not connected to your inbox or the web. Run the agent (npm run serve) and this box will search your Gmail, search the web, and save reply drafts. I can't send, delete or cancel anything.",
 };
 
-export function Ask({ s, onState, seed, clearSeed }: { s: State; onState: (st: State) => void; seed: string; clearSeed: () => void }) {
+export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onState: (st: State) => void; seed: string; clearSeed: () => void; openDraft: (id: number) => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
   const dictate = useDictation((t) => setText((x) => (x ? `${x} ${t}` : t)));
@@ -119,10 +119,14 @@ export function Ask({ s, onState, seed, clearSeed }: { s: State; onState: (st: S
             ))}
             {t.changes && t.changes.length > 0 && <ChangeCards changes={t.changes} s={s} onState={onState} />}
             {t.drafts?.map((d, j) => (
-              <div className="made" key={j}>
+              <div className="made change" key={j}>
                 <Icon name="draft" size={18} />
-                <div><strong>Draft saved{d.subject ? `: ${d.subject}` : ""}</strong><small>In Gmail Drafts. Not sent.</small></div>
-                {d.viewUrl && <a className="link" href={d.viewUrl} target="_blank" rel="noreferrer">Open <Icon name="external" size={14} /></a>}
+                <div><strong>{d.kind === "compose" ? `Email ready${d.to ? ` for ${d.to}` : ""}` : "Reply ready"}{d.subject ? `: ${d.subject}` : ""}</strong><small>Not sent. Read it, change anything, then press Send.</small></div>
+                <div className="change-btns">
+                  {s.drafts.some((x) => x.id === d.id)
+                    ? <button className="btn small primary" onClick={() => openDraft(d.id)}>Review and send</button>
+                    : <small className="soft">Already handled.</small>}
+                </div>
               </div>
             ))}
             {t.locks?.map((l) => (
