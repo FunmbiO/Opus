@@ -152,7 +152,7 @@ export function Ask({ s, onState, seed, clearSeed }: { s: State; onState: (st: S
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }}
         />
-        <button className="btn primary send" disabled={busy || uploading || (!text.trim() && attached.length === 0)}><Icon name="send" size={16} /> Send</button>
+        <button className="btn primary send" aria-label="Send" disabled={busy || uploading || (!text.trim() && attached.length === 0)}><Icon name="send" size={18} /><span className="sr-only">Send</span></button>
       </form>
 
       <NotesBox s={s} onState={onState} />

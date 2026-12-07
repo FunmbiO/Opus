@@ -1044,3 +1044,36 @@ html[data-locked] { overflow: hidden; }
   .ideas .idea { flex: 0 0 72%; scroll-snap-align: start; min-height: 0; }
 }
 @media (max-width: 880px) { .conn-row input[type="time"] { flex: 1 1 9.5em; min-width: 9.5em; } }
+
+/* ---- phone pass 2: tuned for big iPhones (16 Pro Max up), and safe areas in full-screen layers ---- */
+@media (max-width: 880px) {
+  /* Drawers fill the screen. The title row stays pinned at the top and clears the status bar / Dynamic Island, so the X is always reachable. */
+  .scrim.right { align-items: stretch; }
+  .drawer { width: 100%; height: 100vh; height: 100dvh; max-height: none; border-left: 0; box-shadow: none; border-radius: 0; gap: 12px;
+    padding: 0 max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 24px) max(16px, env(safe-area-inset-left)); }
+  .drawer-top { position: sticky; top: 0; z-index: 3; background: var(--paper); margin: 0 -16px; padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; border-bottom: 1px solid var(--hair); min-height: 56px; }
+  .drawer-top .icon-btn { min-width: 48px; height: 48px; border: 1.5px solid var(--hair); border-radius: 10px; opacity: 1; flex: none; }
+  .scrim { padding-top: calc(env(safe-area-inset-top) + 10px); }
+  .palette { max-height: calc(100dvh - env(safe-area-inset-top) - 24px); }
+  .note-tools { flex-wrap: wrap; }
+  .note-list > li { margin: 0; }
+
+  /* Chat: one tidy row, like a messaging app. + and mic on the left, the box in the middle, a round send on the right. */
+  .composer { flex-wrap: nowrap; align-items: flex-end; gap: 8px; padding: 10px 0 10px; }
+  .composer textarea { flex: 1 1 auto; order: 0; min-width: 0; min-height: 44px; max-height: 30vh; padding: 10px 12px; }
+  .composer .btn.icon { order: 0; flex: none; width: 44px; min-width: 44px; padding: 0; justify-content: center; }
+  .composer .btn.primary.send { order: 0; flex: none; margin-left: 0; width: 44px; min-width: 44px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  .composer .btn.primary.send svg { width: 20px; height: 20px; }
+  html[data-kb] .composer { position: static; }
+  /* the thread leaves room, and the page does not jump */
+  .ask { min-height: 0; }
+  .thread { padding-bottom: 8px; }
+  .msg .bubble { max-width: 100%; overflow-wrap: anywhere; }
+  .hero.slim .lede { display: none; }
+}
+@media (min-width: 420px) and (max-width: 880px) {
+  /* Pro Max sized screens have room: bigger type and comfortable gutters */
+  main { padding-left: max(18px, env(safe-area-inset-left)); padding-right: max(18px, env(safe-area-inset-right)); }
+  .ideas .idea { flex-basis: 62%; }
+}
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
