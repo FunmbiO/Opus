@@ -42,6 +42,8 @@ While your Google app is in Testing mode, the login expires every 7 days. Opus t
 - If Google rejects the login anyway, it shows "Google login expired" instead of a cryptic error.
 - To renew: `npm run auth` in the agent folder, paste the new `GOOGLE_REFRESH_TOKEN` into `.env`, restart Opus. The 7-day clock restarts by itself.
 
+To stop the weekly expiry, switch the Google app to **In production** (Google Auth Platform, Audience, Publish app). Google requires an app name, support email, home page and privacy policy link first. The dashboard serves a ready privacy page at `/privacy`. Do not upload a logo, which would force Google verification. Then run `npm run auth` again and click through the "unverified app" warning once.
+
 Opus can only remind you while it is running. For phone pings, set up Telegram.
 
 ## Business: inquiries and contracts
