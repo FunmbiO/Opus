@@ -207,9 +207,13 @@ async function main() {
   if (args.includes("--save-baseline") && !live) { console.error("A baseline only means something from a live run. Use --live --save-baseline."); process.exit(2); }
 
   const dir = mkdtempSync(join(tmpdir(), "opus-evals-"));
-  process.env.DB_PATH = join(dir, "t.db"); process.env.OPUS_KEY_DIR = join(dir, "keys"); process.env.HOME = dir;
+  process.env.DB_PATH = join(dir, "t.db");
+  // A live run keeps your real key folder, because that is what opens a sealed ANTHROPIC_API_KEY in .env. Everything it
+  // writes (database, files) still goes to the throwaway folder. A mock run needs no key, so it is isolated completely.
+  if (!live) { process.env.OPUS_KEY_DIR = join(dir, "keys"); process.env.HOME = dir; }
   const { config } = await import("../src/config.js");
   let llm: LLM | null = null;
+  config.telegram.botToken = ""; config.telegram.chatId = "";   // cases queue changes; none of that may message your phone
   if (live) {
     if (!config.anthropicKey) { console.error("--live needs ANTHROPIC_API_KEY in agent/.env or the environment."); process.exit(2); }
     config.mock = false;
