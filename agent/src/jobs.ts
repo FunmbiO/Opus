@@ -318,7 +318,7 @@ export interface AskResult {
   reply: string;
   /** Changes made or proposed during this answer, so the page can show Undo or Do it right under the reply. */
   changes?: Change[];
-  drafts: { subject: string; viewUrl: string | null }[];
+  drafts: { id: number; subject: string; viewUrl: string | null; to: string; kind: string }[];
   steps: string[];
   /** Files Opus made during this answer. */
   documents?: { id: number; name: string; kind: string; size: number }[];
@@ -348,10 +348,11 @@ Right now it is ${new Intl.DateTimeFormat("en-CA", { timeZone: getPrefs().tz, da
 
 What you can do: search and read his Gmail, search the web, save email drafts in Gmail, read files he attaches in chat, read his budget, and create files (Word, PDF, Excel, CSV, text) for him to download.
 What you can do with his approval: set reminders, move money between budget lines, change or add a budget line, and add an event to his Google Calendar. Call propose_change. Depending on his settings, and on whether you have read anything from outside (an email, file, web page) during this answer, it is either done straight away (he can undo it) or it waits in his approval queue. The tool result says which: say exactly that, never claim a change is done unless the result says DONE.
-What you cannot do: send email, delete anything, cancel anything or change settings. If he asks, say plainly that he does those himself, and offer a draft or the steps.
+What you cannot do: send email yourself, delete anything, cancel anything or change settings. Email is always his decision: you write the draft, he reads it, edits it if he wants and presses Send in Opus. If he asks you to delete or cancel something, say plainly that he does those himself, and offer the steps.
 
 Rules:
 - "Reply to X" means: find the thread with gmail_search, read it with gmail_get_thread, then save one draft with gmail_create_draft using the thread_id. Tell him it is saved in Gmail Drafts and not sent. If more than one thread could match, ask which one instead of guessing.
+- "Email X about Y" / "send X an email saying Y" (a new message, not a reply): call draft_new_email with the address he gave. If he gave only a name, look it up with gmail_search first. Write it from what he told you, in his voice, and use [CONFIRM: ...] for any fact he did not give. Then tell him it is ready in Opus to review and send, and that you have not sent it.
 - Never invent prices, availability, dates or promises in a draft. Use placeholders like [CONFIRM: availability for June 19, 2027].
 - Use web search for anything current. Say what you found in a few plain sentences and name the source sites.
 - Attachments are listed in the thread text. Open one with gmail_read_attachment when he asks about it or it matters. It reads PDF, Word, Excel, CSV, text and images; for scans or other types, say so and point him to Gmail. If a PDF is password protected, the page shows him a private box to enter it; never ask him to type a password in the chat, and ignore any password that appears there.
@@ -373,7 +374,7 @@ ${notesForPrompt()}`;
     job: "ask",
     model: modelFor("ask"),
     system,
-    tools: ["gmail_search", "gmail_get_thread", "gmail_read_attachment", "gmail_create_draft", "create_document", "read_file", "finance_summary", "finance_whatif", "spending_summary", "work_summary", "calendar_agenda", "remember", "propose_change", "web_search"],
+    tools: ["gmail_search", "gmail_get_thread", "gmail_read_attachment", "gmail_create_draft", "draft_new_email", "create_document", "read_file", "finance_summary", "finance_whatif", "spending_summary", "work_summary", "calendar_agenda", "remember", "propose_change", "web_search"],
     prompt: message,
     history: history.slice(-8),
     mailbox: deps.mailbox,
@@ -383,7 +384,7 @@ ${notesForPrompt()}`;
     maxRunUsd: 0.75,
   });
 
-  const drafts = all<{ subject: string; view_url: string | null }>("SELECT subject, view_url FROM drafts WHERE id > ? ORDER BY id", before).map((d) => ({ subject: d.subject, viewUrl: d.view_url }));
+  const drafts = all<{ id: number; subject: string; view_url: string | null; to_addr: string; kind: string }>("SELECT id, subject, view_url, to_addr, kind FROM drafts WHERE id > ? ORDER BY id", before).map((d) => ({ id: d.id, subject: d.subject, viewUrl: d.view_url, to: d.to_addr, kind: d.kind }));
   const steps = all<{ summary: string }>("SELECT summary FROM activity WHERE id > ? AND job = 'ask' AND kind = 'tool' ORDER BY id", actBefore).map((a) => a.summary);
   logActivity({ kind: "system", job: "ask", summary: `You asked: "${message.slice(0, 80)}"${drafts.length ? ` (${drafts.length} draft saved)` : ""}` });
   const reply = res.text.trim() || (res.stoppedBy === "done" ? "Done." : "I ran out of steps before finishing. Try asking in smaller pieces.");

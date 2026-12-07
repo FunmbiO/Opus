@@ -1,3 +1,4 @@
+import { cleanHeader, cleanRecipients } from "./mailsafe.js";
 import type { Tool } from "./llm.js";
 import type { Mailbox } from "./gmail.js";
 import { all, get, logActivity, nowIso, run } from "./db.js";
@@ -56,6 +57,20 @@ export const TOOL_DEFS: Record<string, Tool> = {
         body: { type: "string", description: "Plain text body, no more than 2000 characters." },
       },
       required: ["body"],
+    },
+  },
+  draft_new_email: {
+    name: "draft_new_email",
+    description:
+      "Write a NEW email for the user to review, when they ask you to email someone (not a reply to an existing thread: use gmail_create_draft with thread_id for that). Nothing is sent. The draft appears in Opus with the To, Subject and body editable, and the user reads it, changes it if they want and presses Send themselves. Use the address exactly as the user gave it. If they gave only a name, search the inbox for their address first, and if you still do not have one, ask. Write only what the user told you or what you read in their own mail: for any fact you do not have (an amount, a date, a name), write a [CONFIRM: ...] placeholder. Keep it short, in the user's voice.",
+    input_schema: {
+      type: "object",
+      properties: {
+        to: { type: "string", description: "One email address." },
+        subject: { type: "string" },
+        body: { type: "string", description: "Plain text body, no more than 2000 characters." },
+      },
+      required: ["to", "subject", "body"],
     },
   },
   gmail_read_attachment: {
@@ -373,6 +388,29 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     const who = (t?.sender ?? "").replace(/<.*>/, "").trim();
     await notify(`Reply ready to review${who ? ` for ${who}` : ""}: ${subject}`, { kind: "approval", tab: "today" });
     return { output: "Draft saved. It has not been sent: the user reviews it, edits it if needed and presses Send themselves." };
+  },
+
+  async draft_new_email(ctx, input) {
+    const body = str(input.body, 4000).trim();
+    const subject = str(input.subject, 200).trim();
+    if (!body) return { output: "The email body is empty.", isError: true };
+    if (!subject) return { output: "Give the email a subject.", isError: true };
+    let to: string;
+    try { to = cleanRecipients(str(input.to, 200)); cleanHeader(subject, "Subject", 300); } catch (e) { return { output: e instanceof Error ? e.message : "That address is not valid.", isError: true }; }
+    if (!to || to.includes(",")) return { output: "Give exactly one recipient address.", isError: true };
+    const me = (await ctx.mailbox.ownAddress().catch(() => "")).toLowerCase();
+    if (me && to.toLowerCase().includes(me)) return { output: "That is the user's own address. Ask who it should go to.", isError: true };
+    let draft: { draftId: string; viewUrl: string };
+    try { draft = await ctx.mailbox.createDraft({ to, subject, body }); } catch (e) { return { output: `Could not save the draft: ${e instanceof Error ? e.message : "unknown error"}`, isError: true }; }
+    const tainted = ctx.state?.tainted ? 1 : 0;
+    const id = Number(run(
+      `INSERT INTO drafts (thread_id, gmail_draft_id, subject, sender, category, body, view_url, status, created_at, to_addr, kind, tainted)
+       VALUES ('', ?, ?, '', 'personal', ?, ?, 'waiting', ?, ?, 'compose', ?)`,
+      draft.draftId, subject, body, draft.viewUrl, nowIso(), to, tainted,
+    ).lastInsertRowid);
+    logActivity({ kind: "tool", job: ctx.job, tool: "draft_new_email", summary: `Wrote an email to ${to}: "${subject}". Not sent.` });
+    await notify(`Email to ${to} is ready for you to review: ${subject}`, { kind: "approval", tab: "today" });
+    return { output: `Draft #${id} is ready in Opus and has NOT been sent. Tell the user it is waiting for them to read, edit if they like, and press Send.` };
   },
 
   async record_inquiry(ctx, input) {

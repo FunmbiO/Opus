@@ -176,4 +176,49 @@ console.log("Sending drafts");
   ok("a restart cancels countdowns, and dismissing a reply can teach Opus the sender never needs one");
 }
 
+{
+  // Emailing someone from chat: Opus writes it, you review and send. It cannot send.
+  reset();
+  const { runAsk } = await import("../src/jobs.js");
+  const { TOOL_DEFS } = await import("../src/tools.js");
+  type LLM = import("../src/llm.js").LLM; type Mailbox = import("../src/gmail.js").Mailbox;
+  const made: Record<string, unknown>[] = [];
+  const mb = {
+    ownAddress: async () => "me@example.com",
+    search: async () => [{ id: "t9", subject: "Fees", sender: "Registrar <reg@school.example>", date: nowIso(), snippet: "fee", unread: false, viewUrl: "x" }],
+    getThread: async () => ({ id: "t9", subject: "Fees", sender: "x", date: nowIso(), snippet: "", unread: false, viewUrl: "x", messages: [{ from: "x", date: nowIso(), body: "fee is $4,000" }] }),
+    createDraft: async (a: Record<string, unknown>) => { made.push(a); return { draftId: `gd${made.length}`, viewUrl: "https://x/d", to: String(a.to ?? "") }; },
+  } as unknown as Mailbox;
+  const use = (name: string, input: unknown, id: string) => ({ content: [{ type: "tool_use", id, name, input }], stop_reason: "tool_use", usage: { input_tokens: 5, output_tokens: 3 } });
+  const say = (t: string) => ({ content: [{ type: "text", text: t, citations: null }], stop_reason: "end_turn", usage: { input_tokens: 5, output_tokens: 3 } });
+  const script = (...steps: unknown[]): LLM => { let i = 0; return { async create() { return (steps[Math.min(i++, steps.length - 1)]) as never; } }; };
+  let sends = 0;
+  send.useSendClient({ users: { threads: { get: async () => { sends++; return { data: {} }; } }, drafts: { update: async () => { sends++; return { data: {} }; }, send: async () => { sends++; return { data: {} }; } }, messages: { send: async () => { sends++; return { data: {} }; } } } } as never);
+
+  const r = await runAsk({ mailbox: mb, llm: script(use("draft_new_email", { to: "Bla@Example.com", subject: "My admission fee", body: "Hi,\n\nThe fee is not what I was told: [CONFIRM: amount I was quoted].\n\nThanks, Alex" }, "a"), say("Done: it is ready to review.")) }, "send email to bla@example.com about my admission fee and how it isn't what I was told", []);
+  const rows = all<{ id: number; kind: string; to_addr: string; status: string; tainted: number; thread_id: string }>("SELECT * FROM drafts");
+  assert.equal(rows.length, 1); assert.equal(rows[0]!.kind, "compose"); assert.equal(rows[0]!.status, "waiting"); assert.equal(rows[0]!.to_addr, "Bla@Example.com"); assert.equal(rows[0]!.tainted, 0);
+  assert.equal(r.drafts.length, 1); assert.equal(r.drafts[0]!.id, rows[0]!.id); assert.equal(r.drafts[0]!.kind, "compose");
+  assert.equal(sends, 0, "writing the email sent nothing");
+  assert.ok(D.draftProblems({ to: D.recipientOf(row(rows[0]!.id)), subject: "s", body: row(rows[0]!.id).body }).some((p) => /CONFIRM/.test(p)), "the unknown fact is flagged and blocks Send until you fill it in");
+  assert.equal(Object.keys(TOOL_DEFS).some((k) => /^(send|delete|trash|forward)/i.test(k)), false);
+  ok("'email X about Y' in chat produces a draft you must review: nothing is sent, and a [CONFIRM] gap blocks Send until you fix it");
+
+  // bad recipients never make a draft
+  reset(); made.length = 0;
+  for (const to of ["not-an-address", "a@b.com\r\nBcc: x@y.com", "a@b.com, c@d.com", "me@example.com"]) {
+    await runAsk({ mailbox: mb, llm: script(use("draft_new_email", { to, subject: "S", body: "B" }, "a"), say("Could not.")) }, "email them", []);
+  }
+  await runAsk({ mailbox: mb, llm: script(use("draft_new_email", { to: "a@b.com", subject: "S\nBcc: x@y.com", body: "B" }, "a"), say("no")) }, "email them", []);
+  assert.equal(all("SELECT id FROM drafts").length, 0); assert.equal(made.length, 0);
+  ok("a bad, multiple or own address, or a line break in the subject, never becomes a draft");
+
+  // email written after reading other mail is marked, so you know to check every line
+  reset(); made.length = 0;
+  await runAsk({ mailbox: mb, llm: script(use("gmail_search", { query: "fees" }, "a"), use("draft_new_email", { to: "reg@school.example", subject: "Fees", body: "Hello" }, "b"), say("ready")) }, "email the registrar about my fees", []);
+  assert.equal(all<{ tainted: number }>("SELECT tainted FROM drafts")[0]!.tainted, 1);
+  assert.equal(sends, 0);
+  ok("a draft written after reading your mail or the web is flagged, so you check the recipient and every line");
+}
+
 console.log(`\ndraft tests passed (${n} groups)`);
