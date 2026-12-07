@@ -1,4 +1,5 @@
 import { config } from "./config.js";
+import { getAuto } from "./autoapply.js";
 import { routerStats } from "./router.js";
 import { getBriefPrefs, recentBriefs } from "./brief.js";
 import { calendarStatus } from "./calendar.js";
@@ -96,10 +97,11 @@ export function buildState() {
       monthlyEquivalent: s.monthly_equivalent, nextCharge: s.next_charge, lastSeen: s.last_seen,
       status: s.status, verdict: s.verdict, reason: s.reason, userDecided: s.source === "user",
     })),
-    approvals: all<{ id: string; kind: string; title: string; reason: string; subscription_id: string | null; created_at: string; status: string; result: string | null; preview: string | null }>(
+    approvals: all<{ id: string; kind: string; title: string; reason: string; subscription_id: string | null; created_at: string; status: string; result: string | null; preview: string | null; undo: string | null; auto: number }>(
       "SELECT * FROM approvals WHERE status = 'pending' OR decided_at >= ? ORDER BY created_at DESC LIMIT 30",
       new Date(now.getTime() - 7 * 86_400_000).toISOString(),
-    ).map((a) => ({ id: a.id, kind: a.kind, title: a.title, reason: a.reason, subscriptionId: a.subscription_id, createdAt: a.created_at, status: a.status, result: a.result, preview: a.preview ?? null })),
+    ).map((a) => ({ id: a.id, kind: a.kind, title: a.title, reason: a.reason, subscriptionId: a.subscription_id, createdAt: a.created_at, status: a.status, result: a.result, preview: a.preview ?? null, auto: !!a.auto, undoable: a.status === "approved" && !!a.undo })),
+    autoApply: getAuto(),
     clients: buildClients(),
     finance,
     money,

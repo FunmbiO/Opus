@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { config } from "./config.js";
 import { get, logActivity, nowIso, run } from "./db.js";
 import { getContract, saveSettings, updateContract, buildPdf, createContract } from "./contracts.js";
-import { decideApproval, runAsk, runTriage, runWebInquiry, undoApproval, type Deps } from "./jobs.js";
+import { decideApproval, revertApproval, runAsk, runTriage, runWebInquiry, undoApproval, type Deps } from "./jobs.js";
 import { sendContract, SendRefused } from "./send.js";
 import { unlockAttachment, UnlockError } from "./unlock.js";
 import { reportIfAuthError } from "./reminders.js";
@@ -15,6 +15,7 @@ import { clearPay, PayError, setPay } from "./pay.js";
 import { captureAllowed, CaptureError, handleCapture, newCaptureKey } from "./capture.js";
 import { clearFeed, refreshCalendar, setFeed } from "./calendar.js";
 import { makeNow, setBriefPrefs } from "./brief.js";
+import { setAuto } from "./autoapply.js";
 import { RouterError, setTier } from "./router.js";
 import { UnsafeUrl } from "./netsafe.js";
 import { addShift, confirmShift, newTrackerToken, onPhoneMessage, rejectShift, setWork, trackerAllowed, WorkError } from "./work.js";
@@ -184,6 +185,16 @@ export function startServer(deps: Deps) {
 
         if (req.method === "GET" && path === "/api/state") return json(res, 200, buildState());
 
+        if (req.method === "PUT" && path === "/api/auto-apply") {
+          let b: Record<string, unknown>;
+          try { b = await readJson(req, 1000); } catch { return json(res, 400, { error: "Bad request." }); }
+          setAuto(b); return json(res, 200, buildState());
+        }
+        const revert = /^\/api\/approvals\/([^/]+)\/revert$/.exec(path);
+        if (req.method === "POST" && revert) {
+          const r = revertApproval(revert[1]!);
+          return json(res, r.ok ? 200 : 400, r.ok ? buildState() : { error: r.message });
+        }
         if (req.method === "PUT" && path === "/api/router") {
           let b: Record<string, unknown>;
           try { b = await readJson(req, 500); } catch { return json(res, 400, { error: "Bad request." }); }
