@@ -37,6 +37,19 @@ CREATE TABLE IF NOT EXISTS drafts (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS senders (
+  addr TEXT PRIMARY KEY,
+  kind TEXT NOT NULL DEFAULT 'unknown',      -- subscription: never needs a reply | person: a real correspondent | unknown
+  source TEXT NOT NULL DEFAULT 'opus',       -- you | opus
+  reason TEXT NOT NULL DEFAULT '',
+  seen INTEGER NOT NULL DEFAULT 0,           -- threads from them that Opus has sorted
+  quiet INTEGER NOT NULL DEFAULT 0,          -- of those, how many needed no reply
+  replied INTEGER,                           -- 1 you have written to them before, 0 never, NULL not checked yet
+  checked_at TEXT,
+  skipped INTEGER NOT NULL DEFAULT 0,        -- reply drafts you dismissed for them
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS subscriptions (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -351,6 +364,13 @@ addColumn("notifications", "level", "TEXT");   // urgent | notify | quiet (money
 addColumn("notes", "kind", "TEXT NOT NULL DEFAULT 'fact'");   // fact | preference | rule
 addColumn("notes", "updated_at", "TEXT");
 addColumn("activity", "ms", "INTEGER NOT NULL DEFAULT 0");   // how long a model call took, for the Models panel
+addColumn("drafts", "to_addr", "TEXT NOT NULL DEFAULT ''");
+addColumn("drafts", "kind", "TEXT NOT NULL DEFAULT 'reply'");       // reply | compose
+addColumn("drafts", "tainted", "INTEGER NOT NULL DEFAULT 0");        // Opus read outside text while writing it: check every line
+addColumn("drafts", "updated_at", "TEXT");
+addColumn("drafts", "sent_at", "TEXT");
+addColumn("drafts", "sent_message_id", "TEXT");
+addColumn("drafts", "send_at", "TEXT");                              // set while the 10 second undo window is open
 addColumn("approvals", "payload", "TEXT");     // the exact action, as validated JSON (reminder, budget change, calendar event)
 addColumn("approvals", "preview", "TEXT");
 addColumn("approvals", "undo", "TEXT");        // what is needed to take an action back

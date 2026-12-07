@@ -13,6 +13,8 @@ export interface ThreadSummary {
   snippet: string;
   unread: boolean;
   viewUrl: string;
+  /** Sent as a mass mailing or by a robot: has an unsubscribe link, is marked bulk, or says it is automatic. */
+  bulk?: boolean;
 }
 
 export interface AttachmentInfo {
@@ -150,7 +152,7 @@ class GmailMailbox implements Mailbox {
       userId: "me",
       id,
       format: "metadata",
-      metadataHeaders: ["From", "Subject", "Date"],
+      metadataHeaders: ["From", "Subject", "Date", "List-Unsubscribe", "Precedence", "Auto-Submitted"],
     });
     const msgs = t.data.messages ?? [];
     const last = msgs[msgs.length - 1];
@@ -163,6 +165,7 @@ class GmailMailbox implements Mailbox {
       snippet: last?.snippet ?? "",
       unread: msgs.some((m) => m.labelIds?.includes("UNREAD")),
       viewUrl: threadUrl(id),
+      bulk: !!header(last, "List-Unsubscribe") || /bulk|list|junk/i.test(header(last, "Precedence")) || /auto-/i.test(header(last, "Auto-Submitted")),
     };
   }
 

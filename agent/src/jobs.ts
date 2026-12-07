@@ -14,6 +14,7 @@ import { applyRules } from "./rules.js";
 import { notesForPrompt } from "./notes.js";
 import { requestsSince, type PasswordRequest } from "./unlock.js";
 import { profile } from "./seedfile.js";
+import { profile as senderProfile, record as recordSender } from "./senders.js";
 import { ActionError, isActionKind, performUndoable, undoAction } from "./actions.js";
 import { getPrefs } from "./notifications.js";
 
@@ -55,10 +56,11 @@ Categories:
 - junk: promotions, newsletters, social notifications
 
 Set needs_reply to true only when a real person is waiting for an answer. Automated mail never needs a reply.
+You are also given sender_history, worked out by code from the mailbox: whether the sender looks automated, whether it has an unsubscribe link, whether ${who().name} has ever written to this address, and how many earlier emails from them needed a reply. Use it. Someone ${who().name} has written to before, or who asked a direct question, is likely a person waiting. A sender with an unsubscribe link, or a no-reply address, never is. When the history and the message disagree, trust the message.
 ${UNTRUSTED}
 Call record_triage exactly once.`;
 
-export async function triageWithModel(deps: Deps, t: ThreadSummary) {
+export async function triageWithModel(deps: Deps, t: ThreadSummary, history?: unknown) {
   const model = modelFor("triage");
   const res = await deps.llm.create({
     model,
@@ -66,7 +68,7 @@ export async function triageWithModel(deps: Deps, t: ThreadSummary) {
     tools: [TOOL_DEFS.record_triage!],
     tool_choice: { type: "tool", name: "record_triage" },
     max_tokens: 300,
-    messages: [{ role: "user", content: JSON.stringify({ from: t.sender, subject: t.subject, date: t.date, snippet: t.snippet }) }],
+    messages: [{ role: "user", content: JSON.stringify({ from: t.sender, subject: t.subject, date: t.date, snippet: t.snippet, sender_history: history }) }],
   });
   const cost = costUsd(model, res.usage);
   logActivity({ kind: "model", job: "triage", summary: "Triage model call", model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens, costUsd: cost, ms: res.ms });
@@ -91,11 +93,19 @@ export async function runTriage(deps: Deps, opts: { days?: number } = {}): Promi
   for (const t of fresh) {
     let decision = applyRules(t);
     let decidedBy = "rule";
+    const prof = await senderProfile(deps.mailbox, t).catch(() => null);
+    if (!decision && prof?.skip) {
+      // Learned or obvious: no model needed. File it like the last one from them.
+      const before = get<{ category: Category }>("SELECT category FROM threads WHERE lower(sender) LIKE ? ORDER BY received_at DESC LIMIT 1", `%${prof.addr}%`);
+      decision = { category: before?.category ?? "junk", needsReply: false, reason: prof.reason };
+      decidedBy = "sender";
+    }
     if (!decision) {
-      decision = await triageWithModel(deps, t);
+      decision = await triageWithModel(deps, t, prof?.facts);
       decidedBy = "model";
       byModel += 1;
     }
+    if (prof?.addr) recordSender(prof.addr, decision.needsReply);
     run(
       `INSERT INTO threads (id, subject, sender, received_at, category, needs_reply, reason, decided_by, triaged_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
