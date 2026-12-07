@@ -93,7 +93,7 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
         <div>
           <div className="eyebrow">Ask Opus</div>
           <h1>What do you need?</h1>
-          <p className="lede">Search your inbox or the web, attach a file, or have Opus write a Word, Excel or PDF. Drafts land in Gmail for you. Opus never sends.</p>
+          <p className="lede">Search your inbox or the web, attach a file, or have Opus write a Word, Excel or PDF. Emails wait for your Send.</p>
         </div>
       </header>
 

@@ -9,7 +9,7 @@ Put it in `agent/.env` (copy `.env.example`): `ANTHROPIC_API_KEY=...`
 2. OAuth consent screen: External, add yourself as test user. Scopes: `gmail.readonly`, `gmail.compose`.
 3. Credentials → OAuth client ID → Desktop app. Put id/secret in `.env`.
 4. `npm run auth` and approve in the browser; copy the refresh token into `.env`.
-Note: Google's `gmail.compose` scope technically permits sending. Opus's guarantee comes from its code (no send function exists), not from the scope.
+Note: Google's `gmail.compose` scope permits sending, and the `calendar.events` scope lets Opus add events to your calendar. Opus's guarantee comes from its code, not from the scopes: the model has no send tool, and the only code that can send is `src/send.ts`, reachable only from the Send button you press yourself (`npm run safety` enforces it).
 
 ## 3. Phone alerts (optional)
 Telegram → @BotFather → /newbot → token; message your bot, then get your chat id from `https://api.telegram.org/bot<TOKEN>/getUpdates`. Set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
@@ -29,7 +29,7 @@ The Docker and Tailscale setup is in the repo. Follow [DEPLOY.md](DEPLOY.md).
 Not yet tested against a real API key or Gmail. Amounts in the audit are assumed CAD. Draft quality is unverified until you try it.
 
 ## Ask page (chat)
-Type a request on the Ask page: "reply to the wedding enquiry", "find my Apple receipts", "search the web for ...". It can read Gmail, search the web, and save drafts. It cannot send, delete or cancel (those tools don't exist). The only email Opus sends is a contract you approve by hand on the Clients page.
+Type a request on the Ask page: "reply to the wedding enquiry", "find my Apple receipts", "search the web for ...". It can read Gmail, search the web, and save drafts. It cannot send, delete or cancel (those tools don't exist). The only emails Opus sends are a contract you approve by hand on the Clients page.
 - Web search is billed about 1 cent per search on top of tokens, capped at 4 per message. If it errors, check that web search is enabled for your organisation in the Anthropic Console.
 - Each message is capped at $0.40. The cost shows under each answer.
 - Web pages and emails are treated as untrusted. The worst a hostile page can do is cause a wrong draft, because drafts are all it can write.
@@ -56,7 +56,7 @@ If your site can post to Opus directly, send JSON to `POST /api/inquiries/ingest
 
 **The contract.** Open a client. Edit anything: names, date, venue, line items, discount, tax, retainer, the terms text, and the cover email. Preview PDF shows exactly what will be attached.
 
-**Sending.** Opus never sends replies or contracts on its own. The contract email goes out only when you tick the box and press Approve and send on that client's page. Before that, it checks: saved, valid email, date, venue, a price, and no `[CONFIRM: ...]` placeholders left. It sends only to the address on the contract, and only the version you approved. After sending, the contract locks.
+**Sending.** Opus never sends anything on its own: not replies, not new emails, not contracts. A reply or a new email goes out only when you press Send on its draft in Opus (10 seconds to Undo; blocked while a `[CONFIRM: ...]` note, an empty recipient or an empty message remains; 20 a day at most). The contract email goes out only when you tick the box and press Approve and send on that client's page. Before that, it checks: saved, valid email, date, venue, a price, and no `[CONFIRM: ...]` placeholders left. It sends only to the address on the contract, and only the version you approved. After sending, the contract locks.
 
 The default terms are a starting template, not legal advice. Read them, and have them checked before you rely on them. `[CONFIRM: delivery timeline]` is left in on purpose so you set it once.
 

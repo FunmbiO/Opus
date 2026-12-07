@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+### Replies, new emails and calendar
+- **Edit and send from Opus.** A reply Opus wrote opens as an editor (To, Subject, message). Press Send, with 10 seconds to Undo. Sending is guarded: one code path, exactly what you saw, nothing with a `[CONFIRM]` left, a daily cap, and a restart cancels countdowns.
+- **Email from chat.** "Email X about Y" writes a new draft for you to review and send.
+- **Who needs a reply, worked out for you.** Unsubscribe links, no-reply addresses, whether you ever wrote to them, and what you do with drafts teach Opus who is a mailing list. "No reply needed, and never from this sender" is one tap, and everything learned is listed on Activity.
+- **Calendar events go straight into Google Calendar** with Undo. Needs one more `npm run auth` for the new permission; until then it falls back to a file.
+- The Google sign-in accepts the address pasted from the browser when Opus runs on another machine. `docs/INBOX.md`.
 ### Do it straight away, and a better phone layout
 - **Asking means doing.** When you ask Opus in Ask or quick capture to set a reminder or make a calendar file, it happens at once and the reply shows an **Undo** button. Budget changes wait for a one-tap **Do it** in the reply (switch them to automatic in Activity, off by default). Opus can never send, pay or delete.
 - **Safety guard.** If Opus read outside content while answering (email, a file, the web, shop names, your calendar), every change waits for your tap, whatever the switches say. Only the current answer's reads count; earlier messages in the same chat are not tracked.

@@ -13,7 +13,7 @@ exactly what will happen, and only your tap makes it happen.
 | "Add a $40 a month line for the gym" | Adds a budget line. |
 | "Put the dentist on my calendar, Thursday 2pm" | Makes a calendar file (.ics) in Files. Open it on your phone and tap Add to Calendar. |
 
-It cannot send email, pay anything, delete anything or cancel anything. There is no kind of change for those, so no wording
+It cannot send email by itself (you press Send on a draft), pay anything, delete anything or cancel anything. There is no kind of change for those, so no wording
 can make Ask do them. Email drafts are unchanged: Ask saves them in Gmail Drafts and you send them yourself.
 
 ## Why this is safe

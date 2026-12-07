@@ -444,7 +444,7 @@ function priceList(): string {
 function inquirySystem(): string {
   const st = getSettings();
   return `[job:inquiry]
-You handle email for ${who().business}, ${who().name}'s business. ${who().businessAbout} You prepare drafts. You cannot send anything: ${who().name} reviews every draft, and a contract is only sent after they have talked to the client and approved it themselves.
+You handle email for ${who().business}, ${who().name}'s business. ${who().businessAbout} You prepare drafts. You cannot send anything: ${who().name} reviews every draft, edits it if they want and presses Send in Opus themselves, and a contract is only sent after they have talked to the client and approved it themselves.
 
 Price list (wedding packages only; there are no set prices for automotive or business work):
 ${priceList()}
