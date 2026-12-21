@@ -568,7 +568,7 @@ export function startServer(deps: Deps) {
     } catch (err) {
       console.error(err);
       if (err instanceof Bad) return json(res, 400, { error: err.message });
-      if (reportIfAuthError(err)) return json(res, 502, { error: "Your Google login expired. Run npm run auth, update .env, and restart Opus." });
+      if (reportIfAuthError(err)) return json(res, 502, { error: "Google refused Opus's sign-in or a permission. Run npm run auth on the server, update .env, and restart Opus." });
       json(res, 500, { error: publicMessage(err) });
     }
   });

@@ -1,4 +1,5 @@
 import { config } from "./config.js";
+import { googleStatus } from "./reminders.js";
 import { getAuto } from "./autoapply.js";
 import { draftProblems, draftVersion, recipientOf, waitingDrafts } from "./drafts.js";
 import { listLearned } from "./senders.js";
@@ -107,6 +108,7 @@ export function buildState() {
       new Date(now.getTime() - 7 * 86_400_000).toISOString(),
     ).map((a) => ({ id: a.id, kind: a.kind, title: a.title, reason: a.reason, subscriptionId: a.subscription_id, createdAt: a.created_at, status: a.status, result: a.result, preview: a.preview ?? null, auto: !!a.auto, undoable: a.status === "approved" && !!a.undo })),
     autoApply: getAuto(),
+    integrations: { google: googleStatus() },
     clients: buildClients(),
     finance,
     money,

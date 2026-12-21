@@ -75,7 +75,7 @@ export function inQuietHours(p: Prefs, at = new Date()): boolean {
 }
 
 // ---- the inbox -----------------------------------------------------------------------------------------
-export interface Row { id: number; ts: string; kind: Kind; title: string; body: string; tab: Tab | null; urgent: number; read_at: string | null; why: string | null; ref: string | null; ref_label: string | null; level: string | null }
+export interface Row { id: number; ts: string; kind: Kind; title: string; body: string; tab: Tab | null; urgent: number; read_at: string | null; why: string | null; ref: string | null; ref_label: string | null; level: string | null; key: string | null; resolved_at: string | null }
 const KEEP = 200;
 
 export const unreadCount = () => get<{ n: number }>("SELECT COUNT(*) AS n FROM notifications WHERE read_at IS NULL")!.n;
@@ -85,6 +85,13 @@ export function markRead(ids?: number[]) {
   for (const id of ids.slice(0, 200)) if (Number.isInteger(id)) run("UPDATE notifications SET read_at = ? WHERE id = ? AND read_at IS NULL", nowIso(), id);
 }
 export const clearNotifications = () => { run("DELETE FROM notifications"); };
+
+/** The problem behind these notifications went away: mark them resolved (and read), so the bell can fold them away. */
+export function resolveNotifications(key: string): number {
+  return Number(run("UPDATE notifications SET resolved_at = ?, read_at = COALESCE(read_at, ?) WHERE key = ? AND resolved_at IS NULL", nowIso(), nowIso(), key).changes);
+}
+/** Is there an unresolved notification for this problem already? */
+export const hasOpenNotification = (key: string) => !!get("SELECT 1 FROM notifications WHERE key = ? AND resolved_at IS NULL", key);
 
 // At most this many pushes in ten minutes (urgent ones are exempt). A flurry of bank charges should not buzz you ten times.
 const BURST = { max: 10, windowMs: 10 * 60_000 };
@@ -101,6 +108,8 @@ export interface Raise {
   ref?: { key: string; label: string };
   /** Money alerts only. "quiet" saves it to the bell already read and never pushes. */
   level?: "urgent" | "notify" | "quiet";
+  /** A fingerprint for the problem this is about ("google-auth", "outlook"). Lets Opus mark it resolved later. */
+  key?: string;
 }
 export interface Outcome { id: number; pushed: number; via: "push" | "telegram" | "inbox"; why?: "muted" | "quiet" | "burst" | "mock" | "no-device" | "silent" }
 
@@ -116,7 +125,8 @@ export async function raise(n: Raise): Promise<Outcome> {
   const title = cleanForLog(n.title, 120), body = cleanForLog(n.body, 300);
   const muted = !prefs.kinds[kind];
   // A muted kind, or one Opus judged not worth a buzz, still lands in the inbox, already read, so it never badges.
-  const id = Number(run("INSERT INTO notifications (ts, kind, title, body, tab, urgent, read_at, why, ref, ref_label, level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", nowIso(), kind, title, body, tab, urgent ? 1 : 0, muted || silent ? nowIso() : null, why, ref, n.ref ? cleanForLog(n.ref.label, 80) : null, level).lastInsertRowid);
+  const key = n.key ? cleanForLog(n.key, 80) : null;
+  const id = Number(run("INSERT INTO notifications (ts, kind, title, body, tab, urgent, read_at, why, ref, ref_label, level, key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", nowIso(), kind, title, body, tab, urgent ? 1 : 0, muted || silent ? nowIso() : null, why, ref, n.ref ? cleanForLog(n.ref.label, 80) : null, level, key).lastInsertRowid);
   run("DELETE FROM notifications WHERE id <= ?", id - KEEP);
   if (muted) return { id, pushed: 0, via: "inbox", why: "muted" };
   if (silent) return { id, pushed: 0, via: "inbox", why: "silent" };

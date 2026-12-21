@@ -1,4 +1,5 @@
 import { google, type gmail_v1 } from "googleapis";
+import { googleOk } from "./reminders.js";
 import { cleanHeader, cleanRecipients, encodeHeader, firstAddress, safeCopied } from "./mailsafe.js";
 import { config } from "./config.js";
 import { MAX_BYTES } from "./attachments.js";
@@ -126,6 +127,7 @@ export function gmailClient(): gmail_v1.Gmail {
   }
   const auth = new google.auth.OAuth2(clientId, clientSecret);
   auth.setCredentials({ refresh_token: refreshToken });
+  auth.on("tokens", () => googleOk()); // Google handed out a fresh access token: the sign-in is healthy
   return google.gmail({ version: "v1", auth });
 }
 

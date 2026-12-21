@@ -23,7 +23,7 @@ Android and desktop Chrome, Edge and Firefox work the same way (no Home Screen s
 | Clients | New website or email inquiry, contract sent | Clients |
 | Money | A card charge over `BANK_ALERT_OVER`, spend-target warnings | Budget or Today |
 | Security | Ten wrong sign-in tries | Activity |
-| Opus itself | Your Google login expired or is about to | Activity |
+| Opus itself | Google refused the saved sign-in or a permission (once per problem, resolved automatically when fixed) | Activity |
 
 New inquiries, security and expired-login alerts are **urgent**: they ignore quiet hours. Security alerts cannot be switched off.
 

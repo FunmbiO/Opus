@@ -4,7 +4,7 @@ import { all, get, kvGet, kvSet } from "./db.js";
 import { makeMailbox } from "./gmail.js";
 import { runSubscriptionScan, runTriage, type Deps } from "./jobs.js";
 import { makeLLM } from "./llm.js";
-import { checkGoogleAuth, reportIfAuthError } from "./reminders.js";
+import { initGoogleHealth, reportIfAuthError } from "./reminders.js";
 import { seedFromAudit } from "./seed.js";
 import { seedBills, syncBudgetAlerts } from "./finance.js";
 import { seedPay } from "./pay.js";
@@ -86,8 +86,8 @@ async function main() {
       backupIfDue();
       syncBudgetAlerts();
       setInterval(() => { backupIfDue(); syncBudgetAlerts(); }, 3_600_000);
-      checkGoogleAuth();
-      setInterval(checkGoogleAuth, 3_600_000);
+      // Google sign-ins no longer expire after 7 days (the app is published). Health comes from real Google answers.
+      initGoogleHealth();
       // Money alerts that are not about a new purchase: payday, budget lines, bills due, late pay. Every 15 minutes.
       const money = () => watchMoney(d.llm).catch((e) => console.warn("[money]", e instanceof Error ? e.message : e));
       setTimeout(money, 20_000);

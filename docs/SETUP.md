@@ -34,15 +34,18 @@ Type a request on the Ask page: "reply to the wedding enquiry", "find my Apple r
 - Each message is capped at $0.40. The cost shows under each answer.
 - Web pages and emails are treated as untrusted. The worst a hostile page can do is cause a wrong draft, because drafts are all it can write.
 
-## Google login reminder
+## Google connection
 
-While your Google app is in Testing mode, the login expires every 7 days. Opus tracks this itself:
+The Google app is published (In production), so the sign-in no longer runs out after 7 days. The Google library refreshes access by itself. Opus does not count days any more; it watches what Google actually answers:
 
-- From day 5 it shows a banner on Today and pings you (Telegram if set up, otherwise the terminal).
-- If Google rejects the login anyway, it shows "Google login expired" instead of a cryptic error.
-- To renew: `npm run auth` in the agent folder, paste the new `GOOGLE_REFRESH_TOKEN` into `.env`, restart Opus. The 7-day clock restarts by itself.
+- **Connected**: the normal state. Nothing is shown.
+- **Temporarily unavailable**: Google or the network did not answer. Opus keeps trying and never notifies you about this.
+- **Reconnection required**: Google refused the saved sign-in (you revoked it, changed your password with "sign out everywhere", or ran `npm run auth` somewhere else). You get one notification and one alert on Today.
+- **Permission missing**: Google refused a request because a permission was not granted. Same single notification.
 
-To stop the weekly expiry, switch the Google app to **In production** (Google Auth Platform, Audience, Publish app). Google requires an app name, support email, home page and privacy policy link first. The dashboard serves a ready privacy page at `/privacy`. Do not upload a logo, which would force Google verification. Then run `npm run auth` again and click through the "unverified app" warning once.
+To fix either of the last two: `npm run auth` in the agent folder, paste the new `GOOGLE_REFRESH_TOKEN` into `.env`, restart Opus. The alert clears itself and the notification is marked resolved as soon as Google accepts the new sign-in. The status shows under Activity, Integrations.
+
+If the app is ever switched back to Testing mode, Google ends sign-ins after 7 days again. To publish it: Google Auth Platform, Audience, Publish app. Google requires an app name, support email, home page and privacy policy link first. The dashboard serves a ready privacy page at `/privacy`. Do not upload a logo, which would force Google verification.
 
 Opus can only remind you while it is running. For phone pings, set up Telegram.
 
