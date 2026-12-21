@@ -10,6 +10,8 @@
 | [ACTIONS.md](ACTIONS.md) | Ask can set reminders, change the budget and make calendar files, through your approval; memory |
 | [PROACTIVE.md](PROACTIVE.md) | Morning brief, weekly money review, reply nudges, read-only calendar, quick capture from your iPhone |
 | [EVALS.md](EVALS.md) | A small suite of anonymised cases that measures each change to a prompt or model |
+| [OUTLOOK.md](OUTLOOK.md) | The financial outlook: tight stretches ahead, what is free to spend, when a purchase fits, and how it is worked out |
+| [INBOX.md](INBOX.md) | Replies you edit and send, email from chat, sender learning, calendar events added directly |
 | [WORK.md](WORK.md) | Hours at work from your phone, what you should be paid, paystubs read from email and checked |
 | [NOTIFICATIONS.md](NOTIFICATIONS.md) | The bell, push alerts on your phone, quiet hours and privacy |
 | [approval-queue.md](approval-queue.md) | How the approval queue works |

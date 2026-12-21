@@ -26,6 +26,8 @@ The live app stays private. For a portfolio, deploy the sample-data demo: [docs/
 `docker compose up -d --build` runs Opus behind Tailscale, with no port open to the internet. `npm run check:deploy` enforces that. See [docs/DEPLOY.md](docs/DEPLOY.md), which also lists what has and has not been tested.
 
 ## Approval queue
+Opus also looks ahead with your money: it works out when a tight stretch is coming, what is free to spend, and when a bigger purchase fits, from your real balances and bills. See [docs/OUTLOOK.md](docs/OUTLOOK.md).
+
 Alerts reach your phone as push notifications (and a bell inside Opus), with quiet hours and a lock-screen privacy option. See [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md).
 
 Opus can also count your hours at work from your phone (OwnTracks tells it only when you arrive and leave), work out what you should be paid, read your locked paystub from email and tell you if the paystub or the deposit is under or over. See [docs/WORK.md](docs/WORK.md).

@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+### Financial outlook: Opus looks ahead
+- **One outlook card** on Today and Budget replaces the Payday, Spending, Saving and 30-day charges cards: a status (Comfortable, Stable, Tightening, Tight, At risk) with reasons, what is free to spend today and after your next pay, the lowest balance ahead, one recommendation, the best window for bigger purchases, and the next two weeks of payments with the account each comes from. Details, settings and a purchase test open on demand. `docs/OUTLOOK.md`.
+- **Accounts everywhere.** Balances are kept from each sync, and accounts are named the short way (Visa •••• 4821). Subscriptions say which account pays them and how Opus knows (confirmed, last charge, predicted), or that it is not known yet. Savings and available credit are never counted as spending money.
+- **Card payments without double counting.** What you owe is paid from chequing on the due date (estimated from your past payments unless you set it); new charges count when they happen.
+- **Test a purchase** in the card or in Ask ("can I afford a $600 bike this week?"). It never promises affordability and never suggests borrowing.
+- **Alerts that look ahead.** A tight stretch coming notifies once (louder only if it gets worse), a big purchase that made things tighter is named, and when it passes the alert is marked resolved. The bell folds resolved items away.
+- **Briefs** open with the outlook and the week's payments, and only include guidance, savings and changes when there is something to say.
+- **Google: no more weekly "Login expired".** The app is published, so the 7-day countdown is gone. Opus now reports real problems only (a revoked sign-in or a missing permission), once, and clears it when Google works again. Network blips show as "temporarily unavailable" under Activity, Integrations, without notifying.
+- Tests: `test:outlook` (hand-worked scenarios), `test:outlook-notify`, `test:google`; dashboard `check:outlook` at 440px, 375px and desktop.
 ### Replies, new emails and calendar
 - **Edit and send from Opus.** A reply Opus wrote opens as an editor (To, Subject, message). Press Send, with 10 seconds to Undo. Sending is guarded: one code path, exactly what you saw, nothing with a `[CONFIRM]` left, a daily cap, and a restart cancels countdowns.
 - **Email from chat.** "Email X about Y" writes a new draft for you to review and send.
