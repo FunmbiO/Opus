@@ -1,10 +1,7 @@
-import mammoth from "mammoth";
-import readXlsx from "read-excel-file/node";
-import { extractText, getDocumentProxy, renderPageAsImage } from "unpdf";
-
 /**
  * Turns an email attachment into something the model can read.
  * Everything here is read only, and the result is untrusted data.
+ * Each reader library is loaded the first time a file of its kind turns up, so an idle Opus does not hold them in memory.
  */
 
 export const MAX_BYTES = 15 * 1024 * 1024; // refuse to even open anything bigger
@@ -55,6 +52,7 @@ export async function extract(filename: string, mime: string, data: Buffer, pass
   }
 
   if (m === "application/pdf" || e === "pdf") {
+    const { extractText, getDocumentProxy, renderPageAsImage } = await import("unpdf");
     let pdf;
     try {
       pdf = await getDocumentProxy(new Uint8Array(data), password ? { password } : undefined);
@@ -88,11 +86,13 @@ export async function extract(filename: string, mime: string, data: Buffer, pass
   }
 
   if (e === "docx" || m.includes("wordprocessingml")) {
+    const { default: mammoth } = await import("mammoth");
     const { value } = await mammoth.extractRawText({ buffer: data });
     return value.trim() ? { text: `Word document:\n${clip(value)}` } : { note: "This Word document has no text." };
   }
 
   if (e === "xlsx" || m.includes("spreadsheetml")) {
+    const { default: readXlsx } = await import("read-excel-file/node");
     const sheets = await readXlsx(data);
     const out = sheets.slice(0, 5).map((s) => {
       const rows = s.data.slice(0, 200).map((r) => r.slice(0, 20).map((c) => (c == null ? "" : c instanceof Date ? c.toISOString().slice(0, 10) : String(c))).join("\t"));

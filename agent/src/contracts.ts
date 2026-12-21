@@ -1,5 +1,4 @@
 import { seedJson } from "./seedfile.js";
-import PDFDocument from "pdfkit";
 import { get, kvGet, kvSet, nowIso, run } from "./db.js";
 
 /**
@@ -265,7 +264,8 @@ const GOLD = "#b4904e";
 const INK = "#111111";
 const MUTED = "#666660";
 
-export function buildPdf(c: Contract, s = getSettings()): Promise<Buffer> {
+export async function buildPdf(c: Contract, s = getSettings()): Promise<Buffer> {
+  const { default: PDFDocument } = await import("pdfkit");
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "LETTER", margins: { top: 54, bottom: 64, left: 58, right: 58 }, bufferPages: true, info: { Title: `${s.business.name} agreement: ${c.clientName}`, Author: s.business.name } });
     const chunks: Buffer[] = [];

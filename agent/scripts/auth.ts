@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { createInterface } from "node:readline";
-import { google } from "googleapis";
+import { auth as googleAuth } from "@googleapis/gmail";
 import { openString } from "../src/crypto.js";
 
 /**
@@ -34,7 +34,7 @@ if (!id || !secret) {
   process.exit(1);
 }
 
-const client = new google.auth.OAuth2(id, secret, redirect);
+const client = new googleAuth.OAuth2(id, secret, redirect);
 const url = client.generateAuthUrl({ access_type: "offline", prompt: "consent", scope: SCOPES });
 
 console.log("\nOpen this link in your browser and approve access:\n\n" + url + "\n");

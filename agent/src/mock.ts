@@ -1,5 +1,4 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import PDFDocument from "pdfkit";
 import type { DraftArgs, Mailbox, ThreadFull, ThreadSummary } from "./gmail.js";
 import type { LLM, LLMRequest, LLMResponse } from "./llm.js";
 
@@ -89,7 +88,8 @@ const PAYROLL: ThreadFull = {
   attachments: [{ n: 1, filename: "Paystub.pdf", mimeType: "application/pdf", size: 4000 }],
 };
 
-function lockedPdf(): Promise<Buffer> {
+async function lockedPdf(): Promise<Buffer> {
+  const { default: PDFDocument } = await import("pdfkit");
   return new Promise((resolve) => {
     const doc = new PDFDocument({ userPassword: "1234", ownerPassword: "owner-secret", permissions: { printing: "highResolution" } });
     const chunks: Buffer[] = [];

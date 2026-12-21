@@ -1,4 +1,4 @@
-import { google, type gmail_v1 } from "googleapis";
+import { auth as googleAuth, gmail as gmailApi, type gmail_v1 } from "@googleapis/gmail";
 import { googleOk } from "./reminders.js";
 import { cleanHeader, cleanRecipients, encodeHeader, firstAddress, safeCopied } from "./mailsafe.js";
 import { config } from "./config.js";
@@ -125,10 +125,10 @@ export function gmailClient(): gmail_v1.Gmail {
   if (!clientId || !clientSecret || !refreshToken) {
     throw new Error("Google credentials are missing. Run `npm run auth` and fill in .env, or run the :mock commands.");
   }
-  const auth = new google.auth.OAuth2(clientId, clientSecret);
+  const auth = new googleAuth.OAuth2(clientId, clientSecret);
   auth.setCredentials({ refresh_token: refreshToken });
   auth.on("tokens", () => googleOk()); // Google handed out a fresh access token: the sign-in is healthy
-  return google.gmail({ version: "v1", auth });
+  return gmailApi({ version: "v1", auth });
 }
 
 class GmailMailbox implements Mailbox {

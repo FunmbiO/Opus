@@ -1,10 +1,9 @@
-import { AlignmentType, BorderStyle, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
-import ExcelJS from "exceljs";
-import PDFDocument from "pdfkit";
+import type { Paragraph as WordParagraph, Table as WordTable } from "docx";
 import { cleanName, extOf } from "./files.js";
 
 /**
  * Builds Word, PDF, Excel, CSV and text files from what the model writes.
+ * Each writer library is loaded the first time it is needed, so an idle Opus does not hold them in memory.
  * Prose is written as simple Markdown (#, ##, -, 1., | tables |, **bold**). Spreadsheets are rows of cells.
  */
 
@@ -80,8 +79,9 @@ const plain = (text: string) => text.replace(/\*\*/g, "").replace(/`/g, "");
 // ---- Word ------------------------------------------------------------------
 
 async function toDocx(title: string, content: string): Promise<Buffer> {
+  const { BorderStyle, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } = await import("docx");
   const trs = (text: string, extra: { bold?: boolean; size?: number } = {}) => runs(text).map(([t, b]) => new TextRun({ text: t, bold: b || extra.bold, size: extra.size }));
-  const kids: (Paragraph | Table)[] = [new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun({ text: title, bold: true })], spacing: { after: 240 } })];
+  const kids: (WordParagraph | WordTable)[] = [new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun({ text: title, bold: true })], spacing: { after: 240 } })];
   const H = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3];
   const line = { style: BorderStyle.SINGLE, size: 4, color: "999999" };
   const borders = { top: line, bottom: line, left: line, right: line };
@@ -109,7 +109,8 @@ async function toDocx(title: string, content: string): Promise<Buffer> {
 
 // ---- PDF -------------------------------------------------------------------
 
-function toPdf(title: string, content: string): Promise<Buffer> {
+async function toPdf(title: string, content: string): Promise<Buffer> {
+  const { default: PDFDocument } = await import("pdfkit");
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "LETTER", margins: { top: 60, bottom: 60, left: 64, right: 64 }, info: { Title: title, Author: "Opus" } });
     const chunks: Buffer[] = [];
@@ -172,6 +173,7 @@ const safeSheetName = (n: string, i: number) => (n.replace(/[\\/?*[\]:]/g, " ").
 
 /** A cell that starts with "=" is a formula. Everything else is data, so text can never run as a formula by accident. */
 async function toXlsx(sheets: Sheet[]): Promise<Buffer> {
+  const { default: ExcelJS } = await import("exceljs");
   const wb = new ExcelJS.Workbook();
   wb.creator = "Opus";
   const seen = new Set<string>();

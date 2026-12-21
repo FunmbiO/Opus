@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import { auth as googleAuth, calendar } from "@googleapis/calendar";
 import { googleOk } from "./reminders.js";
 import { config } from "./config.js";
 
@@ -29,10 +29,10 @@ const MARK = { opus: "1" };
 function realApi(): CalendarApi {
   const { clientId, clientSecret, refreshToken } = config.google;
   if (config.mock || !clientId || !clientSecret || !refreshToken) throw new CalendarUnavailable("Google is not connected.", "not-set-up");
-  const auth = new google.auth.OAuth2(clientId, clientSecret);
+  const auth = new googleAuth.OAuth2(clientId, clientSecret);
   auth.setCredentials({ refresh_token: refreshToken });
   auth.on("tokens", () => googleOk()); // Google handed out a fresh access token: the sign-in is healthy
-  const cal = google.calendar({ version: "v3", auth });
+  const cal = calendar({ version: "v3", auth });
   const wrap = (e: unknown): never => {
     const code = (e as { code?: number; status?: number })?.code ?? (e as { status?: number })?.status;
     const msg = e instanceof Error ? e.message : String(e);
