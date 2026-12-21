@@ -131,7 +131,7 @@ export function demoState(): State {
 /** Sample card spending for the preview. Clearly labelled as sample in the UI. */
 function demoMoney(): Money {
   const day = (back: number) => { const d = new Date(Date.now() - back * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  const v = "TD Cash Back Visa ••4821";
+  const v = "Visa •••• 4821";
   const recent = [
     { id: "d1", date: day(0), merchant: "Tim Hortons", rawName: "TIM HORTONS #4521 HALIFAX NS", amount: 4.37, category: "Dining", source: "rule" as const, pending: true, account: v },
     { id: "d2", date: day(1), merchant: "Esso", rawName: "ESSO 1873 DIEPPE NB", amount: 58.4, category: "Gas", source: "rule" as const, pending: false, account: v },
@@ -143,8 +143,9 @@ function demoMoney(): Money {
   return {
     configured: true, env: "sandbox",
     accounts: [
-      { id: "a1", itemId: "i1", name: "TD Cash Back Visa", mask: "4821", type: "credit", tracked: true, institution: "TD Canada Trust" },
-      { id: "a2", itemId: "i1", name: "TD Every Day Chequing", mask: "0377", type: "depository", tracked: true, institution: "TD Canada Trust" },
+      { id: "a1", itemId: "i1", name: "TD Cash Back Visa", mask: "4821", type: "credit", tracked: true, institution: "TD Canada Trust", label: "Visa •••• 4821", kind: "credit", current: 812.4, available: 2187.6, limit: 3000, balanceAt: new Date(Date.now() - 240_000).toISOString() },
+      { id: "a2", itemId: "i1", name: "TD Every Day Chequing", mask: "0377", type: "depository", tracked: true, institution: "TD Canada Trust", label: "Chequing •••• 0377", kind: "chequing", current: 1460.25, available: 1453.4, limit: null, balanceAt: new Date(Date.now() - 240_000).toISOString() },
+      { id: "a3", itemId: "i1", name: "TD ePremium Savings", mask: "5518", type: "depository", tracked: true, institution: "TD Canada Trust", label: "Savings •••• 5518", kind: "savings", current: 2300, available: 2300, limit: null, balanceAt: new Date(Date.now() - 240_000).toISOString() },
     ],
     items: [{ id: "i1", institution: "TD Canada Trust", lastSync: new Date(Date.now() - 240_000).toISOString(), error: null, loading: false }],
     today: { date: day(0), spent: 4.37, count: 1 },

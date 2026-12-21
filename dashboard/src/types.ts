@@ -76,8 +76,13 @@ export interface Finance {
   goalsVerdict: "none" | "unknown" | "ok" | "short"; perDay: number; daysLeft: number; upcoming: Upcoming[]; upcomingTotal: number; month: string;
 }
 export type TxSource = "you" | "rule" | "bank" | "ai" | "unsorted";
-export interface Tx { id: string; date: string; merchant: string; rawName: string; amount: number; category: string; source: TxSource; pending: boolean; account: string }
-export interface BankAccount { id: string; itemId: string; name: string; mask: string; type: string; tracked: boolean; institution: string }
+export interface Tx { id: string; date: string; merchant: string; rawName: string; amount: number; category: string; source: TxSource; pending: boolean; account: string; accountVerb?: string }
+export type AccountKind = "chequing" | "savings" | "credit" | "other";
+export interface BankAccount {
+  id: string; itemId: string; name: string; mask: string; type: string; tracked: boolean; institution: string;
+  /** "Visa •••• 4821" */ label?: string; kind?: AccountKind;
+  current?: number | null; available?: number | null; limit?: number | null; balanceAt?: string | null;
+}
 export interface BankItem { id: string; institution: string; lastSync: string | null; error: string | null; loading: boolean }
 export interface Money {
   configured: boolean; env: "mock" | "sandbox" | "production";

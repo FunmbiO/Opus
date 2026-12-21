@@ -47,7 +47,8 @@ async function plaid<T>(path: string, body: Record<string, unknown>): Promise<T>
   return data;
 }
 
-interface PAccount { account_id: string; name: string; official_name?: string | null; mask?: string | null; type: string; subtype?: string | null }
+interface PBalances { current?: number | null; available?: number | null; limit?: number | null; iso_currency_code?: string | null }
+interface PAccount { account_id: string; name: string; official_name?: string | null; mask?: string | null; type: string; subtype?: string | null; balances?: PBalances | null }
 interface PTx {
   transaction_id: string; account_id: string; amount: number; date: string; authorized_date?: string | null; name: string;
   merchant_name?: string | null; pending: boolean; pending_transaction_id?: string | null;
@@ -73,14 +74,23 @@ export async function createLinkToken(itemId?: string): Promise<{ linkToken: str
   return { linkToken: r.link_token, mock: false };
 }
 
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
 function saveAccounts(itemId: string, accounts: PAccount[]) {
+  const at = nowIso();
   for (const a of accounts) {
     // New accounts start as tracked: you asked for both cards to be tracked by default.
     run(
       `INSERT INTO bank_accounts (id, item_id, name, mask, type, subtype, tracked, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)
        ON CONFLICT(id) DO UPDATE SET name = excluded.name, mask = excluded.mask, type = excluded.type, subtype = excluded.subtype`,
-      a.account_id, itemId, (a.official_name || a.name || "Account").slice(0, 60), (a.mask ?? "").slice(0, 8), a.type, a.subtype ?? "", nowIso(),
+      a.account_id, itemId, (a.official_name || a.name || "Account").slice(0, 60), (a.mask ?? "").slice(0, 8), a.type, a.subtype ?? "", at,
     );
+    // Balances, when the bank sent them. A missing figure is kept as unknown, never guessed.
+    const b = a.balances;
+    if (b && (num(b.current) !== null || num(b.available) !== null)) {
+      run("UPDATE bank_accounts SET balance_current = ?, balance_available = ?, credit_limit = ?, currency = ?, balance_at = ? WHERE id = ?",
+        num(b.current), num(b.available), num(b.limit), (b.iso_currency_code ?? "").slice(0, 3) || null, at, a.account_id);
+    }
   }
 }
 
@@ -173,7 +183,13 @@ async function fetchPages(item: ItemRow): Promise<{ pages: SyncPage[]; cursor: s
 async function syncItem(item: ItemRow, news: NewTx[]): Promise<number> {
   const { pages, cursor } = await fetchPages(item);
   const first = !item.cursor;
-  for (const p of pages) if (p.accounts?.length) saveAccounts(item.id, p.accounts);
+  let gotAccounts = false;
+  for (const p of pages) if (p.accounts?.length) { saveAccounts(item.id, p.accounts); gotAccounts = true; }
+  // Older sync responses leave accounts out. /accounts/get returns the balances Plaid already has (no extra fee, still read only).
+  if (!gotAccounts && !config.mock) {
+    try { saveAccounts(item.id, (await plaid<{ accounts: PAccount[] }>("/accounts/get", { access_token: openString(item.access_token) })).accounts); }
+    catch (e) { console.warn("[bank] balances skipped:", e instanceof Error ? e.message : e); }
+  }
   const tracked = new Map(all<AccRow>("SELECT * FROM bank_accounts WHERE item_id = ?", item.id).map((a) => [a.id, a]));
 
   const fresh: (NewTx & { replaced: boolean })[] = [];
@@ -334,8 +350,9 @@ export async function connectDemoBank(llm: LLM) {
   if (!config.mock) bad("The demo bank only exists in demo mode.");
   run("INSERT OR IGNORE INTO bank_items (id, institution, access_token, cursor, created_at) VALUES ('mock-item', 'TD Canada Trust (demo)', ?, NULL, ?)", sealString("mock-token"), nowIso());
   saveAccounts("mock-item", [
-    { account_id: "mock-visa", name: "TD Cash Back Visa", mask: "4821", type: "credit", subtype: "credit card" },
-    { account_id: "mock-chq", name: "TD Every Day Chequing", mask: "0377", type: "depository", subtype: "checking" },
+    { account_id: "mock-visa", name: "TD Cash Back Visa", mask: "4821", type: "credit", subtype: "credit card", balances: { current: 812.4, available: 2187.6, limit: 3000, iso_currency_code: "CAD" } },
+    { account_id: "mock-chq", name: "TD Every Day Chequing", mask: "0377", type: "depository", subtype: "checking", balances: { current: 1460.25, available: 1453.4, limit: null, iso_currency_code: "CAD" } },
+    { account_id: "mock-sav", name: "TD ePremium Savings", mask: "5518", type: "depository", subtype: "savings", balances: { current: 2300, available: 2300, limit: null, iso_currency_code: "CAD" } },
   ]);
   await syncAll(llm);
 }

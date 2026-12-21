@@ -1,3 +1,4 @@
+import { kindOf, labelFor, listAccounts, verbFor } from "./accounts.js";
 import { all } from "./db.js";
 import { bankConfigured, bankEnv } from "./bank.js";
 import { CATEGORY_LIST, FIXED_KINDS, NON_SPEND } from "./categorize.js";
@@ -23,7 +24,7 @@ const LINE_WORDS: Record<string, RegExp> = {
 
 interface TxRow {
   id: string; account_id: string; date: string; amount: number; merchant: string; raw_name: string; category: string;
-  category_source: string; pending: number; name: string; mask: string;
+  category_source: string; pending: number; name: string; mask: string; type?: string; subtype?: string;
 }
 interface LineLite { id: number; kind: string; name: string; amount: number }
 
@@ -33,9 +34,8 @@ export function buildMoney(now: Date, f: ReturnType<typeof buildFinance>) {
   const today = localYmd(now);
   const monthStart = `${today.slice(0, 7)}-01`;
 
-  const accounts = all<{ id: string; item_id: string; name: string; mask: string; type: string; tracked: number; institution: string }>(
-    "SELECT a.id, a.item_id, a.name, a.mask, a.type, a.tracked, i.institution FROM bank_accounts a JOIN bank_items i ON i.id = a.item_id ORDER BY a.type DESC, a.name",
-  ).map((a) => ({ id: a.id, itemId: a.item_id, name: a.name, mask: a.mask, type: a.type, tracked: !!a.tracked, institution: a.institution }));
+  const accounts = listAccounts().map((a) => ({ id: a.id, itemId: a.itemId, name: a.name, mask: a.mask, type: a.type, tracked: a.tracked, institution: a.institution,
+    label: a.label, kind: a.kind, current: a.current, available: a.available, limit: a.limit, balanceAt: a.balanceAt }));
   const items = all<{ id: string; institution: string; last_sync: string | null; error: string | null; cursor: string | null }>("SELECT id, institution, last_sync, error, cursor FROM bank_items")
     .map((i) => ({ id: i.id, institution: i.institution, lastSync: i.last_sync, error: i.error, loading: !i.cursor && !i.error }));
 
@@ -78,9 +78,10 @@ export function buildMoney(now: Date, f: ReturnType<typeof buildFinance>) {
   const perDay = new Map<string, number>();
   for (const t of all<TxRow>(`SELECT t.*, a.name, a.mask ${FROM} AND t.date >= ?`, since).filter((t) => !NON_SPEND.has(t.category))) perDay.set(t.date, round2((perDay.get(t.date) ?? 0) + t.amount));
 
-  const recent = all<TxRow>(`SELECT t.*, a.name, a.mask ${FROM} ORDER BY t.date DESC, t.created_at DESC, t.id DESC LIMIT 150`).map((t) => ({
+  const recent = all<TxRow>(`SELECT t.*, a.name, a.mask, a.type, a.subtype ${FROM} ORDER BY t.date DESC, t.created_at DESC, t.id DESC LIMIT 150`).map((t) => ({
     id: t.id, date: t.date, merchant: t.merchant, rawName: t.raw_name, amount: t.amount, category: t.category, source: t.category_source as "you" | "rule" | "bank" | "ai" | "unsorted",
-    pending: !!t.pending, account: `${t.name}${t.mask ? ` ••${t.mask}` : ""}`,
+    pending: !!t.pending, account: labelFor(t.name, t.mask, kindOf(t.type ?? "", t.subtype ?? "")),
+    accountVerb: verbFor(kindOf(t.type ?? "", t.subtype ?? ""), t.amount < 0),
   }));
 
   return {

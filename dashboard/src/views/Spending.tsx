@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { State, Tx } from "../types";
+import type { BankAccount, State, Tx } from "../types";
 import { ago, money } from "../format";
 import { Icon } from "../components/Icons";
 import { CountUp } from "../components/CountUp";
@@ -157,7 +157,7 @@ function Accounts({ s, m }: { s: State; m: MoneyActions }) {
           {k.accounts.filter((a) => a.itemId === it.id).map((a) => (
             <label key={a.id} className={`check accrow${a.tracked ? " on" : ""}`}>
               <input type="checkbox" checked={a.tracked} disabled={preview || m.busy === `acc${a.id}`} onChange={(e) => void m.track(a.id, e.target.checked)} />
-              <span><b>{a.name}</b>{a.mask ? <> <span className="soft">••{a.mask}</span></> : null}<small className="soft"> {a.type === "credit" ? "credit card" : "debit / chequing"} · {a.tracked ? "tracked" : "not tracked"}</small></span>
+              <span><b>{a.label ?? a.name}</b><small className="soft"> {a.kind === "credit" ? "credit card" : a.kind === "savings" ? "savings" : a.type === "credit" ? "credit card" : "chequing"}{balanceNote(a)} · {a.tracked ? "tracked" : "not tracked"}</small></span>
             </label>
           ))}
           <button className="textbtn danger" disabled={preview} onClick={() => { if (window.confirm(`Unlink ${it.institution}? Opus will delete every transaction it saved from it. You can link again later.`)) void m.disconnect(it.id); }}>Unlink {it.institution}</button>
@@ -165,6 +165,14 @@ function Accounts({ s, m }: { s: State; m: MoneyActions }) {
       ))}
     </section>
   );
+}
+
+/** "$1,453.40 available" for a bank account, "$812.40 owed of $3,000" for a card. Nothing when the bank sent no balance. */
+function balanceNote(a: BankAccount): string {
+  const f = (n: number) => `$${n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (a.kind === "credit" && typeof a.current === "number") return ` · ${f(a.current)} owed${typeof a.limit === "number" ? ` of ${f(a.limit)}` : ""}`;
+  const v = typeof a.available === "number" ? a.available : a.current;
+  return typeof v === "number" ? ` · ${f(v)}${a.kind === "savings" ? " saved" : " available"}` : "";
 }
 
 // ---- Categories ----------------------------------------------------------------------------------

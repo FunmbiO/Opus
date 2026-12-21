@@ -375,6 +375,17 @@ addColumn("approvals", "payload", "TEXT");     // the exact action, as validated
 addColumn("approvals", "preview", "TEXT");
 addColumn("approvals", "undo", "TEXT");        // what is needed to take an action back
 addColumn("approvals", "auto", "INTEGER NOT NULL DEFAULT 0");   // 1 when Opus did it straight away because you asked     // what approving will do, written by Opus code from the payload, not by the model
+// Balances as the bank last reported them (read only). Stored in dollars as Plaid sends them; the outlook converts to cents.
+addColumn("bank_accounts", "balance_current", "REAL");
+addColumn("bank_accounts", "balance_available", "REAL");
+addColumn("bank_accounts", "credit_limit", "REAL");
+addColumn("bank_accounts", "currency", "TEXT");
+addColumn("bank_accounts", "balance_at", "TEXT");
+// Which account a subscription is paid from, when you said so. Empty means Opus works it out from your bank history.
+addColumn("subscriptions", "account_id", "TEXT");
+// Notification fingerprints: lets Opus resolve an alert when the problem goes away and skip repeats.
+addColumn("notifications", "key", "TEXT");
+addColumn("notifications", "resolved_at", "TEXT");
 
 export const nowIso = () => new Date().toISOString();
 
