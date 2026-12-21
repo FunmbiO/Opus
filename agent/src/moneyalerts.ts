@@ -1,3 +1,4 @@
+import { localYmd as ymd } from "./clock.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { modelFor } from "./router.js";
 import { all, cleanForLog, get, kvGet, kvSet, logActivity, nowIso, run } from "./db.js";
@@ -54,7 +55,6 @@ export interface MoneyEvent {
 
 const usd = (n: number) => `$${Math.abs(n).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const ymd = (d: Date, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
 // ---- your own rules --------------------------------------------------------------------------------------
 export const shopRules = () => all<{ merchant_key: string; label: string; level: "never" | "always" }>("SELECT merchant_key, label, level FROM money_rules ORDER BY created_at DESC");

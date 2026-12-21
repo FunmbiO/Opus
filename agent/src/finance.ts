@@ -1,5 +1,6 @@
 import { seedJson } from "./seedfile.js";
 import { all, get, kvGet, kvSet, logActivity, nowIso, run } from "./db.js";
+import { localYmd } from "./clock.js";
 import { monthKey, planGoals } from "./plan.js";
 import { buildPay, payIncomeFor, paySummary } from "./pay.js";
 
@@ -91,8 +92,6 @@ interface ChargeRow { id: number; name: string; amount: number; charged: string 
 
 interface SubDue { id: string; name: string; amount: number | null; next_charge: string | null }
 interface ContribRow { goal_id: number; month: string; planned: number; amount: number }
-
-const localYmd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 export function buildFinance(now = new Date()) {
   const subs = all<{ id: string; name: string; monthly_equivalent: number | null; status: string; source: string }>(

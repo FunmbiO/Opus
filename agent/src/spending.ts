@@ -1,4 +1,5 @@
 import { kindOf, labelFor, listAccounts, verbFor } from "./accounts.js";
+import { localYmd } from "./clock.js";
 import { all } from "./db.js";
 import { bankConfigured, bankEnv } from "./bank.js";
 import { CATEGORY_LIST, FIXED_KINDS, NON_SPEND } from "./categorize.js";
@@ -7,7 +8,6 @@ import type { buildFinance } from "./finance.js";
 /** What you spent, from the card transactions Opus has saved. Tied into the budget lines and the free-to-spend number. */
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const localYmd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Which budget line a category belongs to, when you named the line in your own words. */
 const LINE_WORDS: Record<string, RegExp> = {

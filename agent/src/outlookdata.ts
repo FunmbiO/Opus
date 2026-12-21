@@ -1,6 +1,7 @@
 import { all, get, kvGet, kvSet, logActivity, run } from "./db.js";
 import { listAccounts, primaryChequing, subscriptionAccount, type Account } from "./accounts.js";
 import { FIXED_KINDS, NON_SPEND } from "./categorize.js";
+import { localYmd } from "./clock.js";
 import { buildFinance, shares } from "./finance.js";
 import { getPrefs } from "./notifications.js";
 import { depositFor, deposits, getPayConfig, paydaysBetween, payAmount } from "./pay.js";
@@ -59,7 +60,6 @@ export function setSubscriptionAccount(subId: string, accountId: unknown) {
 }
 
 // ---- gathering -----------------------------------------------------------------------------------------------------
-const localYmd = (d: Date, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 const SKIP = [...NON_SPEND, ...FIXED_KINDS];
 const skipSql = SKIP.map(() => "?").join(", ");
 

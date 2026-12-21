@@ -1,3 +1,4 @@
+import { localYmd as ymd } from "./clock.js";
 import { all } from "./db.js";
 import { watchOutlook } from "./outlookwatch.js";
 import type { LLM } from "./llm.js";
@@ -16,7 +17,6 @@ import { estimateNet } from "./workcheck.js";
  */
 
 const usd = (n: number) => `$${n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const ymd = (d: Date, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
 /** How each kind of Today alert becomes a money event. */
 export function fromAlert(a: { id: string; title: string; detail: string }): MoneyEvent | null {

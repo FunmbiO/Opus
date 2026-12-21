@@ -1,5 +1,6 @@
 import { all, cleanForLog, get, kvGet, kvSet, nowIso, run } from "./db.js";
 import { config } from "./config.js";
+import { useZone } from "./clock.js";
 import { deviceCount, pushAll } from "./push.js";
 import { telegram } from "./telegram.js";
 
@@ -62,7 +63,11 @@ export function normalise(raw: unknown): Prefs {
     hideDetails: r.hideDetails === true,
   };
 }
-export function setPrefs(raw: unknown): Prefs { const p = normalise(raw); kvSet("notify_prefs", JSON.stringify(p)); return p; }
+export function setPrefs(raw: unknown): Prefs { const p = normalise(raw); kvSet("notify_prefs", JSON.stringify(p)); useZone(p.tz); return p; }
+/** Your time zone, or null while nobody has told Opus. */
+export function savedZone(): string | null { try { const z = (JSON.parse(kvGet("notify_prefs") ?? "{}") as Partial<Prefs>).tz; return validTz(z) ? z : null; } catch { return null; } }
+/** The dashboard sends the phone's zone each time it opens. Only the first one is kept: after that it is a setting you control. */
+export function learnZone(tz: unknown) { if (savedZone() === null && validTz(tz)) setPrefs({ ...getPrefs(), tz }); }
 
 /** Is it quiet hours right now? Handles ranges that cross midnight (22:00 to 07:00). */
 export function inQuietHours(p: Prefs, at = new Date()): boolean {

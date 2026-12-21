@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { seedJson, seedPath } from "./seedfile.js";
+import { localYmd } from "./clock.js";
 import { all, kvGet, kvSet, logActivity, run } from "./db.js";
 
 /**
@@ -19,7 +20,6 @@ const ymdMs = (s: string) => Date.parse(`${s}T00:00:00Z`);
 const msYmd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const addDays = (s: string, n: number) => msYmd(ymdMs(s) + n * DAY);
 export const daysBetween = (a: string, b: string) => Math.round((ymdMs(b) - ymdMs(a)) / DAY);
-const localYmd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const isoDate = (v: unknown): string | null => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(ymdMs(v)) ? v : null);
 
 // ---- Config -----------------------------------------------------------------------
