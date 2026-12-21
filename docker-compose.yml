@@ -2,6 +2,13 @@
 # No `ports:` here on purpose: the only way in is Tailscale. See docs/DEPLOY.md.
 name: opus
 
+# Container logs rotate at 5 MB and keep three files, so they can never fill the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 5m
+    max-file: "3"
+
 services:
   tailscale:
     image: tailscale/tailscale:stable
@@ -19,6 +26,7 @@ services:
     cap_add:
       - net_admin
     restart: unless-stopped
+    logging: *logging
 
   opus:
     build: .
@@ -44,6 +52,11 @@ services:
     cap_drop:
       - ALL
     restart: unless-stopped
+    logging: *logging
+    # Opus idles far below this. If something ever ran away, only Opus restarts and the rest of the server stays up.
+    mem_limit: 900m
+    # Time to finish a running job and close the database before Docker gives up waiting.
+    stop_grace_period: 15s
 
 volumes:
   ts-state:
