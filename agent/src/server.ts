@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { getOutlook, OutlookError, setOutlookSettings, setSubscriptionAccount, simulate } from "./outlookdata.js";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -421,12 +422,16 @@ export function startServer(deps: Deps) {
           if (req.method === "POST" && (c = /^\/api\/budget\/goals\/(\d+)\/remove$/.exec(path))) { removeGoal(Number(c[1])); return json(res, 200, afterFinance()); }
           if (req.method === "POST" && (c = /^\/api\/budget\/goals\/(\d+)\/setaside$/.exec(path))) { const b = await body(); setAside(Number(c[1]), b.amount); return json(res, 200, afterFinance()); }
           if (req.method === "POST" && (c = /^\/api\/budget\/goals\/(\d+)\/undo$/.exec(path))) { undoSetAside(Number(c[1])); return json(res, 200, afterFinance()); }
+          if (req.method === "GET" && path === "/api/outlook") return json(res, 200, getOutlook());
+          if (req.method === "POST" && path === "/api/outlook/simulate") return json(res, 200, simulate(await body()));
+          if (req.method === "PUT" && path === "/api/outlook/settings") { setOutlookSettings(await body()); return json(res, 200, buildState()); }
+          if (req.method === "PUT" && (c = /^\/api\/subscriptions\/([^/]+)\/account$/.exec(path))) { const b = await body(); setSubscriptionAccount(decodeURIComponent(c[1]!), b.accountId); return json(res, 200, buildState()); }
           if (req.method === "POST" && path === "/api/pay") { setPay(await body()); return json(res, 200, afterFinance()); }
           if (req.method === "DELETE" && path === "/api/pay") { clearPay(); return json(res, 200, afterFinance()); }
           if (req.method === "POST" && path === "/api/bills") { addBill(await body()); return json(res, 200, afterFinance()); }
           if (req.method === "POST" && (c = /^\/api\/bills\/([^/]+)\/remove$/.exec(path))) { removeBill(decodeURIComponent(c[1]!)); return json(res, 200, afterFinance()); }
         } catch (e) {
-          if (e instanceof NoteError) return json(res, 400, { error: e.message });
+          if (e instanceof NoteError || e instanceof OutlookError) return json(res, 400, { error: e.message });
           if (e instanceof FinanceError || e instanceof PayError || (e instanceof Error && /^Enter an amount/.test(e.message))) return json(res, 400, { error: e.message });
           throw e;
         }

@@ -343,9 +343,9 @@ export function computeOutlook(i: Inputs, opts: { skipImpact?: boolean } = {}): 
   }[status];
 
   const recommendation = status === "comfortable" || status === "stable"
-    ? window && !window.now ? `Larger purchases fit best from ${nice(window.start)}. ${window.why}` : "Nothing needs doing. Larger purchases fit now if you want them."
+    ? window && !window.now ? `Larger purchases fit best ${whenText(window)}.` : "Nothing needs doing. Larger purchases fit now if you want them."
     : status === "tightening"
-      ? window && !window.now ? `Hold larger purchases until ${nice(window.start)}. ${window.why}` : `Keep everyday spending a little under your usual ${fmt0(i.dailySpend * 7)} a week until ${nice(lowDate)}.`
+      ? window && !window.now ? `Hold larger purchases until ${whenText(window).replace(/^from /, "")}.` : `Keep everyday spending a little under your usual ${fmt0(i.dailySpend * 7)} a week until ${nice(lowDate)}.`
       : status === "tight"
         ? `Keep to essentials until ${nextPayDate ? `your pay on ${nice(nextPayDate)}` : nice(lowDate)}${window && !window.now ? `; larger purchases fit better from ${nice(window.start)}` : ""}.`
         : `Check the payments due before ${nice(p.days[com30.at]!)} and move money from savings or pause something if you need to. Opus will not move money for you.`;
@@ -367,6 +367,12 @@ export function computeOutlook(i: Inputs, opts: { skipImpact?: boolean } = {}): 
     window, obligations, beforeNextPay, horizons, accounts, dailySpend: i.dailySpend, recommendation, impact,
     series: p.days.map((d, k) => ({ date: d, expected: p.expected[k]!, committed: p.committed[k]! })),
   };
+}
+
+/** "after your pay on Fri, Jan 22" when a payday opens the window, else "from Tue, Jan 12". */
+function whenText(w: NonNullable<Outlook["window"]>): string {
+  const pay = /^After your pay on (.+)\.$/.exec(w.why);
+  return pay ? `after your pay on ${pay[1]}` : `from ${nice(w.start)}`;
 }
 
 // ---- the purchase simulator -------------------------------------------------------------------------------------

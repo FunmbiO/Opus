@@ -1,4 +1,6 @@
 import { config } from "./config.js";
+import { listAccounts, subscriptionAccount } from "./accounts.js";
+import { getOutlook, getOutlookSettings } from "./outlookdata.js";
 import { googleStatus } from "./reminders.js";
 import { getAuto } from "./autoapply.js";
 import { draftProblems, draftVersion, recipientOf, waitingDrafts } from "./drafts.js";
@@ -30,7 +32,7 @@ import { shopRules } from "./moneyalerts.js";
 interface SubRow {
   id: string; name: string; plan: string; billing: string; amount: number | null; cycle: string;
   monthly_equivalent: number | null; next_charge: string | null; last_seen: string | null;
-  status: string; verdict: string; reason: string; source: string;
+  status: string; verdict: string; reason: string; source: string; account_id: string | null;
 }
 
 interface InqRow {
@@ -55,6 +57,12 @@ function buildClients() {
       contract: contract ? { ...contract, totals: contractTotals(contract), problems: contract.status === "sent" ? [] : problems(contract, settings) } : null,
     };
   });
+}
+
+/** The outlook never takes the whole page down: if it fails, the rest of the state still loads. */
+function safeOutlook(now: Date) {
+  try { return getOutlook(now); }
+  catch (e) { console.warn("[outlook]", e instanceof Error ? e.message : e); return { available: false as const, reason: "Opus could not work out your outlook just now." }; }
 }
 
 export function buildState() {
@@ -84,6 +92,7 @@ export function buildState() {
   const spend = monthSpend();
   const finance = buildFinance(now);
   const money = buildMoney(now, finance);
+  const accounts = listAccounts();
 
   return {
     now: now.toISOString(),
@@ -98,11 +107,17 @@ export function buildState() {
       sendAt: d.send_at, version: draftVersion(d), problems: draftProblems({ to: recipientOf(d), subject: d.subject, body: d.body }),
     })),
     senders: listLearned().map((r) => ({ addr: r.addr, source: r.source, reason: r.reason })),
-    subscriptions: all<SubRow>("SELECT * FROM subscriptions ORDER BY (next_charge IS NULL), next_charge").map((s) => ({
-      id: s.id, name: s.name, plan: s.plan, billing: s.billing, amount: s.amount, cycle: s.cycle,
-      monthlyEquivalent: s.monthly_equivalent, nextCharge: s.next_charge, lastSeen: s.last_seen,
-      status: s.status, verdict: s.verdict, reason: s.reason, userDecided: s.source === "user",
-    })),
+    subscriptions: all<SubRow>("SELECT * FROM subscriptions ORDER BY (next_charge IS NULL), next_charge").map((s) => {
+      const pays = subscriptionAccount(s, accounts);
+      return {
+        id: s.id, name: s.name, plan: s.plan, billing: s.billing, amount: s.amount, cycle: s.cycle,
+        monthlyEquivalent: s.monthly_equivalent, nextCharge: s.next_charge, lastSeen: s.last_seen,
+        status: s.status, verdict: s.verdict, reason: s.reason, userDecided: s.source === "user",
+        account: pays.label ? { id: pays.accountId, label: pays.label, kind: pays.kind, basis: pays.basis } : null,
+      };
+    }),
+    outlook: safeOutlook(now),
+    outlookSettings: getOutlookSettings(),
     approvals: all<{ id: string; kind: string; title: string; reason: string; subscription_id: string | null; created_at: string; status: string; result: string | null; preview: string | null; undo: string | null; auto: number }>(
       "SELECT * FROM approvals WHERE status = 'pending' OR decided_at >= ? ORDER BY created_at DESC LIMIT 30",
       new Date(now.getTime() - 7 * 86_400_000).toISOString(),

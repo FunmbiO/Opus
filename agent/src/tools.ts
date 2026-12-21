@@ -1,4 +1,7 @@
 import { cleanHeader, cleanRecipients } from "./mailsafe.js";
+import { listAccounts } from "./accounts.js";
+import { fmt, STATUS_LABEL } from "./outlook.js";
+import { outlookSummary, simulate } from "./outlookdata.js";
 import type { Tool } from "./llm.js";
 import type { Mailbox } from "./gmail.js";
 import { all, get, logActivity, nowIso, run } from "./db.js";
@@ -117,6 +120,16 @@ export const TOOL_DEFS: Record<string, Tool> = {
     name: "finance_summary",
     description: "Read the user's budget: income, fixed costs from subscriptions and bills, planned spending and saving, savings goals and recent charges. Read only.",
     input_schema: { type: "object", properties: {} },
+  },
+  outlook_summary: {
+    name: "outlook_summary",
+    description: "Read the user's financial outlook, worked out by Opus code from real balances: status (Comfortable, Stable, Tightening, Tight, At risk) and why, what is free to spend today, the next pay, the lowest projected chequing balance, the best window for a larger purchase, every payment due in the next 30 days with the account it comes from, and 7 to 90 day horizons. Use this for any question about affording something, upcoming bills, tight months or when to buy. Quote its figures; never recalculate them. Read only.",
+    input_schema: { type: "object", properties: {} },
+  },
+  simulate_purchase: {
+    name: "simulate_purchase",
+    description: "Test a purchase against the user's outlook without buying anything: amount in dollars, optional date (YYYY-MM-DD, default today) and optional account (part of its name or its last four digits; default chequing). Returns the lowest balance before and after, whether chequing stays above the user's minimum, and a better date if not. Never tell the user they can definitely afford something, and never suggest borrowing or using credit to make a purchase fit. Read only.",
+    input_schema: { type: "object", properties: { amount: { type: "number" }, date: { type: "string" }, account: { type: "string" } }, required: ["amount"] },
   },
   spending_summary: {
     name: "spending_summary",
@@ -266,7 +279,7 @@ export interface ToolContext {
 }
 
 /** Tools whose results carry text written by someone else (an email, a file, the web, a shop name, a calendar invite). */
-export const OUTSIDE_TEXT = new Set(["gmail_search", "gmail_get_thread", "gmail_read_attachment", "read_file", "web_search", "spending_summary", "calendar_agenda"]);
+export const OUTSIDE_TEXT = new Set(["gmail_search", "gmail_get_thread", "gmail_read_attachment", "read_file", "web_search", "spending_summary", "outlook_summary", "calendar_agenda"]);
 
 export interface ToolOutput {
   output: string;
@@ -520,6 +533,28 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
   async work_summary(ctx) {
     logActivity({ kind: "tool", job: ctx.job, tool: "work_summary", summary: "Read your hours and pay" });
     return { output: workSummary() };
+  },
+
+  async outlook_summary(ctx) {
+    logActivity({ kind: "tool", job: ctx.job, tool: "outlook_summary", summary: "Read your financial outlook" });
+    return { output: outlookSummary() };
+  },
+
+  async simulate_purchase(ctx, input) {
+    const amount = Number(input.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return { output: "amount must be a positive number of dollars.", isError: true };
+    const want = str(input.account, 40).toLowerCase();
+    const digits = want.replace(/\D/g, "").slice(-4);
+    const acct = want ? listAccounts().find((a) => a.tracked && ((digits.length === 4 && a.mask.endsWith(digits)) || a.label.toLowerCase().includes(want) || a.name.toLowerCase().includes(want))) : undefined;
+    if (want && !acct) return { output: `No linked account matches "${want}". Accounts: ${listAccounts().map((a) => a.label).join(", ")}.`, isError: true };
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(str(input.date, 10)) ? str(input.date, 10) : undefined;
+    logActivity({ kind: "tool", job: ctx.job, tool: "simulate_purchase", summary: `Tested a $${amount.toFixed(2)} purchase against your outlook` });
+    try {
+      const s = simulate({ amount, date, accountId: acct?.id });
+      return { output: [s.verdict, s.creditNote ?? "", `Before: ${STATUS_LABEL[s.before.status]}, lowest ${fmt(s.before.low)} on ${s.before.lowDate}. After: ${STATUS_LABEL[s.after.status]}, lowest ${fmt(s.after.low)} on ${s.after.lowDate}.`, s.caveat].filter(Boolean).join("\n") };
+    } catch (e) {
+      return { output: e instanceof Error ? e.message : "Could not test that purchase.", isError: true };
+    }
   },
 
   async finance_summary(ctx) {

@@ -1,10 +1,10 @@
-import { all, get, kvGet, kvSet, logActivity } from "./db.js";
+import { all, get, kvGet, kvSet, logActivity, run } from "./db.js";
 import { listAccounts, primaryChequing, subscriptionAccount, type Account } from "./accounts.js";
 import { FIXED_KINDS, NON_SPEND } from "./categorize.js";
 import { buildFinance, shares } from "./finance.js";
 import { getPrefs } from "./notifications.js";
 import { depositFor, deposits, getPayConfig, paydaysBetween, payAmount } from "./pay.js";
-import { computeOutlook, dayDiff, plusDays, plusMonths, simulatePurchase, toCents, type CardPlan, type Inputs, type OAccount, type OutlookResult, type Recurring } from "./outlook.js";
+import { computeOutlook, dayDiff, fmt, niceDate, plusDays, STATUS_LABEL, plusMonths, simulatePurchase, toCents, type CardPlan, type Inputs, type OAccount, type OutlookResult, type Recurring } from "./outlook.js";
 
 /**
  * Reads everything the outlook needs from the database and hands it to the pure calculation in outlook.ts.
@@ -48,6 +48,14 @@ export function setOutlookSettings(body: Record<string, unknown>): OutlookSettin
   kvSet("outlook-settings", JSON.stringify(cur));
   logActivity({ kind: "system", job: "outlook", summary: "You updated your outlook settings" });
   return cur;
+}
+
+/** You say which account pays a subscription. Empty clears it, and Opus goes back to working it out from your bank. */
+export function setSubscriptionAccount(subId: string, accountId: unknown) {
+  const sub = get<{ id: string; name: string }>("SELECT id, name FROM subscriptions WHERE id = ?", subId) ?? bad("That subscription is gone.");
+  const id = typeof accountId === "string" && accountId ? (listAccounts().find((a) => a.id === accountId) ?? bad("That account is not linked.")).id : null;
+  run("UPDATE subscriptions SET account_id = ? WHERE id = ?", id, sub.id);
+  logActivity({ kind: "system", job: "outlook", summary: id ? `You set which account pays ${sub.name}` : `Opus works out which account pays ${sub.name} again` });
 }
 
 // ---- gathering -----------------------------------------------------------------------------------------------------
@@ -222,4 +230,32 @@ export function simulate(body: Record<string, unknown>, now = new Date()) {
   const r = simulatePurchase(i, toCents(amount), date, accountId);
   if (!r.ok) throw new OutlookError(r.reason);
   return r;
+}
+
+// ---- for the model -----------------------------------------------------------------------------------------------
+
+/**
+ * The outlook as plain text for Ask and the briefs. Figures only (no shop history beyond the next payments), worked out
+ * by code. The model's job is to explain them, never to redo the arithmetic.
+ */
+export function outlookSummary(now = new Date()): string {
+  const r = getOutlook(now);
+  if (!r.available) return `No financial outlook: ${r.reason}`;
+  const lines = [
+    `Financial outlook (worked out by Opus code; quote these figures, do not recalculate). Today ${r.today}. Currency CAD.`,
+    `Status: ${STATUS_LABEL[r.status]}. ${r.headline}`,
+    `Why: ${r.reasons.join(" ")}`,
+    r.impact ? `Recent change: ${r.impact}` : "",
+    `Chequing now: ${fmt(r.cashNow)}. Preferred minimum: ${r.minBalanceSet ? fmt(r.minBalance) : "not set (zero used)"}. Free to spend today without dropping below it in the next 30 days: ${fmt(r.safeToday)}.`,
+    r.nextPay ? `Next pay: ${niceDate(r.nextPay.date)}${r.nextPay.amount !== null ? `, about ${fmt(r.nextPay.amount)}` : ""}. Chequing after it: about ${fmt(r.nextPay.balanceAfter)}; free to spend then: ${fmt(r.nextPay.capacityAfter)}.` : "Next pay: unknown.",
+    `Lowest projected chequing in 30 days: ${fmt(r.low.balance)} on ${niceDate(r.low.date)}.`,
+    r.window ? `Best window for a larger purchase: ${r.window.now ? "now" : `from ${niceDate(r.window.start)}`} to ${niceDate(r.window.end)}, room about ${fmt(r.window.capacity)}. ${r.window.why}` : "No comfortable window for a larger purchase in the next 30 days.",
+    `Recommendation: ${r.recommendation}`,
+    `Payments in the next 30 days (date, what, amount, account, how sure Opus is of the account):`,
+    ...r.obligations.slice(0, 25).map((f) => `- ${f.date} ${f.name} ${fmt(f.amount)} ${f.accountLabel ? `from ${f.accountLabel}` : "account unknown"} (${f.basis})${f.note ? ` [${f.note}]` : ""}`),
+    `Accounts: ${r.accounts.map((a) => a.kind === "credit" ? `${a.label} owes ${a.balance === null ? "unknown" : fmt(a.balance)}${a.availableCredit !== null ? `, ${fmt(a.availableCredit)} credit left (not spending money)` : ""}` : `${a.label} ${a.balance === null ? "balance unknown" : fmt(a.balance)}${a.kind === "savings" ? " (savings, set aside)" : ""}`).join("; ")}.`,
+    `Horizons: ${r.horizons.map((h) => `${h.label}: in ${fmt(h.income)}, payments ${fmt(h.obligations)}, savings ${fmt(h.savings)}, everyday ${fmt(h.everyday)}, lowest ${fmt(h.lowest)} on ${h.lowestDate}`).join("; ")}.`,
+    `Confidence: ${r.confidence}${r.confidenceWhy.length ? ` (${r.confidenceWhy.join(" ")})` : ""}. Balances last synced ${r.lastSync ?? "never"}.`,
+  ];
+  return lines.filter(Boolean).join("\n");
 }

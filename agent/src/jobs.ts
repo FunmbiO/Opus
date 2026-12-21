@@ -374,7 +374,7 @@ ${notesForPrompt()}`;
     job: "ask",
     model: modelFor("ask"),
     system,
-    tools: ["gmail_search", "gmail_get_thread", "gmail_read_attachment", "gmail_create_draft", "draft_new_email", "create_document", "read_file", "finance_summary", "finance_whatif", "spending_summary", "work_summary", "calendar_agenda", "remember", "propose_change", "web_search"],
+    tools: ["gmail_search", "gmail_get_thread", "gmail_read_attachment", "gmail_create_draft", "draft_new_email", "create_document", "read_file", "outlook_summary", "simulate_purchase", "finance_summary", "finance_whatif", "spending_summary", "work_summary", "calendar_agenda", "remember", "propose_change", "web_search"],
     prompt: message,
     history: history.slice(-8),
     mailbox: deps.mailbox,
