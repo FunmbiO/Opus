@@ -46,8 +46,8 @@ console.log("Straight-away actions and Undo");
 
 {
   reset();
-  assert.deepEqual(auto.getAuto(), { reminder: true, calendar_event: true, budget_move: false, budget_set: false, budget_add: false }, "harmless things on, money off");
-  assert.deepEqual(auto.normaliseAuto({ reminder: "yes", budget_move: true, evil: true, calendar_event: 0 }), { reminder: true, calendar_event: true, budget_move: true, budget_set: false, budget_add: false }, "only real booleans for real kinds count");
+  assert.deepEqual(auto.getAuto(), { reminder: true, calendar_event: true, budget_move: false, budget_set: false, budget_add: false, automation: false }, "harmless things on, money off");
+  assert.deepEqual(auto.normaliseAuto({ reminder: "yes", budget_move: true, evil: true, calendar_event: 0 }), { reminder: true, calendar_event: true, budget_move: true, budget_set: false, budget_add: false, automation: false }, "only real booleans for real kinds count");
   run("INSERT OR REPLACE INTO kv (key, value) VALUES ('auto_apply', 'not json')");
   assert.equal(auto.getAuto().budget_move, false, "damaged settings fall back to the defaults");
   auto.setAuto({ budget_move: true }); assert.equal(auto.getAuto().budget_move, true);

@@ -9,7 +9,7 @@ import { ACTION_KINDS, type ActionKind } from "./actions.js";
  */
 
 export type AutoApply = Record<ActionKind, boolean>;
-export const AUTO_DEFAULT: AutoApply = { reminder: true, calendar_event: true, budget_move: false, budget_set: false, budget_add: false };
+export const AUTO_DEFAULT: AutoApply = { reminder: true, calendar_event: true, budget_move: false, budget_set: false, budget_add: false, automation: false };
 
 export function normaliseAuto(raw: unknown): AutoApply {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;

@@ -167,6 +167,7 @@ export const TOOL_DEFS: Record<string, Tool> = {
         note: { type: "string" },
         kind: { type: "string", enum: ["fact", "preference", "rule"], description: "rule for something he says must always or never happen, preference for how he likes things done, fact for something about his life or work." },
         replaces: { type: "integer", description: "The number of an existing note this corrects. Only when he has just corrected it himself." },
+        until: { type: "string", description: "YYYY-MM-DD, only when it is temporary ('I am away until March 3'). The note stops being used after that day." },
       },
       required: ["note"],
     },
@@ -247,7 +248,7 @@ export const TOOL_DEFS: Record<string, Tool> = {
   },
   propose_change: {
     name: "propose_change",
-    description: "Ask the user to approve a change Opus can make for them: set a reminder, move money between two budget lines, change or add a budget line, or add an event to the user's Google Calendar. This does NOT do it. It puts it in the approval queue showing exactly what will happen, and only the user's tap makes it happen. Never tell the user it is done. Details by kind: reminder {text, at}; budget_move {fromId, toId, amount} (monthly dollars, ids from finance_summary); budget_set {id, amount}; budget_add {kind: expense|saving|income, name, amount}; calendar_event {title, start, end?, location?, notes?}. Dates are ISO with a time zone offset.",
+    description: "Ask the user to approve a change Opus can make for them: set a reminder, move money between two budget lines, change or add a budget line, add an event to the user's Google Calendar, or make a standing rule (whenever X, tell me Y). This does NOT do it. It puts it in the approval queue showing exactly what will happen, and only the user's tap makes it happen. Never tell the user it is done. Details by kind: reminder {text, at}; budget_move {fromId, toId, amount} (monthly dollars, ids from finance_summary); budget_set {id, amount}; budget_add {kind: expense|saving|income, name, amount}; calendar_event {title, start, end?, location?, notes?}; automation {name, trigger, action} where trigger is one of {type:\"time\", every:\"day\"|\"week\"|\"month\", at:\"HH:MM\", day? (0-6 from Sunday, or 1-31)}, {type:\"payday\"}, {type:\"charge\", shop?, over?}, {type:\"balance\", below}, {type:\"mail\", from?, subject?}, {type:\"event\", title, hoursBefore} and action is {type:\"notify\", text} or {type:\"brief\", kind: morning|evening|weekly|monthly}. A rule can do nothing else; if the user wants more, say so. Dates are ISO with a time zone offset.",
     input_schema: {
       type: "object",
       properties: {
@@ -513,7 +514,7 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
   async remember(ctx, input) {
     try {
       const replaces = Number.isInteger(input.replaces) ? (input.replaces as number) : null;
-      const n = replaces !== null ? updateNote(replaces, { text: str(input.note, 300), kind: input.kind }, "chat") : addNote(str(input.note, 300), "chat", input.kind);
+      const n = replaces !== null ? updateNote(replaces, { text: str(input.note, 300), kind: input.kind, ...(input.until ? { until: input.until } : {}) }, "chat") : addNote(str(input.note, 300), "chat", input.kind, input.until);
       return { output: `${replaces !== null ? "Updated" : "Saved"} the note: "${n.text}". He can see, edit and delete it under What Opus knows.` };
     } catch (e) {
       return { output: e instanceof Error ? e.message : "Could not save the note.", isError: true };

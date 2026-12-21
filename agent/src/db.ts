@@ -352,6 +352,21 @@ CREATE TABLE IF NOT EXISTS reminders (
   fired_at TEXT
 );
 CREATE INDEX IF NOT EXISTS reminders_due ON reminders (status, due_at);
+
+-- "When this happens, tell me that." The trigger and the action are fixed shapes checked in automations.ts.
+CREATE TABLE IF NOT EXISTS automations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  trigger TEXT NOT NULL,
+  action TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  last_fired TEXT,
+  fired INTEGER NOT NULL DEFAULT 0,
+  seen TEXT NOT NULL DEFAULT '[]',          -- what it already fired for, so each thing fires once
+  fails INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT
+);
 `);
 
 /** Adds a column to an existing table if it is not there yet (CREATE TABLE IF NOT EXISTS never changes an old table). */

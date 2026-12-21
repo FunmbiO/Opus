@@ -24,6 +24,7 @@ import { watchWork } from "./workcheck.js";
 import { fireReminders } from "./actions.js";
 import { runBriefs } from "./brief.js";
 import { watchAttention } from "./overview.js";
+import { runAutomations } from "./automations.js";
 import { syncIfStale } from "./calendar.js";
 
 const cmd = process.argv[2];
@@ -53,6 +54,7 @@ function schedule(d: Deps) {
   // Payday, budget lines, bills due, late pay and the outlook.
   addJob({ name: "money", label: "Check your money for anything worth telling you", everyMs: 15 * MIN, firstMs: 20_000, heavy: true, run: () => watchMoney(d.llm) });
   addJob({ name: "attention", label: "Work out what deserves your attention", everyMs: 10 * MIN, firstMs: 50_000, run: () => watchAttention() });
+  addJob({ name: "automations", label: "Check your rules", everyMs: 3 * MIN, firstMs: 40_000, run: () => runAutomations() });
   addJob({ name: "work", label: "Check shifts and paystubs", everyMs: 15 * MIN, firstMs: 40_000, heavy: true, run: google(() => watchWork(mailbox, d.llm)) });
   addJob({ name: "upkeep", label: "Back up and tidy old log lines", everyMs: 60 * MIN, heavy: true, run: () => { backupIfDue(); syncBudgetAlerts(); pruneLogs(); } });
 

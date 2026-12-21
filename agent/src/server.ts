@@ -30,7 +30,8 @@ import { clearStubPassword, setStubPassword } from "./paystubs.js";
 import { watchWork } from "./workcheck.js";
 import { cancelReminder } from "./actions.js";
 import { addBill, addGoal, addLine, FinanceError, removeBill, removeGoal, removeLine, setAside, syncBudgetAlerts, undoSetAside, updateGoal, updateLine } from "./finance.js";
-import { addNote, NoteError, removeNote, updateNote } from "./notes.js";
+import { addRule, checkRule, removeRule, RuleError, updateRule } from "./automations.js";
+import { addNote, NoteError, removeNote, setPausedKinds, updateNote } from "./notes.js";
 import { BankError, connectDemoBank, createLinkToken, disconnect, finishLink, setCategory, setTracked, syncAll } from "./bank.js";
 import { backupNow } from "./backups.js";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -441,8 +442,9 @@ export function startServer(deps: Deps) {
         // ---- Budget, bills and savings (you edit these; Opus only reads them) ----
         const afterFinance = () => { syncBudgetAlerts(); return buildState(); };
         try {
-          if (req.method === "POST" && path === "/api/notes") { const b = await body(); addNote(typeof b.text === "string" ? b.text : "", "you", b.kind); return json(res, 200, buildState()); }
-          if (req.method === "PUT" && (c = /^\/api\/notes\/(\d+)$/.exec(path))) { const b = await body(); updateNote(Number(c[1]), { text: b.text, kind: b.kind }, "you"); return json(res, 200, buildState()); }
+          if (req.method === "PUT" && path === "/api/notes/paused") { const b = await body(); setPausedKinds(b.kinds); return json(res, 200, buildState()); }
+          if (req.method === "POST" && path === "/api/notes") { const b = await body(); addNote(typeof b.text === "string" ? b.text : "", "you", b.kind, b.until); return json(res, 200, buildState()); }
+          if (req.method === "PUT" && (c = /^\/api\/notes\/(\d+)$/.exec(path))) { const b = await body(); updateNote(Number(c[1]), { text: b.text, kind: b.kind, until: b.until }, "you"); return json(res, 200, buildState()); }
           if (req.method === "POST" && (c = /^\/api\/notes\/(\d+)\/remove$/.exec(path))) { removeNote(Number(c[1])); return json(res, 200, buildState()); }
           if (req.method === "POST" && path === "/api/backup") { backupNow("you asked"); return json(res, 200, buildState()); }
           if (req.method === "POST" && path === "/api/budget/lines") { addLine(await body()); return json(res, 200, afterFinance()); }
@@ -479,6 +481,15 @@ export function startServer(deps: Deps) {
           return json(res, 200, buildState());
         }
         if (req.method === "POST" && path === "/api/attention/restore") { const b = await body(); if (typeof b.id === "string") restoreInsight(b.id.slice(0, 600)); return json(res, 200, buildState()); }
+
+        // Your rules. The same checks as when Ask makes one.
+        if (path === "/api/rules" || path.startsWith("/api/rules/")) {
+          try {
+            if (req.method === "POST" && path === "/api/rules") { addRule(checkRule(await body())); return json(res, 200, buildState()); }
+            if (req.method === "PUT" && (c = /^\/api\/rules\/(\d+)$/.exec(path))) { updateRule(Number(c[1]), await body()); return json(res, 200, buildState()); }
+            if (req.method === "POST" && (c = /^\/api\/rules\/(\d+)\/remove$/.exec(path))) { removeRule(Number(c[1])); return json(res, 200, buildState()); }
+          } catch (e) { if (e instanceof RuleError) return json(res, 400, { error: e.message }); throw e; }
+        }
 
         // Where a booked job has got to, and when you promised it.
         if (req.method === "PUT" && (c = /^\/api\/inquiries\/(\d+)\/progress$/.exec(path))) {

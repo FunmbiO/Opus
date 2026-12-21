@@ -3,6 +3,7 @@ import { addLine, removeLine, updateLine } from "./finance.js";
 import { deleteFile, saveFile } from "./files.js";
 import { getPrefs, raise } from "./notifications.js";
 import { calendarApi, CalendarUnavailable } from "./gcal.js";
+import { addRule, checkRule, describeRule, removeRule, RuleError, type Rule } from "./automations.js";
 
 /**
  * Things Opus can ask to do for you. Each one is a fixed kind with a fixed shape. Opus proposes it, the exact effect is
@@ -13,7 +14,7 @@ import { calendarApi, CalendarUnavailable } from "./gcal.js";
 export class ActionError extends Error {}
 const bad = (m: string): never => { throw new ActionError(m); };
 
-export const ACTION_KINDS = ["reminder", "budget_move", "budget_set", "budget_add", "calendar_event"] as const;
+export const ACTION_KINDS = ["reminder", "budget_move", "budget_set", "budget_add", "calendar_event", "automation"] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 export const isActionKind = (k: string): k is ActionKind => (ACTION_KINDS as readonly string[]).includes(k);
 
@@ -149,13 +150,19 @@ const makeIcs = (p: { title: string; start: string; end: string; location: strin
   }
 };
 
-const SPECS = { reminder, budget_move: budgetMove, budget_set: budgetSet, budget_add: budgetAdd, calendar_event: calendarEvent } as unknown as Record<ActionKind, Spec<unknown>>;
+const automation: Spec<Rule> = {
+  validate: (i) => { try { return checkRule(i); } catch (e) { if (e instanceof RuleError) bad(e.message); throw e; } },
+  preview: (p) => `New rule: ${describeRule(p)}`,
+  run: (p) => { try { return { text: `Rule on: ${describeRule(p)}`, undo: { ruleId: addRule(p) } }; } catch (e) { if (e instanceof RuleError) bad(e.message); throw e; } },
+};
+
+const SPECS = { reminder, budget_move: budgetMove, budget_set: budgetSet, budget_add: budgetAdd, calendar_event: calendarEvent, automation } as unknown as Record<ActionKind, Spec<unknown>>;
 
 export interface Proposed { kind: ActionKind; payload: Record<string, unknown>; preview: string }
 
 /** Checks a proposal from the model. Throws ActionError with a plain message the model can use to fix it. */
 export function prepare(kind: string, input: unknown, now = new Date()): Proposed {
-  if (!isActionKind(kind)) bad(`"${kind}" is not something Opus can do. It can set reminders, change the budget and add calendar events.`);
+  if (!isActionKind(kind)) bad(`"${kind}" is not something Opus can do. It can set reminders, change the budget, add calendar events and make rules.`);
   if (!input || typeof input !== "object" || Array.isArray(input)) bad("Send the details as an object.");
   const spec = SPECS[kind as ActionKind];
   const payload = spec.validate(input as Record<string, unknown>, now) as Record<string, unknown>;
@@ -189,6 +196,7 @@ export async function undoAction(kind: string, undoJson: string | null): Promise
     run("UPDATE reminders SET status = 'cancelled' WHERE id = ?", u.reminderId!);
     return "Reminder cancelled.";
   }
+  if (kind === "automation") return removeRule(u.ruleId!) ? "Rule removed." : bad("That rule is already gone.");
   if (kind === "calendar_event") {
     if (typeof u.eventId === "string") {
       const gone = await calendarApi().removeOurs(u.eventId).catch((e) => bad(e instanceof CalendarUnavailable ? "Google would not let Opus change your calendar just now, so the event is still there." : "Could not reach your calendar. Try again."));
