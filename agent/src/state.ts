@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { config } from "./config.js";
 import { listAccounts, subscriptionAccount } from "./accounts.js";
-import { getOutlook, getOutlookSettings } from "./outlookdata.js";
+import { getOutlookSettings, getTrajectory } from "./outlookdata.js";
+import { buildOverview } from "./overview.js";
+import { dismissedInsights, resolvedInsights } from "./attention.js";
 import { googleStatus } from "./reminders.js";
 import { getAuto } from "./autoapply.js";
 import { draftProblems, draftVersion, recipientOf, waitingDrafts } from "./drafts.js";
@@ -15,7 +17,6 @@ import { profile } from "./seedfile.js";
 import { budgetLevel, monthSpend } from "./cost.js";
 import { contractTotals, getSettings, problems, rowToContract } from "./contracts.js";
 import { CATEGORIES, all, dbVersion, get, type Category } from "./db.js";
-import { buildFinance } from "./finance.js";
 import { buildWork } from "./workstate.js";
 import { waitingReminders } from "./actions.js";
 import { buildPay } from "./pay.js";
@@ -40,6 +41,7 @@ interface SubRow {
 interface InqRow {
   id: number; thread_id: string | null; source: string; name: string; email: string; phone: string; service: string;
   event_date: string | null; venue: string; guests: number | null; message: string; summary: string; outcome: string | null; created_at: string;
+  phase: string | null; deliver_by: string | null;
 }
 
 function buildClients() {
@@ -54,7 +56,7 @@ function buildClients() {
     const stage = i.outcome ?? (contract?.status === "sent" ? "sent" : contract ? "contract" : draft ? "replied" : "new");
     return {
       id: i.id, source: i.source, name: i.name, email: i.email, phone: i.phone, service: i.service, eventDate: i.event_date, venue: i.venue,
-      guests: i.guests, message: i.message, summary: i.summary, stage, createdAt: i.created_at,
+      guests: i.guests, message: i.message, summary: i.summary, stage, phase: i.outcome === "booked" ? i.phase ?? "planning" : null, deliverBy: i.deliver_by, createdAt: i.created_at,
       threadUrl: i.thread_id ? `https://mail.google.com/mail/u/0/#all/${i.thread_id}` : null,
       draft: draft ? { id: draft.id, subject: draft.subject, body: draft.body, viewUrl: draft.view_url } : null,
       contract: contract ? { ...contract, totals: contractTotals(contract), problems: contract.status === "sent" ? [] : problems(contract, settings) } : null,
@@ -62,11 +64,8 @@ function buildClients() {
   });
 }
 
-/** The outlook never takes the whole page down: if it fails, the rest of the state still loads. */
-function safeOutlook(now: Date) {
-  try { return getOutlook(now); }
-  catch (e) { console.warn("[outlook]", e instanceof Error ? e.message : e); return { available: false as const, reason: "Opus could not work out your outlook just now." }; }
-}
+/** An extra that may be missing: a failure here must not take the page down. */
+function optional<T>(what: string, make: () => T): T | null { try { return make(); } catch (e) { console.warn(`[${what}]`, e instanceof Error ? e.message : e); return null; } }
 
 export function buildState() {
   const now = new Date();
@@ -89,7 +88,7 @@ export function buildState() {
   }
 
   const spend = monthSpend();
-  const finance = buildFinance(now);
+  const { outlook, finance, timeline, attention } = buildOverview(now);
   const money = buildMoney(now, finance);
   const accounts = listAccounts();
 
@@ -115,7 +114,9 @@ export function buildState() {
         account: pays.label ? { id: pays.accountId, label: pays.label, kind: pays.kind, basis: pays.basis } : null,
       };
     }),
-    outlook: safeOutlook(now),
+    outlook, timeline,
+    attention: { items: attention, resolved: resolvedInsights(), dismissed: dismissedInsights() },
+    trajectory: optional("trajectory", () => getTrajectory(now)),
     outlookSettings: getOutlookSettings(),
     approvals: all<{ id: string; kind: string; title: string; reason: string; subscription_id: string | null; created_at: string; status: string; result: string | null; preview: string | null; undo: string | null; auto: number }>(
       "SELECT * FROM approvals WHERE status = 'pending' OR decided_at >= ? ORDER BY created_at DESC LIMIT 30",
@@ -150,7 +151,7 @@ export function buildState() {
       devices: deviceCount(),
       telegram: !!(config.telegram.botToken && config.telegram.chatId),
     },
-    alerts: all<{ id: string; severity: string; title: string; detail: string }>("SELECT id, severity, title, detail FROM alerts WHERE dismissed = 0"),
+    alerts: all<{ id: string; severity: string; title: string; detail: string }>("SELECT id, severity, title, detail FROM alerts WHERE dismissed = 0 AND kind = 'alert'"),
     activity: all<{ id: number; ts: string; kind: string; job: string; summary: string }>(
       "SELECT id, ts, kind, job, summary FROM activity WHERE kind != 'model' ORDER BY id DESC LIMIT 60",
     ),

@@ -1,5 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { getOutlook, OutlookError, setOutlookSettings, setSubscriptionAccount, simulate } from "./outlookdata.js";
+import { getOutlook, OutlookError, setOutlookSettings, setSubscriptionAccount, simulate, simulateLate } from "./outlookdata.js";
+import { dismissInsight, restoreInsight } from "./attention.js";
+import { buildOverview } from "./overview.js";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { extname, join } from "node:path";
@@ -15,7 +17,7 @@ import { unlockAttachment, UnlockError } from "./unlock.js";
 import { reportIfAuthError } from "./reminders.js";
 import { buildState, stateSnapshot } from "./state.js";
 import { noteRequest, systemHealth } from "./health.js";
-import { deleteClient } from "./clients.js";
+import { deleteClient, setProgress } from "./clients.js";
 import { clearPay, PayError, setPay } from "./pay.js";
 import { captureAllowed, CaptureError, handleCapture, newCaptureKey } from "./capture.js";
 import { clearFeed, refreshCalendar, setFeed } from "./calendar.js";
@@ -455,6 +457,7 @@ export function startServer(deps: Deps) {
           if (req.method === "POST" && (c = /^\/api\/budget\/goals\/(\d+)\/undo$/.exec(path))) { undoSetAside(Number(c[1])); return json(res, 200, afterFinance()); }
           if (req.method === "GET" && path === "/api/outlook") return json(res, 200, getOutlook());
           if (req.method === "POST" && path === "/api/outlook/simulate") return json(res, 200, simulate(await body()));
+          if (req.method === "POST" && path === "/api/outlook/late-pay") return json(res, 200, simulateLate((await body()).days));
           if (req.method === "PUT" && path === "/api/outlook/settings") { setOutlookSettings(await body()); return json(res, 200, buildState()); }
           if (req.method === "PUT" && (c = /^\/api\/subscriptions\/([^/]+)\/account$/.exec(path))) { const b = await body(); setSubscriptionAccount(decodeURIComponent(c[1]!), b.accountId); return json(res, 200, buildState()); }
           if (req.method === "POST" && path === "/api/pay") { setPay(await body()); return json(res, 200, afterFinance()); }
@@ -465,6 +468,23 @@ export function startServer(deps: Deps) {
           if (e instanceof NoteError || e instanceof OutlookError) return json(res, 400, { error: e.message });
           if (e instanceof FinanceError || e instanceof PayError || (e instanceof Error && /^Enter an amount/.test(e.message))) return json(res, 400, { error: e.message });
           throw e;
+        }
+
+        // The attention list: put something away, or bring it back. Only things that are really on the list can be put away.
+        if (req.method === "POST" && path === "/api/attention/dismiss") {
+          const b = await body(), i = buildOverview().attention.find((x) => x.id === b.id);
+          if (!i) return json(res, 404, { error: "That is no longer on the list." });
+          if (!i.dismissable) return json(res, 400, { error: "Decide that one with its own buttons." });
+          dismissInsight(i);
+          return json(res, 200, buildState());
+        }
+        if (req.method === "POST" && path === "/api/attention/restore") { const b = await body(); if (typeof b.id === "string") restoreInsight(b.id.slice(0, 600)); return json(res, 200, buildState()); }
+
+        // Where a booked job has got to, and when you promised it.
+        if (req.method === "PUT" && (c = /^\/api\/inquiries\/(\d+)\/progress$/.exec(path))) {
+          const b = await body();
+          const r = setProgress(Number(c[1]), b);
+          return r ? json(res, 400, { error: r }) : json(res, 200, buildState());
         }
 
         if (req.method === "POST" && (c = /^\/api\/reminders\/(\d+)\/cancel$/.exec(path))) { cancelReminder(Number(c[1])); return json(res, 200, buildState()); }

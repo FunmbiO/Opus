@@ -205,6 +205,7 @@ export async function sendDraft(id: number, now = new Date()): Promise<{ message
       }
     }
     run("UPDATE drafts SET status = 'sent', sent_at = ?, sent_message_id = ?, send_at = NULL WHERE id = ?", now.toISOString(), messageId, id);
+    run("UPDATE threads SET needs_reply = 0 WHERE id = ?", d.thread_id); // answered, so nobody is waiting on you there
     const addr = addrOf(to);
     markReplied(addr);
     if (d.kind === "reply") learn(addr, "person", "opus", "you replied to them");

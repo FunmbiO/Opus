@@ -1,7 +1,8 @@
 import { cleanHeader, cleanRecipients } from "./mailsafe.js";
 import { listAccounts } from "./accounts.js";
 import { fmt, STATUS_LABEL } from "./outlook.js";
-import { outlookSummary, simulate } from "./outlookdata.js";
+import { outlookSummary, simulate, simulateLate } from "./outlookdata.js";
+import { overviewText } from "./overview.js";
 import type { Tool } from "./llm.js";
 import type { Mailbox } from "./gmail.js";
 import { all, get, logActivity, nowIso, run } from "./db.js";
@@ -130,6 +131,16 @@ export const TOOL_DEFS: Record<string, Tool> = {
     name: "simulate_purchase",
     description: "Test a purchase against the user's outlook without buying anything: amount in dollars, optional date (YYYY-MM-DD, default today) and optional account (part of its name or its last four digits; default chequing). Returns the lowest balance before and after, whether chequing stays above the user's minimum, and a better date if not. Never tell the user they can definitely afford something, and never suggest borrowing or using credit to make a purchase fit. Read only.",
     input_schema: { type: "object", properties: { amount: { type: "number" }, date: { type: "string" }, account: { type: "string" } }, required: ["amount"] },
+  },
+  simulate_late_pay: {
+    name: "simulate_late_pay",
+    description: "Test what happens if the user's next pay arrives late, by a number of days (1 to 30). Returns the lowest chequing balance before and after, and the payments due while waiting. Nothing is changed. Read only.",
+    input_schema: { type: "object", properties: { days: { type: "integer" } }, required: ["days"] },
+  },
+  whats_ahead: {
+    name: "whats_ahead",
+    description: "Read what needs the user's attention right now and everything dated in the next N days (default 7, up to 30): appointments, payments, pay, reminders, client dates, deadlines, people waiting for a reply, things he promised, clashes, unusual charges and the money outlook. Worked out by Opus code from all his sources together. Use it for 'what matters today', 'how does my week look', 'am I forgetting anything'. Read only.",
+    input_schema: { type: "object", properties: { days: { type: "integer" } } },
   },
   spending_summary: {
     name: "spending_summary",
@@ -279,7 +290,7 @@ export interface ToolContext {
 }
 
 /** Tools whose results carry text written by someone else (an email, a file, the web, a shop name, a calendar invite). */
-export const OUTSIDE_TEXT = new Set(["gmail_search", "gmail_get_thread", "gmail_read_attachment", "read_file", "web_search", "spending_summary", "outlook_summary", "calendar_agenda"]);
+export const OUTSIDE_TEXT = new Set(["gmail_search", "gmail_get_thread", "gmail_read_attachment", "read_file", "web_search", "spending_summary", "outlook_summary", "calendar_agenda", "whats_ahead"]);
 
 export interface ToolOutput {
   output: string;
@@ -540,6 +551,20 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     return { output: outlookSummary() };
   },
 
+  async whats_ahead(ctx, input) {
+    logActivity({ kind: "tool", job: ctx.job, tool: "whats_ahead", summary: "Looked at what is ahead of you" });
+    const n = Number(input.days);
+    return { output: overviewText(new Date(), Number.isInteger(n) && n > 0 ? n : 7) };
+  },
+
+  async simulate_late_pay(ctx, input) {
+    logActivity({ kind: "tool", job: ctx.job, tool: "simulate_late_pay", summary: "Tested late pay against your outlook" });
+    try {
+      const s = simulateLate(input.days);
+      return { output: [s.verdict, `Before: ${STATUS_LABEL[s.before.status]}, lowest ${fmt(s.before.low)} on ${s.before.lowDate}. After: ${STATUS_LABEL[s.after.status]}, lowest ${fmt(s.after.low)} on ${s.after.lowDate}.`, s.atRisk.length ? `Due while waiting: ${s.atRisk.map((x) => `${x.date} ${x.name} ${fmt(x.amount)}`).join("; ")}.` : ""].filter(Boolean).join("\n") };
+    } catch (e) { return { output: e instanceof Error ? e.message : "Could not test that.", isError: true }; }
+  },
+
   async simulate_purchase(ctx, input) {
     const amount = Number(input.amount);
     if (!Number.isFinite(amount) || amount <= 0) return { output: "amount must be a positive number of dollars.", isError: true };
@@ -551,7 +576,7 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     logActivity({ kind: "tool", job: ctx.job, tool: "simulate_purchase", summary: `Tested a $${amount.toFixed(2)} purchase against your outlook` });
     try {
       const s = simulate({ amount, date, accountId: acct?.id });
-      return { output: [s.verdict, s.creditNote ?? "", `Before: ${STATUS_LABEL[s.before.status]}, lowest ${fmt(s.before.low)} on ${s.before.lowDate}. After: ${STATUS_LABEL[s.after.status]}, lowest ${fmt(s.after.low)} on ${s.after.lowDate}.`, s.caveat].filter(Boolean).join("\n") };
+      return { output: [s.verdict, s.creditNote ?? "", s.goalNote ?? "", `Before: ${STATUS_LABEL[s.before.status]}, lowest ${fmt(s.before.low)} on ${s.before.lowDate}. After: ${STATUS_LABEL[s.after.status]}, lowest ${fmt(s.after.low)} on ${s.after.lowDate}.`, s.caveat].filter(Boolean).join("\n") };
     } catch (e) {
       return { output: e instanceof Error ? e.message : "Could not test that purchase.", isError: true };
     }

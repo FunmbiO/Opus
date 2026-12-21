@@ -103,6 +103,7 @@ export function dismissDraft(id: number, opts: { neverFromSender?: boolean } = {
   if (!d) throw new DraftError("That draft no longer exists.");
   if (d.status !== "waiting") throw new DraftError("That one is no longer waiting.");
   run("UPDATE drafts SET status = 'dismissed' WHERE id = ?", id);
+  run("UPDATE threads SET needs_reply = 0 WHERE id = ?", d.thread_id); // you decided this one needs no answer
   if (d.kind === "reply") dismissedDraftFor(addrOf(d.sender), !!opts.neverFromSender);
   logActivity({ kind: "system", job: "drafts", summary: `You dismissed the draft "${d.subject.slice(0, 80)}"${opts.neverFromSender ? " and told Opus they never need a reply" : ""}` });
   return getDraft(id)!;

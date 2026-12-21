@@ -46,6 +46,7 @@
     "test:senders": "tsx scripts/senders-test.ts",
     "test:drafts": "tsx scripts/drafts-test.ts",
     "test:google": "tsx scripts/google-health-test.ts",
+    "test:attention": "tsx scripts/attention-test.ts",
     "test:outlook": "tsx scripts/outlook-test.ts",
     "outlook:demo": "tsx scripts/outlook-demo.ts",
     "test:outlook-notify": "tsx scripts/outlook-notify-test.ts"

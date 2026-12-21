@@ -385,6 +385,16 @@ addColumn("bank_accounts", "currency", "TEXT");
 addColumn("bank_accounts", "balance_at", "TEXT");
 // Which account a subscription is paid from, when you said so. Empty means Opus works it out from your bank history.
 addColumn("subscriptions", "account_id", "TEXT");
+// Where a booked job has got to (planning, production, editing, review, delivered, done), and when you promised it.
+addColumn("inquiries", "phase", "TEXT");
+addColumn("inquiries", "deliver_by", "TEXT");
+// Insights share the alerts table: `kind` tells them apart, `data` is the insight as it was last shown.
+addColumn("alerts", "kind", "TEXT NOT NULL DEFAULT 'alert'");
+addColumn("alerts", "data", "TEXT");
+addColumn("alerts", "first_seen", "TEXT");
+addColumn("alerts", "resolved_at", "TEXT");
+// A note can stop applying on a date ("until March"). It stays in the list, marked, and is no longer used.
+addColumn("notes", "expires_at", "TEXT");
 // Notification fingerprints: lets Opus resolve an alert when the problem goes away and skip repeats.
 addColumn("notifications", "key", "TEXT");
 addColumn("notifications", "resolved_at", "TEXT");

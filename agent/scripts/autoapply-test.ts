@@ -71,7 +71,7 @@ console.log("Straight-away actions and Undo");
 
 {
   // Reading anything from outside in the same answer sends every change to the queue.
-  const tainters: [string, unknown][] = [["gmail_get_thread", { thread_id: "t" }], ["gmail_search", { query: "x" }], ["gmail_read_attachment", { thread_id: "t", n: 1 }], ["read_file", { file_id: 1 }], ["web_search", {}], ["spending_summary", {}], ["outlook_summary", {}], ["calendar_agenda", {}]]; // outlook_summary carries shop names from the bank
+  const tainters: [string, unknown][] = [["gmail_get_thread", { thread_id: "t" }], ["gmail_search", { query: "x" }], ["gmail_read_attachment", { thread_id: "t", n: 1 }], ["read_file", { file_id: 1 }], ["web_search", {}], ["spending_summary", {}], ["outlook_summary", {}], ["calendar_agenda", {}], ["whats_ahead", {}]]; // outlook_summary carries shop names from the bank
   assert.deepEqual([...OUTSIDE_TEXT].sort(), tainters.map((t) => t[0]).sort(), "every tool that carries outside text is on the list");
   for (const [name, input] of tainters) {
     reset();

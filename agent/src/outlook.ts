@@ -193,6 +193,8 @@ export interface Outlook {
   low: { date: string; balance: Cents; belowMin: boolean };
   window: { start: string; end: string; capacity: Cents; why: string; now: boolean } | null;
   obligations: Flow[];
+  /** Paydays in the next 30 days that have not landed yet. */
+  paydays: { date: string; amount: Cents; accountLabel: string | null }[];
   beforeNextPay: Cents;
   horizons: { key: string; label: string; from: string; to: string; income: Cents; obligations: Cents; savings: Cents; everyday: Cents; endBalance: Cents; lowest: Cents; lowestDate: string }[];
   accounts: { id: string; label: string; kind: AccountKind; balance: Cents | null; limit: Cents | null; availableCredit: Cents | null; asOf: string | null; nextPayment: Flow | null; projectedLow: Cents | null; projectedLowDate: string | null }[];
@@ -366,7 +368,7 @@ export function computeOutlook(i: Inputs, opts: { skipImpact?: boolean } = {}): 
     available: true, today: i.today, status, label, headline, reasons: reasons.slice(0, 5), confidence, confidenceWhy: why, lastSync: i.lastSync,
     cashNow: p.start, minBalance: min, minBalanceSet: i.minBalanceSet, safeToday,
     nextPay, low: { date: lowDate, balance: exp30.value, belowMin: exp30.value < min },
-    window, obligations, beforeNextPay, horizons, accounts, dailySpend: i.dailySpend, recommendation, impact,
+    window, obligations, paydays: flows.filter((f) => f.kind === "income" && f.date <= plusDays(i.today, WINDOW - 1)).map((f) => ({ date: f.date, amount: -f.amount, accountLabel: f.accountLabel })), beforeNextPay, horizons, accounts, dailySpend: i.dailySpend, recommendation, impact,
     series: p.days.map((d, k) => ({ date: d, expected: p.expected[k]!, committed: p.committed[k]! })),
   };
 }
