@@ -159,4 +159,30 @@ console.log("\nAttention: what it remembers and what it says aloud");
   assert.match(text, /Needs the user:/); assert.match(text, /Client call/); assert.ok(!text.includes("2027-02"));
   ok("Ask is given the same list");
 }
+console.log("\nBriefs");
+{
+  const B = await import("../src/brief.js");
+  run("DELETE FROM kv WHERE key = 'brief-told'"); run("DELETE FROM alerts WHERE kind = 'insight'");
+  const list = items(), said = B.noticedSection(list, now);
+  assert.match(said.parts[0]!, /^Worth your attention: /); assert.ok(!said.parts.some((p) => p.startsWith("Still open")));
+  await V.watchAttention(now);
+  run("DELETE FROM transactions WHERE merchant = 'Shop One'"); await V.watchAttention(now);
+  const tomorrow = new Date(now.getTime() + 86_400_000);
+  const next = B.noticedSection(items(), tomorrow);
+  assert.ok(!next.parts.some((p) => p.startsWith("Worth your attention"))); assert.ok(next.parts.some((p) => p.startsWith("Still open: ")));
+  ok("the next brief does not repeat itself: what was said yesterday becomes 'still open'");
+
+  const e = B.buildEvening(now);
+  assert.match(e.text, /^Tomorrow: Holiday; Dee Poe \(not booked yet\); 09:00 Call the bank; 10:00 Dentist/); assert.match(e.text, /Due tomorrow: Phone \$60\.00/); assert.equal(e.quiet, false);
+  const m = B.buildMonthly(now);
+  assert.equal(m.title, "December in review"); assert.match(m.text, /^You spent \$/);
+  // December 2026: Clipster 12, Noteful 9, Bus Pass 20 = $41. November: Noteful $9. So $32 more.
+  assert.match(m.text, /You spent \$41 in December, \$32 more than November\./); assert.match(m.text, /1 booked job|Renewing soon: Hostinger/);
+  ok("evening looks at tomorrow; monthly compares two real months ($41 against $9)");
+  B.setBriefPrefs({ morning: { on: false }, weekly: { on: false }, evening: { on: true, time: "20:30" } });
+  assert.deepEqual(await B.runBriefs(null, new Date("2027-01-02T14:00:00Z")), ["monthly"]); assert.deepEqual(await B.runBriefs(null, new Date("2027-01-03T14:00:00Z")), []);
+  assert.deepEqual(await B.runBriefs(null, new Date("2027-01-05T00:40:00Z")), ["evening"]); assert.deepEqual(await B.runBriefs(null, new Date("2027-01-05T01:00:00Z")), []);
+  B.setBriefPrefs({ weekly: { on: true, day: 3 } }); assert.equal(B.getBriefPrefs().evening.on, true); assert.equal(B.getBriefPrefs().weekly.day, 3);
+  ok("each is made once, a missed first of the month is caught up, and saving one setting keeps the others");
+}
 console.log(`\n${n} groups passed`);

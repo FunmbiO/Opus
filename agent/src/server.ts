@@ -21,7 +21,7 @@ import { deleteClient, setProgress } from "./clients.js";
 import { clearPay, PayError, setPay } from "./pay.js";
 import { captureAllowed, CaptureError, handleCapture, newCaptureKey } from "./capture.js";
 import { clearFeed, refreshCalendar, setFeed } from "./calendar.js";
-import { makeNow, setBriefPrefs } from "./brief.js";
+import { isBriefKind, makeNow, setBriefPrefs } from "./brief.js";
 import { setAuto } from "./autoapply.js";
 import { RouterError, setTier } from "./router.js";
 import { UnsafeUrl } from "./netsafe.js";
@@ -248,7 +248,7 @@ export function startServer(deps: Deps) {
         if (req.method === "POST" && path === "/api/briefs/make") {
           let b: Record<string, unknown>;
           try { b = await readJson(req, 500); } catch { return json(res, 400, { error: "Bad request." }); }
-          await makeNow(b.kind === "weekly" ? "weekly" : "morning", config.mock ? null : deps.mailbox); return json(res, 200, buildState());
+          await makeNow(isBriefKind(b.kind) ? b.kind : "morning", config.mock ? null : deps.mailbox); return json(res, 200, buildState());
         }
         if (req.method === "PUT" && path === "/api/calendar") {
           let b: Record<string, unknown>;
