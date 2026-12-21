@@ -21,6 +21,14 @@ interface Props {
   setQuery: (q: string) => void;
 }
 
+/** How Opus knows which account pays a subscription. Shown on hover and to screen readers. */
+const BASIS: Record<string, string> = {
+  confirmed: "Confirmed: you set it, or the last two charges came from this account.",
+  historical: "From the last charge Opus saw.",
+  predicted: "Predicted: this shop has charged this account before, but not at this price yet.",
+  unknown: "Not known yet.",
+};
+
 export function Subscriptions({ s, keep, prepare, query, setQuery }: Props) {
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<"soon" | "cost">("soon");
@@ -78,6 +86,9 @@ export function Subscriptions({ s, keep, prepare, query, setQuery }: Props) {
                   {x.userDecided && <span className="pill v-you">Your call</span>}
                 </div>
                 <div className="sub-plan">{x.plan}</div>
+                <div className="sub-acct" title={x.account ? BASIS[x.account.basis] : "Opus has not seen this charge in your bank yet, so it does not guess an account."}>
+                  {x.account ? `${x.account.kind === "credit" ? "Charged to" : "From"} ${x.account.label}${x.account.basis === "predicted" ? " (predicted)" : x.account.basis === "historical" ? " (last charge)" : ""}` : "Account not known yet"}
+                </div>
                 <p className="sub-reason">{x.reason}</p>
                 <div className="sub-actions">
                   {x.verdict !== "keep" && x.status !== "lapsed" && (

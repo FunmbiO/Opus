@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { MoneyPrefs, NoteKind, NotifyPrefs, State } from "../types";
+import type { MoneyPrefs, NoteKind, NotificationItem, NotifyPrefs, State } from "../types";
 import { ago } from "../format";
 import { Icon } from "./Icons";
 import { permission, support, thisDeviceEndpoint } from "../push";
@@ -63,6 +63,37 @@ export function NotificationCentre({ s, a, go, onClose }: { s: State; a: NoteAct
     : on ? "Alerts are on for this device."
     : "Alerts are off for this device.";
 
+  const item = (i: NotificationItem) => (
+    <li key={i.id} className={i.resolved ? "quietnote resolved" : i.level === "quiet" ? "quietnote" : undefined}>
+      <button className={i.read ? "note" : "note unread"} onClick={() => { if (!i.read) a.read([i.id]); if (i.tab) { go(i.tab); onClose(); } }}>
+        <span className={`note-ic k-${i.kind}`}><Icon name={KIND[i.kind].icon} size={18} /></span>
+        <span className="note-txt">
+          <b>{i.body}</b>
+          {i.why && <em className="why">{i.why}</em>}
+          <small>{KIND[i.kind].label}{i.resolved ? " · resolved" : i.level === "urgent" ? " · urgent" : i.level === "quiet" ? " · quiet" : ""} · {ago(i.ts, s.now)}</small>
+        </span>
+        {!i.read && <i className="dot" aria-label="Unread" />}
+      </button>
+      {i.shop && (
+        <div className="tune">
+          <button className="textbtn" aria-expanded={tune === i.id} onClick={() => setTune(tune === i.id ? null : i.id)}>{tune === i.id ? "Close" : "Adjust"}</button>
+          {tune === i.id && (
+            <span className="tune-row">
+              {rules.get(i.shop.key) === "never" || rules.get(i.shop.key) === "always"
+                ? <button className="btn small" onClick={() => { a.shopRule(i.id, "clear"); setTune(null); }}>Let Opus decide for {i.shop.label}</button>
+                : <>
+                    <button className="btn small" onClick={() => { a.shopRule(i.id, "never"); setTune(null); }}>Never alert for {i.shop.label}</button>
+                    <button className="btn small" onClick={() => { a.shopRule(i.id, "always"); setTune(null); }}>Always alert for {i.shop.label}</button>
+                  </>}
+            </span>
+          )}
+        </div>
+      )}
+    </li>
+  );
+  const open = n.items.filter((i) => !i.resolved);
+  const done = n.items.filter((i) => i.resolved);
+
   return (
     <div className="scrim right" onMouseDown={onClose}>
       <aside className="drawer notes" role="dialog" aria-label="Notifications" onMouseDown={(e) => e.stopPropagation()}>
@@ -79,36 +110,15 @@ export function NotificationCentre({ s, a, go, onClose }: { s: State; a: NoteAct
         {n.items.length === 0
           ? <p className="hint">Nothing yet. When Opus needs you, it shows up here.</p>
           : (
-            <ul className="note-list">
-              {n.items.map((i) => (
-                <li key={i.id} className={i.level === "quiet" ? "quietnote" : undefined}>
-                  <button className={i.read ? "note" : "note unread"} onClick={() => { if (!i.read) a.read([i.id]); if (i.tab) { go(i.tab); onClose(); } }}>
-                    <span className={`note-ic k-${i.kind}`}><Icon name={KIND[i.kind].icon} size={18} /></span>
-                    <span className="note-txt">
-                      <b>{i.body}</b>
-                      {i.why && <em className="why">{i.why}</em>}
-                      <small>{KIND[i.kind].label}{i.level === "urgent" ? " · urgent" : i.level === "quiet" ? " · quiet" : ""} · {ago(i.ts, s.now)}</small>
-                    </span>
-                    {!i.read && <i className="dot" aria-label="Unread" />}
-                  </button>
-                  {i.shop && (
-                    <div className="tune">
-                      <button className="textbtn" aria-expanded={tune === i.id} onClick={() => setTune(tune === i.id ? null : i.id)}>{tune === i.id ? "Close" : "Adjust"}</button>
-                      {tune === i.id && (
-                        <span className="tune-row">
-                          {rules.get(i.shop.key) === "never" || rules.get(i.shop.key) === "always"
-                            ? <button className="btn small" onClick={() => { a.shopRule(i.id, "clear"); setTune(null); }}>Let Opus decide for {i.shop.label}</button>
-                            : <>
-                                <button className="btn small" onClick={() => { a.shopRule(i.id, "never"); setTune(null); }}>Never alert for {i.shop.label}</button>
-                                <button className="btn small" onClick={() => { a.shopRule(i.id, "always"); setTune(null); }}>Always alert for {i.shop.label}</button>
-                              </>}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="note-list">{open.map(item)}</ul>
+              {done.length > 0 && (
+                <details className="note-resolved">
+                  <summary>Resolved ({done.length})</summary>
+                  <ul className="note-list">{done.map(item)}</ul>
+                </details>
+              )}
+            </>
           )}
 
         <section className="note-settings">

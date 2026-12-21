@@ -34,6 +34,24 @@ export function Connections({ s, onState }: { s: State; onState: (st: State) => 
     <section className="panel connections" aria-label="Briefs, calendar and capture">
       <div className="panel-head"><h2>Briefs, calendar and quick capture</h2>{!live && <span className="sample">Needs the live agent</span>}</div>
 
+      <div className="conn-block integrations" aria-label="Integrations">
+        <strong>Integrations</strong>
+        {s.integrations && (
+          <div className="int-row">
+            <span className={`int-dot ${s.integrations.google.status === "connected" ? "ok" : s.integrations.google.status === "unavailable" ? "warn" : "bad"}`} aria-hidden="true" />
+            <span><b>Google (Gmail and Calendar)</b><small className="soft"> {s.integrations.google.label}{s.integrations.google.lastOk ? ` · last worked ${ago(s.integrations.google.lastOk, s.now)}` : ""}</small>
+              {s.integrations.google.detail && <small className="int-detail">{s.integrations.google.detail}</small>}
+            </span>
+          </div>
+        )}
+        {s.money.items.map((it) => (
+          <div className="int-row" key={it.id}>
+            <span className={`int-dot ${it.error ? "bad" : "ok"}`} aria-hidden="true" />
+            <span><b>{it.institution}</b><small className="soft"> {it.error ? "Needs you to sign in again" : "Connected"}{it.lastSync ? ` · synced ${ago(it.lastSync, s.now)}` : ""}</small></span>
+          </div>
+        ))}
+      </div>
+
       <div className="conn-block">
         <strong>Do it straight away</strong>
         <p className="hint">When you ask Opus for something in your own words, these happen at once and show an Undo button. Anything else waits in Approvals. If Opus read an email, a file, the web, your shop names or your calendar while answering, everything waits for your tap, whatever you pick here. Opus can never send email, pay or delete.</p>

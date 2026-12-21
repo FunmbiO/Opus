@@ -129,6 +129,7 @@ main { padding: 28px clamp(16px, 3.2vw, 52px) 72px; max-width: 1180px; width: 10
 .sub-main { flex: 1; min-width: 0; }
 .sub-title { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .sub-title strong { font: 800 1.2rem var(--display); font-stretch: 108%; letter-spacing: -.02em; }
 .sub-plan { font-size: .84rem; color: var(--ink-3); }
+.sub-acct { font-size: .82rem; color: var(--ink-2); font-weight: 600; }
 .sub-reason { margin: 8px 0 14px; color: var(--ink-2); max-width: 64ch; }
 .sub-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .queued { display: inline-flex; gap: 6px; align-items: center; font-size: .86rem; color: var(--green); font-weight: 700; }
@@ -870,6 +871,8 @@ button, a, .chip, .btn, .icon-btn, .nav-item, .rowbtn { touch-action: manipulati
 /* money alerts: the reason line, per-shop tuning and the mode switch */
 .note-txt .why { font-style: normal; font-size: .8rem; color: var(--ink-2); line-height: 1.35; }
 .quietnote .note { opacity: .72; }
+.note-resolved { border-top: 1px solid var(--hair); padding-top: 8px; }
+.note-resolved summary { cursor: pointer; padding: 10px 0; font-weight: 700; color: var(--ink-2); min-height: 44px; display: flex; align-items: center; }
 .tune { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 2px 0 4px 16px; }
 .tune .textbtn { font: 700 .76rem var(--mono); color: var(--ink-2); background: none; border: 0; padding: 4px 0; min-height: 32px; text-decoration: underline; }
 .tune-row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1145,3 +1148,12 @@ html[data-locked] { overflow: hidden; }
   .osim > .btn, .ofoot-btns .btn { width: 100%; justify-content: center; }
   .ofoot-btns { width: 100%; justify-content: space-between; }
 }
+
+/* ---- Integrations status ---- */
+.int-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
+.int-row > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.int-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; margin-top: 6px; background: var(--ink-3); }
+.int-dot.ok { background: var(--green); }
+.int-dot.warn { background: var(--gold); }
+.int-dot.bad { background: var(--bad); }
+.int-detail { display: block; color: var(--ink-2); margin-top: 2px; }
