@@ -65,7 +65,8 @@ export function FinancialOutlook({ s, a, compact, onOpen }: { s: State; a: Outlo
         <div className={`mstat${o.low.belowMin ? " over" : ""}`}><span>Lowest ahead</span><b>{cents(o.low.balance, true)}</b><small>{day(o.low.date)}</small></div>
       </div>
 
-      <p className="orec">{o.recommendation}</p>
+      {/* When things are calm and a better window exists, the window line says it all: no second sentence repeating it. */}
+      {!((o.status === "comfortable" || o.status === "stable") && o.window && !o.window.now) && <p className="orec">{o.recommendation}</p>}
       {o.window && !o.window.now && <p className="owin"><b>Best window for bigger purchases:</b> {short(o.window.start)} to {short(o.window.end)}, about {cents(o.window.capacity, true)} of room.</p>}
 
       {soon.length > 0 && (

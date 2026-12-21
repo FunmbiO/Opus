@@ -1157,3 +1157,4 @@ html[data-locked] { overflow: hidden; }
 .int-dot.warn { background: var(--gold); }
 .int-dot.bad { background: var(--bad); }
 .int-detail { display: block; color: var(--ink-2); margin-top: 2px; }
+.odetails .brow small { display: block; margin-top: 2px; }

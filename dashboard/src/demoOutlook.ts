@@ -91,7 +91,7 @@ export function demoOutlook(now = new Date()): Outlook {
       { id: "a1", label: "Visa •••• 4821", kind: "credit", balance: 81_240, limit: 300_000, availableCredit: 218_760, asOf: null, nextPayment: fl.find((x) => x.kind === "card-payment") ?? null, projectedLow: null, projectedLowDate: null },
     ],
     dailySpend: DAILY, impact: null,
-    recommendation: start > 0 ? `Larger purchases fit best after your pay on ${nice(at(9))}.` : "Nothing needs doing. Larger purchases fit now if you want them.",
+    recommendation: start > 0 ? `Larger purchases fit best after your pay on ${nice(at([9, 23, 37].filter((p) => p <= start).pop() ?? 9))}.` : "Nothing needs doing. Larger purchases fit now if you want them.",
     series: exp.map((e, k) => ({ date: at(k), expected: e, committed: com[k]! })),
   };
   return o;

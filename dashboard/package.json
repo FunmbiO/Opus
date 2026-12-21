@@ -13,7 +13,8 @@
     "check:logo": "node scripts/check-logo.mjs",
     "check:css": "node scripts/check-css.mjs",
     "check:sw": "node scripts/sw-check.mjs",
-    "check:scroll": "node scripts/scroll-check.mjs"
+    "check:scroll": "node scripts/scroll-check.mjs",
+    "check:outlook": "node scripts/outlook-check.mjs"
   },
   "dependencies": {
     "react": "^19.3.0",
