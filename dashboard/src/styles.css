@@ -1099,3 +1099,49 @@ html[data-locked] { overflow: hidden; }
 .senders .brow { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); }
 .senders .brow > div { min-width: 0; overflow-wrap: anywhere; flex: 1 1 200px; }
 @media (max-width: 880px) { .senders .brow .btn { flex: 1 1 100%; justify-content: center; } }
+
+/* ---- Financial outlook ---- */
+.outlook { border-left-width: 6px; }
+.outlook.st-comfortable, .outlook.st-stable { border-left-color: var(--green); }
+.outlook.st-tightening { border-left-color: var(--gold); }
+.outlook.st-tight, .outlook.st-at_risk { border-left-color: var(--bad); }
+.ohead-right { display: inline-flex; gap: 8px; align-items: center; }
+.opill { font-size: .78rem; font-weight: 780; padding: 3px 10px; border: 1.5px solid currentColor; white-space: nowrap; }
+.opill.st-comfortable, .opill.st-stable { color: var(--green); background: var(--green-soft); }
+.opill.st-tightening { color: var(--gold-ink); background: var(--gold-soft); }
+.opill.st-tight, .opill.st-at_risk { color: var(--bad); background: var(--bad-soft); }
+.olead { margin: 0; font-size: 1.02rem; line-height: 1.45; font-weight: 600; }
+.oimpact { margin: 0; display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; background: var(--gold-soft); color: var(--ink); border-left: 4px solid var(--gold); font-size: .92rem; }
+.oimpact svg { flex: none; margin-top: 2px; }
+.ostats .mstat b { font-size: clamp(1.25rem, 3.2vw, 1.9rem); }
+.orec { margin: 0; color: var(--ink-2); line-height: 1.5; }
+.owin { margin: 0; font-size: .92rem; color: var(--ink-2); }
+.olabel { font: 650 .74rem var(--mono, ui-monospace, monospace); text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); margin-bottom: 4px; }
+.obl .brow small { display: block; margin-top: 2px; }
+.ofoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ofoot-btns { display: inline-flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.odetails, .osim { display: flex; flex-direction: column; gap: 14px; border-top: 1px solid var(--hair); padding-top: 14px; }
+.oreasons { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; color: var(--ink-2); line-height: 1.45; }
+.otable { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+.orow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 8px; padding: 7px 0; border-top: 1px solid var(--hair); font-size: .9rem; }
+.orow.ohead { border-top: 0; font-size: .76rem; color: var(--ink-3); font-weight: 700; }
+.orow .bad { color: var(--bad); font-weight: 700; }
+.osettings { display: flex; flex-direction: column; gap: 14px; }
+.osettings .field, .osim .field { display: grid; gap: 6px; font-size: .84rem; font-weight: 650; color: var(--ink-2); min-width: 0; }
+.osettings .inline { display: flex; gap: 8px; }
+.osettings .inline .inp { max-width: 160px; }
+.cardset { border: 1px solid var(--hair); padding: 12px; margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cardset legend { font-weight: 750; padding: 0 6px; }
+.cardset-grid, .osim-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.cardset select.inp, .osim select.inp { min-width: 0; width: 100%; }
+.osim > .btn { align-self: flex-start; }
+.osim-res { padding: 12px 14px; border-left: 4px solid var(--green); background: var(--green-soft); display: flex; flex-direction: column; gap: 6px; }
+.osim-res.warn { border-left-color: var(--bad); background: var(--bad-soft); }
+.osim-res p { margin: 0; line-height: 1.45; }
+@media (max-width: 880px) {
+  .ostats { grid-template-columns: 1fr 1fr; }
+  .ostats .mstat:last-child { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--hair); }
+  .cardset-grid, .osim-grid { grid-template-columns: 1fr; }
+  .osim > .btn, .ofoot-btns .btn { width: 100%; justify-content: center; }
+  .ofoot-btns { width: 100%; justify-content: space-between; }
+}

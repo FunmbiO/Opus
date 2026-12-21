@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Contract, Draft, JadedSettings, State } from "./types";
-import { act, ApiError, bankLinkToken, load, makeTrackerKey, openPdf, req, saveToken } from "./api";
+import { act, ApiError, bankLinkToken, load, makeTrackerKey, openPdf, req, saveToken, simulatePurchase } from "./api";
+import type { OutlookActions } from "./components/FinancialOutlook";
+import { demoSimulate } from "./demoOutlook";
 import { forgetLink, openPlaid, rememberLink, savedLink } from "./plaid";
 import { Clients, type ClientActions, type Edit } from "./views/Clients";
 import { SignIn } from "./components/SignIn";
@@ -322,6 +324,15 @@ export default function App() {
     ask: (q) => { setTab("ask"); setSeed(q); },
   };
 
+  const outlookActions: OutlookActions = {
+    simulate: async (b) => {
+      if (s.mode === "demo") return s.outlook?.available ? demoSimulate(s.outlook, b) : null;
+      try { return await simulatePurchase(b); }
+      catch (e) { say(e instanceof Error ? e.message : "Could not test that purchase."); return null; }
+    },
+    saveSettings: (b) => fin("outlook", "outlook/settings", "PUT", b, "Saved. The outlook uses it now."),
+  };
+
   const needsLive = s.mode === "demo" ? "Saving needs the live agent (npm run serve)." : "";
   const workActions: WorkActions = {
     busy,
@@ -424,10 +435,10 @@ export default function App() {
             ? <div className="banner demo-banner">Demo with sample data. Nothing here is real, and nothing you do is saved or sent.</div>
             : <div className="banner">Preview mode. Your subscriptions and alerts are real (from your inbox audit). Drafts, activity, spend and the weekly chart are samples.</div>
         )}
-        {tab === "today" && <Today s={s} go={(t) => setTab(t)} dismissAlert={dismissAlert} runTriage={runTriage} busy={busy === "triage"} openDraft={(d) => setDraft({ id: d.id })} cancelReminder={(id) => run(`rem${id}`, `reminders/${id}/cancel`, (p) => ({ ...p, reminders: p.reminders.filter((x) => x.id !== id) }), "Reminder cancelled")} />}
+        {tab === "today" && <Today s={s} o={outlookActions} go={(t) => setTab(t)} dismissAlert={dismissAlert} runTriage={runTriage} busy={busy === "triage"} openDraft={(d) => setDraft({ id: d.id })} cancelReminder={(id) => run(`rem${id}`, `reminders/${id}/cancel`, (p) => ({ ...p, reminders: p.reminders.filter((x) => x.id !== id) }), "Reminder cancelled")} />}
         {tab === "clients" && <Clients s={s} a={clientActions} openDraft={(id) => setDraft({ id })} />}
         {tab === "ask" && <Ask s={s} onState={setS} seed={seed} clearSeed={() => setSeed("")} openDraft={(id) => setDraft({ id })} />}
-        {tab === "budget" && <Budget s={s} a={budgetActions} m={moneyActions} w={workActions} start={s.money.accounts.length > 0 || s.money.configured ? "spending" : "plan"} />}
+        {tab === "budget" && <Budget s={s} o={outlookActions} a={budgetActions} m={moneyActions} w={workActions} start={s.money.accounts.length > 0 || s.money.configured ? "spending" : "plan"} />}
         {tab === "subs" && <Subscriptions s={s} keep={keep} prepare={prepare} query={query} setQuery={setQuery} />}
         {tab === "approvals" && <Approvals s={s} decide={decide} undo={undo} revert={revert} busy={busy} />}
         {tab === "activity" && <Activity s={s} onState={setS} onSignedOut={refresh} />}

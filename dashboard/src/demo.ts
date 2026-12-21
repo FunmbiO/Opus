@@ -1,6 +1,7 @@
 import audit from "../../shared/audit.json";
 import defaults from "../../shared/jaded-defaults.json";
 import { calcTotals } from "./format";
+import { demoBriefOutlook, demoOutlook } from "./demoOutlook";
 import type { Client, Contract, JadedSettings, Money, Pay, State, Sub, Approval, Alert, Work, Category } from "./types";
 
 /**
@@ -85,6 +86,9 @@ export function demoState(): State {
     work: demoWork(now),
     reminders: [],
     autoApply: { reminder: true, calendar_event: true, budget_move: false, budget_set: false, budget_add: false },
+    outlook: demoOutlook(now),
+    outlookSettings: { minBalance: 300, cards: {} },
+    integrations: { google: { status: "connected", label: "Connected", detail: "", since: null, lastOk: null } },
     models: { fast: "claude-haiku-4-5", strong: "claude-sonnet-5-5", totalUsd: 1.84, jobs: [
       { job: "triage", label: "Sorting new mail", tier: "fast", model: "claude-haiku-4-5", changed: false, calls: 412, avgMs: 640, slowestMs: 2100, inTokens: 98000, outTokens: 14000, costUsd: 0.17 },
       { job: "categorize", label: "Naming card vendors", tier: "fast", model: "claude-haiku-4-5", changed: false, calls: 31, avgMs: 910, slowestMs: 1800, inTokens: 12000, outTokens: 3000, costUsd: 0.03 },
@@ -92,7 +96,7 @@ export function demoState(): State {
       { job: "ask", label: "Ask", tier: "strong", model: "claude-sonnet-5-5", changed: false, calls: 64, avgMs: 3900, slowestMs: 14000, inTokens: 260000, outTokens: 21000, costUsd: 0.74 },
       { job: "draft", label: "Reply drafts", tier: "strong", model: "claude-sonnet-5-5", changed: false, calls: 38, avgMs: 4600, slowestMs: 9800, inTokens: 150000, outTokens: 17000, costUsd: 0.89 },
     ] },
-    briefs: [{ id: 1, kind: "morning", ts: now.toISOString(), title: "Good morning", text: "On today: 9:00 a.m.: Dentist; 6:00 p.m.: Gym.\nWaiting on your reply: a client: \"Wedding photos quote\" (4 days).\n2 changes to approve.\nCharges in the next three days: Mobile phone $62.50 in 2 days.\nSafe to spend: about $38 a day for the rest of the month.\nPayday is tomorrow." }],
+    briefs: [{ id: 1, kind: "morning", ts: now.toISOString(), title: "Good morning", text: "On today: 9:00 a.m.: Dentist; 6:00 p.m.: Gym.\nWaiting on your reply: a client: \"Wedding photos quote\" (4 days).\n2 changes to approve.\n" + demoBriefOutlook(now) + "\nDue this week: Fido $62.50 in 2 days (Chequing •••• 0377); Netflix $20.99 in 4 days (Visa •••• 4821).\nSpending: Larger purchases fit best after your pay." }],
     briefPrefs: { morning: { on: true, time: "07:30" }, weekly: { on: true, day: 0, time: "18:00" } },
     calendar: { connected: false, host: null, synced: null, error: null },
     capture: { set: false, lastAt: null },

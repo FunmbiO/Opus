@@ -1,4 +1,4 @@
-import type { State } from "./types";
+import type { Simulation, State } from "./types";
 import { DEMO_BUILD } from "./mode";
 import { demoState } from "./demo";
 
@@ -44,6 +44,15 @@ export async function req(method: "POST" | "PUT" | "DELETE", path: string, body?
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError((data as { error?: string }).error ?? `HTTP ${res.status}`, (data as { problems?: string[] }).problems);
   return data as State;
+}
+
+/** Tests a purchase against the outlook. Returns the agent's answer, not state: nothing is saved. */
+export async function simulatePurchase(b: { amount: number; date: string; accountId: string }): Promise<Simulation> {
+  const t = token();
+  const res = await netFetch("/api/outlook/simulate", { method: "POST", headers: { "content-type": "application/json", ...(t ? { authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify(b) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  return data as Simulation;
 }
 
 /** Opens the contract PDF the agent builds, in a new tab. */

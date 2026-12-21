@@ -8,9 +8,11 @@ import { Legend, WeekChart } from "../components/WeekChart";
 import { CountUp } from "../components/CountUp";
 import { Orbit } from "../components/Orbit";
 import { RenewalTimeline } from "../components/Timeline";
+import { FinancialOutlook, type OutlookActions } from "../components/FinancialOutlook";
 
 interface Props {
   s: State;
+  o: OutlookActions;
   go: (tab: "approvals" | "subs" | "budget") => void;
   dismissAlert: (id: string) => void;
   runTriage: () => void;
@@ -19,7 +21,9 @@ interface Props {
   cancelReminder: (id: number) => void;
 }
 
-export function Today({ s, go, dismissAlert, runTriage, busy, openDraft, cancelReminder }: Props) {
+export function Today({ s, o, go, dismissAlert, runTriage, busy, openDraft, cancelReminder }: Props) {
+  // With a bank linked, the outlook card covers payday, spending, saving and upcoming charges in one place.
+  const outlook = s.outlook?.available === true;
   const pending = s.approvals.filter((a) => a.status === "pending");
   const total = CATEGORIES.reduce((n, c) => n + s.today[c], 0);
   const review = s.subscriptions.filter((x) => x.verdict === "review" && x.monthlyEquivalent);
@@ -58,7 +62,9 @@ export function Today({ s, go, dismissAlert, runTriage, busy, openDraft, cancelR
         </section>
       )}
 
-      {s.pay.configured && (
+      {outlook && <FinancialOutlook s={s} a={o} compact onOpen={() => go("budget")} />}
+
+      {!outlook && s.pay.configured && (
         <section className="panel">
           <div className="panel-head"><h2>Payday</h2><button className="textbtn" onClick={() => go("budget")}>Open Payday</button></div>
           <div className="mstats tight">
@@ -68,7 +74,7 @@ export function Today({ s, go, dismissAlert, runTriage, busy, openDraft, cancelR
         </section>
       )}
 
-      {s.money.accounts.some((a) => a.tracked) && (
+      {!outlook && s.money.accounts.some((a) => a.tracked) && (
         <section className="panel">
           <div className="panel-head"><h2>Spending</h2><button className="textbtn" onClick={() => go("budget")}>Open Spending</button></div>
           <div className="mstats tight">
@@ -84,7 +90,7 @@ export function Today({ s, go, dismissAlert, runTriage, busy, openDraft, cancelR
         </section>
       )}
 
-      {s.finance.goals.some((g) => g.status !== "reached") && (
+      {!outlook && s.finance.goals.some((g) => g.status !== "reached") && (
         <section className="panel">
           <div className="panel-head"><h2>Saving this month</h2><button className="textbtn" onClick={() => go("budget")}>Open Budget</button></div>
           <div className="rows tight">
@@ -124,10 +130,12 @@ export function Today({ s, go, dismissAlert, runTriage, busy, openDraft, cancelR
         </section>
       )}
 
-      <section className="panel">
-        <div className="panel-head"><h2>Next 30 days of charges</h2><button className="textbtn" onClick={() => go("subs")}>All subscriptions</button></div>
-        <RenewalTimeline subs={s.subscriptions} now={s.now} />
-      </section>
+      {!outlook && (
+        <section className="panel">
+          <div className="panel-head"><h2>Next 30 days of charges</h2><button className="textbtn" onClick={() => go("subs")}>All subscriptions</button></div>
+          <RenewalTimeline subs={s.subscriptions} now={s.now} />
+        </section>
+      )}
 
       <div className="grid-2">
         <section className="panel">

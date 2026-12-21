@@ -145,7 +145,7 @@ export function buildState() {
     jaded: getSettings(),
     notifications: {
       unread: unreadCount(),
-      items: listNotifications(50).map((n) => ({ id: n.id, ts: n.ts, kind: n.kind, title: n.title, body: n.body, tab: n.tab, urgent: n.urgent === 1, read: n.read_at !== null, why: n.why, level: n.level, shop: n.ref ? { key: n.ref, label: n.ref_label ?? n.ref } : null })),
+      items: listNotifications(50).map((n) => ({ id: n.id, ts: n.ts, kind: n.kind, title: n.title, body: n.body, tab: n.tab, urgent: n.urgent === 1, read: n.read_at !== null, resolved: n.resolved_at !== null, why: n.why, level: n.level, shop: n.ref ? { key: n.ref, label: n.ref_label ?? n.ref } : null })),
       rules: shopRules().map((r) => ({ key: r.merchant_key, label: r.label, level: r.level })),
       prefs: getPrefs(),
       devices: deviceCount(),

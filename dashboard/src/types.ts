@@ -6,7 +6,10 @@ export interface Sub {
   id: string; name: string; plan: string; billing: string; amount: number | null; cycle: string;
   monthlyEquivalent: number | null; nextCharge: string | null; lastSeen: string | null;
   status: string; verdict: string; reason: string; userDecided?: boolean;
+  /** The account it is paid from, and how Opus knows. Null when there is no evidence (Opus never guesses). */
+  account?: { id: string | null; label: string; kind: AccountKind | null; basis: AccountBasis } | null;
 }
+export type AccountBasis = "confirmed" | "historical" | "predicted" | "unknown";
 export interface Approval {
   id: string; kind: string; title: string; reason: string; subscriptionId: string | null;
   createdAt: string; status: string; result?: string | null;
@@ -19,6 +22,8 @@ export type NoteKind = "approval" | "client" | "money" | "security" | "system";
 export type MoneyLevel = "urgent" | "notify" | "quiet";
 export interface NotificationItem {
   id: number; ts: string; kind: NoteKind; title: string; body: string; tab: string | null; urgent: boolean; read: boolean;
+  /** The problem behind it went away (Google reconnected, the outlook improved). */
+  resolved?: boolean;
   /** Money alerts: how much Opus thought it mattered, and why. */
   level?: MoneyLevel | null; why?: string | null; shop?: { key: string; label: string } | null;
 }
@@ -98,6 +103,36 @@ export interface Money {
 export interface FileItem { id: number; name: string; kind: string; size: number; source: "opus" | "upload"; createdAt: string }
 export type DayCounts = { date: string } & Record<Category, number>;
 
+// ---- the financial outlook (amounts in cents, worked out by the agent) ----------------------------------------------------
+export type OutlookStatus = "comfortable" | "stable" | "tightening" | "tight" | "at_risk";
+export interface OutlookFlow {
+  date: string; name: string; amount: number; kind: "subscription" | "bill" | "card-payment" | "savings" | "income" | "purchase";
+  accountId: string | null; accountLabel: string | null; basis: string; committed: boolean; note?: string;
+}
+export interface OutlookHorizon { key: string; label: string; from: string; to: string; income: number; obligations: number; savings: number; everyday: number; endBalance: number; lowest: number; lowestDate: string }
+export interface OutlookAccount { id: string; label: string; kind: AccountKind; balance: number | null; limit: number | null; availableCredit: number | null; asOf: string | null; nextPayment: OutlookFlow | null; projectedLow: number | null; projectedLowDate: string | null }
+export interface OutlookData {
+  available: true; today: string; status: OutlookStatus; label: string; headline: string; reasons: string[];
+  confidence: "high" | "medium" | "low"; confidenceWhy: string[]; lastSync: string | null;
+  cashNow: number; minBalance: number; minBalanceSet: boolean; safeToday: number;
+  nextPay: { date: string; amount: number | null; balanceAfter: number; capacityAfter: number } | null;
+  low: { date: string; balance: number; belowMin: boolean };
+  window: { start: string; end: string; capacity: number; why: string; now: boolean } | null;
+  obligations: OutlookFlow[]; beforeNextPay: number; horizons: OutlookHorizon[]; accounts: OutlookAccount[];
+  dailySpend: number; recommendation: string; impact: string | null;
+  series: { date: string; expected: number; committed: number }[];
+}
+export type Outlook = OutlookData | { available: false; reason: string };
+export interface OutlookSettings { minBalance: number | null; cards: Record<string, { dueDay: number | null; payFrom: string | null; amount: number | null }> }
+export interface Simulation {
+  ok: true; amount: number; date: string; account: string | null; onCredit: boolean;
+  before: { status: OutlookStatus; low: number; lowDate: string; safe: number };
+  after: { status: OutlookStatus; low: number; lowDate: string; safe: number };
+  staysAboveMin: boolean; creditNote: string | null; betterDate: string | null; verdict: string; caveat: string;
+}
+export type GoogleStatus = "not-set-up" | "connected" | "unavailable" | "reconnect" | "missing-scope";
+export interface Integrations { google: { status: GoogleStatus; label: string; detail: string; since: string | null; lastOk: string | null } }
+
 export interface State {
   now: string;
   mode: "live" | "demo";
@@ -117,6 +152,10 @@ export interface State {
   work: Work;
   reminders: { id: number; text: string; dueAt: string }[];
   autoApply: Record<"reminder" | "calendar_event" | "budget_move" | "budget_set" | "budget_add", boolean>;
+  /** Where your money is heading. Missing on an agent older than this dashboard. */
+  outlook?: Outlook;
+  outlookSettings?: OutlookSettings;
+  integrations?: Integrations;
   models: { fast: string; strong: string; totalUsd: number; jobs: { job: string; label: string; tier: "fast" | "strong"; model: string; changed: boolean; calls: number; avgMs: number | null; slowestMs: number | null; inTokens: number; outTokens: number; costUsd: number }[] };
   briefs: { id: number; kind: "morning" | "weekly"; ts: string; title: string; text: string }[];
   briefPrefs: { morning: { on: boolean; time: string }; weekly: { on: boolean; day: number; time: string } };
