@@ -1,4 +1,5 @@
 import { all } from "./db.js";
+import { watchOutlook } from "./outlookwatch.js";
 import type { LLM } from "./llm.js";
 import { buildFinance } from "./finance.js";
 import { buildMoney } from "./spending.js";
@@ -79,4 +80,6 @@ export async function watchMoney(llm: LLM, now = new Date()) {
 
   if (events.length > 0) await handle(llm, events, moneyContext(now, prefs.tz));
   pruneSeen(now);
+  // The outlook: is a tight stretch coming, or did one pass? Plain code, no model.
+  await watchOutlook(now).catch((e) => console.warn("[outlook]", e instanceof Error ? e.message : e));
 }

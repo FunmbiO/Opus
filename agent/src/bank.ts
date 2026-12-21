@@ -5,6 +5,7 @@ import { applyToVendor, askAboutMerchants, classify, FIXED_KINDS, isCategory, me
 import { shares } from "./finance.js";
 import { onNewTransactions, type NewTx } from "./moneyalerts.js";
 import { learnPay } from "./pay.js";
+import { watchOutlook } from "./outlookwatch.js";
 import type { LLM } from "./llm.js";
 
 /**
@@ -148,6 +149,8 @@ export async function syncAll(llm: LLM): Promise<{ added: number }> {
     }
     await sortUnsorted(llm);
     learnPay();
+    // New balances: look again at the outlook straight away rather than waiting for the 15-minute check.
+    void watchOutlook().catch((e) => console.warn("[outlook]", e instanceof Error ? e.message : e));
     // Money alerts for what just arrived, after vendors are sorted so the category is right. Nothing here can fail the sync.
     if (news.length) {
       const now = news.flatMap((n) => { const row = get<{ category: string }>("SELECT category FROM transactions WHERE id = ?", n.id); return row ? [{ ...n, category: row.category }] : []; });
