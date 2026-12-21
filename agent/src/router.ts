@@ -1,6 +1,6 @@
 import { all, kvGet, kvSet, logActivity } from "./db.js";
 import { config } from "./config.js";
-import { monthKey } from "./cost.js";
+import { monthKey, monthRange } from "./cost.js";
 
 /**
  * Which model does which job. Two tiers: a fast, cheap one for sorting and reading (mail triage, card categories, money
@@ -59,7 +59,7 @@ export function routerStats(now = new Date()): { fast: string; strong: string; j
   const rows = all<{ job: string; calls: number; timed: number; ms: number; maxms: number; i: number; o: number; usd: number }>(
     `SELECT job, COUNT(*) AS calls, SUM(CASE WHEN ms > 0 THEN 1 ELSE 0 END) AS timed, COALESCE(SUM(ms), 0) AS ms, COALESCE(MAX(ms), 0) AS maxms,
             COALESCE(SUM(input_tokens), 0) AS i, COALESCE(SUM(output_tokens), 0) AS o, COALESCE(SUM(cost_usd), 0) AS usd
-     FROM activity WHERE kind = 'model' AND substr(ts, 1, 7) = ? GROUP BY job`, monthKey(now));
+     FROM activity WHERE kind = 'model' AND ts >= ? AND ts < ? GROUP BY job`, ...monthRange(monthKey(now)));
   const by = new Map(rows.map((r) => [r.job, r]));
   const jobs: JobStat[] = Object.entries(JOBS).map(([job, d]) => {
     const r = by.get(job);

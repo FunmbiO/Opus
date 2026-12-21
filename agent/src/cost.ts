@@ -32,11 +32,13 @@ export function costUsd(model: string, u: Usage): number {
 }
 
 export const monthKey = (d = new Date()) => d.toISOString().slice(0, 7);
+/** From the first moment of a month up to (not including) anything after it, for a range the index on activity.ts can use. */
+export const monthRange = (key: string): [string, string] => [key, `${key}~`];
 
 export function monthSpend(): number {
   const row = get<{ total: number | null }>(
-    "SELECT SUM(cost_usd) AS total FROM activity WHERE substr(ts, 1, 7) = ?",
-    monthKey(),
+    "SELECT SUM(cost_usd) AS total FROM activity WHERE ts >= ? AND ts < ?",
+    ...monthRange(monthKey()),
   );
   return row?.total ?? 0;
 }

@@ -1,4 +1,4 @@
-import { all, get } from "./db.js";
+import { all, get, memo } from "./db.js";
 import { shares } from "./finance.js";
 
 /**
@@ -59,6 +59,16 @@ export function accountById(id: string | null | undefined): Account | null {
   return listAccounts().find((a) => a.id === id) ?? null;
 }
 
+interface Charge { account_id: string; merchant: string; amount: number; date: string; rank: number }
+/** The last 2,000 charges, newest first, grouped by shop. Read once and shared by every subscription until the data changes. */
+export const chargesByShop = () => memo("charges-by-shop", () => {
+  const by = new Map<string, Charge[]>();
+  all<Omit<Charge, "rank">>(
+    "SELECT account_id, merchant, amount, date FROM transactions WHERE amount > 0 AND pending = 0 AND category NOT IN ('Transfers', 'Income') ORDER BY date DESC LIMIT 2000",
+  ).forEach((t, rank) => { const c = { ...t, rank }; const have = by.get(t.merchant); if (have) have.push(c); else by.set(t.merchant, [c]); });
+  return by;
+});
+
 export interface SubAccount { accountId: string | null; label: string | null; kind: AccountKind | null; basis: AccountBasis; seen: number }
 
 /**
@@ -76,9 +86,7 @@ export function subscriptionAccount(sub: { id: string; name: string; amount: num
   };
   if (sub.account_id && byId.has(sub.account_id)) return out(sub.account_id, "confirmed");
 
-  const rows = all<{ account_id: string; merchant: string; amount: number; date: string }>(
-    "SELECT account_id, merchant, amount, date FROM transactions WHERE amount > 0 AND pending = 0 AND category NOT IN ('Transfers', 'Income') ORDER BY date DESC LIMIT 2000",
-  ).filter((t) => shares(sub.name, t.merchant));
+  const rows = [...chargesByShop()].filter(([shop]) => shares(sub.name, shop)).flatMap(([, r]) => r).sort((a, b) => a.rank - b.rank);
   if (rows.length === 0) return out(null, "unknown");
   const priced = sub.amount === null ? rows : rows.filter((t) => Math.abs(t.amount - sub.amount!) <= Math.max(0.011, sub.amount! * 0.15));
   if (priced.length >= 2 && priced[0]!.account_id === priced[1]!.account_id) return out(priced[0]!.account_id, "confirmed", priced.length);

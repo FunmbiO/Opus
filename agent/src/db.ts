@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { config } from "./config.js";
@@ -11,6 +11,8 @@ export const db = new DatabaseSync(config.dbPath);
 
 db.exec(`
 PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA busy_timeout = 4000;
 
 CREATE TABLE IF NOT EXISTS threads (
   id TEXT PRIMARY KEY,
@@ -387,16 +389,55 @@ addColumn("subscriptions", "account_id", "TEXT");
 addColumn("notifications", "key", "TEXT");
 addColumn("notifications", "resolved_at", "TEXT");
 
+// Indexes for the lookups every page load and every background check makes. Safe to add to an existing database.
+db.exec(`
+CREATE INDEX IF NOT EXISTS threads_received ON threads (received_at);
+CREATE INDEX IF NOT EXISTS activity_ts ON activity (ts);
+CREATE INDEX IF NOT EXISTS drafts_thread ON drafts (thread_id);
+CREATE INDEX IF NOT EXISTS drafts_status ON drafts (status);
+CREATE INDEX IF NOT EXISTS approvals_status ON approvals (status);
+CREATE INDEX IF NOT EXISTS notifications_key ON notifications (key) WHERE key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS tx_account_date ON transactions (account_id, date);
+`);
+
 export const nowIso = () => new Date().toISOString();
 
+// Prepared statements are kept, so the same question is only parsed once. Bounded: past the limit the oldest is dropped.
+const statements = new Map<string, StatementSync>();
+function prepared(sql: string): StatementSync {
+  const have = statements.get(sql);
+  if (have) return have;
+  const st = db.prepare(sql);
+  statements.set(sql, st);
+  if (statements.size > 300) statements.delete(statements.keys().next().value!);
+  return st;
+}
+
 export function all<T>(sql: string, ...params: (string | number | null)[]): T[] {
-  return db.prepare(sql).all(...params) as unknown as T[];
+  return prepared(sql).all(...params) as unknown as T[];
 }
 export function get<T>(sql: string, ...params: (string | number | null)[]): T | undefined {
-  return db.prepare(sql).get(...params) as unknown as T | undefined;
+  return prepared(sql).get(...params) as unknown as T | undefined;
 }
 export function run(sql: string, ...params: (string | number | null)[]) {
-  return db.prepare(sql).run(...params);
+  return prepared(sql).run(...params);
+}
+
+/**
+ * Changes whenever anything in the database changes, from this process (total_changes) or another one (data_version).
+ * Lets a result be reused until the data behind it moves, with no list of "things to invalidate" to get wrong.
+ */
+export function dbVersion(): string {
+  return `${get<{ n: number }>("SELECT total_changes() AS n")!.n}:${get<{ data_version: number }>("PRAGMA data_version")!.data_version}`;
+}
+const memos = new Map<string, { version: string; value: unknown }>();
+/** Reuses `make`'s result until the database changes. Only for results that depend on the database and nothing else. */
+export function memo<T>(name: string, make: () => T): T {
+  const version = dbVersion(), have = memos.get(name);
+  if (have?.version === version) return have.value as T;
+  const value = make();
+  memos.set(name, { version, value });
+  return value;
 }
 
 export function kvGet(key: string): string | undefined {
