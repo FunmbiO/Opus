@@ -338,4 +338,21 @@ sub("hydro", "NB Power", 95, "2027-01-18"); sub("phone", "Fido", 62.5, "2027-01-
   ok("simulate through the data layer: account by id, unknown accounts refused");
 }
 
+{
+  const B = await import("../src/brief.js");
+  const { buildFinance } = await import("../src/finance.js");
+  const first = B.moneySections(now, buildFinance(now), "America/Halifax");
+  assert.ok(first.parts[0]!.startsWith("Outlook: "), first.parts[0]);
+  // Due this week (Jan 4-10): only Fido, $62.50 on Sat Jan 9, from chequing because you set it. Nothing invented for the rest.
+  assert.ok(first.parts.includes("Due this week: Fido $62.50 Sat (Chequing •••• 0377)."), first.parts.join(" | "));
+  assert.ok(!first.parts.some((x) => x.startsWith("Savings:")), "no goals, no savings section");
+  assert.ok(!first.parts.some((x) => x.startsWith("Changes:")), "first brief: nothing to compare with");
+  const r = D.getOutlook(now);
+  assert.ok(r.available);
+  const calm = r.status === "comfortable" || r.status === "stable";
+  const next = B.moneySections(new Date(now.getTime() + 86_400_000), buildFinance(now), "America/Halifax");
+  if (calm) assert.match(next.parts[0]!, /^Outlook: (Comfortable|Stable), as before\. About \$[\d,]+ is free to spend today\.$/);
+  else assert.ok(next.parts[0]!.startsWith(`Outlook: ${r.label}.`));
+  ok(`brief: Outlook first, 'Due this week' with accounts, empty sections left out, unchanged outlook shortened (${r.label})`);
+}
 console.log(`\n${n} groups passed`);

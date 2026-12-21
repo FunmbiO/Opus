@@ -7,6 +7,10 @@ import { dayBounds, eventsBetween, fmtEvent, hasFeed } from "./calendar.js";
 import { stillWaiting, takeNew, describe as describeWaiting } from "./followups.js";
 import { getPayConfig, paydaysBetween } from "./pay.js";
 import type { Mailbox } from "./gmail.js";
+import { fmt, fmt0, niceDate, plusDays, type OutlookResult, type Status } from "./outlook.js";
+import { getOutlook } from "./outlookdata.js";
+import { outlookChange } from "./outlookwatch.js";
+import { googleStatus } from "./reminders.js";
 
 /**
  * The morning brief and the weekly money review. They are written by plain code from your own numbers, not by a model:
@@ -77,20 +81,10 @@ export async function buildMorning(mailbox: Mailbox | null, now = new Date()): P
   const reminders = all<{ text: string }>("SELECT text FROM reminders WHERE status = 'waiting' AND due_at >= ? AND due_at < ? ORDER BY due_at LIMIT 5", dayStart.toISOString(), dayEnd.toISOString());
   if (reminders.length) parts.push(`Reminders today: ${reminders.map((r) => r.text).join("; ")}.`);
 
-  const soon = f.upcoming.filter((u) => u.days <= 3);
-  if (soon.length) { parts.push(`Charges in the next three days: ${soon.slice(0, 4).map((u) => `${u.name} ${usd(u.amount)} ${u.days === 0 ? "today" : u.days === 1 ? "tomorrow" : `in ${u.days} days`}`).join("; ")}.`); short.push(`${usd(soon.reduce((n, u) => n + u.amount, 0))} due soon`); }
-
-  try {
-    const m = buildMoney(now, f);
-    if (m.pace) parts.push(m.pace.remaining >= 0 ? `Safe to spend: about ${usd(m.pace.perDay)} a day for the rest of the month.` : `You are ${usd(m.pace.remaining)} over your free money this month.`);
-  } catch { /* money is optional */ }
-
-  const pay = getPayConfig();
-  if (pay) {
-    const ymd = localParts(now, tz).date;
-    const next = paydaysBetween(pay, ymd, localParts(new Date(now.getTime() + 14 * 86_400_000), tz).date)[0];
-    if (next) { const days = Math.round((Date.parse(`${next}T12:00:00Z`) - Date.parse(`${ymd}T12:00:00Z`)) / 86_400_000); parts.push(days === 0 ? "Payday is today." : `Payday is ${days === 1 ? "tomorrow" : `in ${days} days`}.`); if (days <= 1) short.push("payday " + (days === 0 ? "today" : "tomorrow")); }
-  }
+  // Money: the outlook when a bank is linked (worked out by code in outlook.ts), else the budget pace as before.
+  const money = moneySections(now, f, tz);
+  parts.push(...money.parts);
+  short.push(...money.short);
 
   const pendingShifts = get<{ n: number }>("SELECT COUNT(*) AS n FROM shifts WHERE status = 'pending'")!.n;
   if (pendingShifts) parts.push(`${plural(pendingShifts, "shift")} to confirm in Budget.`);
@@ -98,6 +92,90 @@ export async function buildMorning(mailbox: Mailbox | null, now = new Date()): P
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: tz, weekday: "long", month: "long", day: "numeric" }).format(now);
   if (parts.length === 0) parts.push("Nothing needs you this morning.");
   return { kind: "morning", title: `Good morning. ${day}`, text: parts.join("\n"), short: short.length ? short.join(", ") : "Nothing needs you this morning." };
+}
+
+// ---- the money sections of the brief -------------------------------------------------------------------------------------
+
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const dayWord = (date: string, today: string) => {
+  const d = Math.round((Date.parse(`${date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+  return d === 0 ? "today" : d === 1 ? "tomorrow" : DOW[new Date(`${date}T12:00:00Z`).getUTCDay()]!;
+};
+interface LastOutlook { status: Status; low: number; lowDate: string; day: string }
+
+/**
+ * Outlook, Upcoming, Spending guidance, Savings and Changes. A section with nothing to say is left out, and an outlook
+ * that has not changed since yesterday's brief gets one line instead of three.
+ */
+export function moneySections(now: Date, f: ReturnType<typeof buildFinance>, tz: string): { parts: string[]; short: string[] } {
+  const parts: string[] = [];
+  const short: string[] = [];
+  const today = localParts(now, tz).date;
+  let o: OutlookResult | null = null;
+  try { o = getOutlook(now); } catch (err) { console.warn("[brief] outlook skipped:", err instanceof Error ? err.message : err); }
+
+  if (!o || !o.available) {
+    // No bank linked: the budget view, as before.
+    const soon = f.upcoming.filter((u) => u.days <= 3);
+    if (soon.length) { parts.push(`Charges in the next three days: ${soon.slice(0, 4).map((u) => `${u.name} ${usd(u.amount)} ${u.days === 0 ? "today" : u.days === 1 ? "tomorrow" : `in ${u.days} days`}`).join("; ")}.`); short.push(`${usd(soon.reduce((n, u) => n + u.amount, 0))} due soon`); }
+    try {
+      const m = buildMoney(now, f);
+      if (m.pace) parts.push(m.pace.remaining >= 0 ? `Safe to spend: about ${usd(m.pace.perDay)} a day for the rest of the month.` : `You are ${usd(m.pace.remaining)} over your free money this month.`);
+    } catch { /* money is optional */ }
+    const pay = getPayConfig();
+    if (pay) {
+      const next = paydaysBetween(pay, today, localParts(new Date(now.getTime() + 14 * 86_400_000), tz).date)[0];
+      if (next) { const days = Math.round((Date.parse(`${next}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000); parts.push(days === 0 ? "Payday is today." : `Payday is ${days === 1 ? "tomorrow" : `in ${days} days`}.`); if (days <= 1) short.push("payday"); }
+    }
+    return { parts, short };
+  }
+
+  let last: LastOutlook | null = null;
+  try { last = JSON.parse(kvGet("brief-outlook-last") ?? "null") as LastOutlook | null; } catch { last = null; }
+  const unchanged = !!last && last.day !== today && last.status === o.status && !outlookChange(o, last);
+  const calm = o.status === "comfortable" || o.status === "stable";
+
+  // Outlook
+  if (unchanged && calm) parts.push(`Outlook: ${o.label}, as before. About ${fmt0(o.safeToday)} is free to spend today.`);
+  else parts.push(`Outlook: ${o.label}. ${o.headline}${o.confidence === "low" ? " (Low confidence: " + o.confidenceWhy[0] + ")" : ""}`);
+  if (!calm) short.push(`outlook ${o.label.toLowerCase()}`);
+  if (o.nextPay && o.nextPay.date <= plusDays(today, 1)) { parts.push(o.nextPay.date === today ? "Payday is today." : "Payday is tomorrow."); short.push("payday"); }
+
+  // Upcoming obligations: the next seven days, with the account each comes from.
+  const week = o.obligations.filter((x) => x.kind !== "savings" && x.date <= plusDays(today, 6));
+  if (week.length) {
+    parts.push(`Due this week: ${week.slice(0, 5).map((x) => `${x.name} ${fmt(x.amount)} ${dayWord(x.date, today)}${x.accountLabel ? ` (${x.kind === "card-payment" ? "from " : ""}${x.accountLabel}${x.basis === "predicted" || x.basis === "assumed" ? ", estimated" : ""})` : ""}`).join("; ")}${week.length > 5 ? `; and ${week.length - 5} more` : ""}.`);
+    const soonTotal = week.filter((x) => x.date <= plusDays(today, 3)).reduce((n, x) => n + x.amount, 0);
+    if (soonTotal > 0) short.push(`${fmt0(soonTotal)} due soon`);
+  }
+
+  // Spending guidance: only when there is something to act on.
+  if (!calm || (o.window && !o.window.now)) parts.push(`Spending: ${o.recommendation}`);
+
+  // Savings progress: when a goal is behind, or a set-aside is coming in the next two days.
+  const open = f.goals.filter((g) => g.status !== "reached");
+  const setAsideSoon = o.obligations.find((x) => x.kind === "savings" && x.date <= plusDays(today, 2));
+  const behind = open.filter((g) => g.status === "short");
+  if (behind.length || setAsideSoon) {
+    const bits: string[] = [];
+    if (setAsideSoon) bits.push(`${fmt(setAsideSoon.amount)} to set aside ${dayWord(setAsideSoon.date, today)}`);
+    if (behind.length) bits.push(`behind plan: ${behind.map((g) => g.name).join(", ")}`);
+    parts.push(`Savings: ${bits.join("; ")}.`);
+  }
+
+  // Important changes since the last brief.
+  const changes: string[] = [];
+  const moved = outlookChange(o, last);
+  if (moved) changes.push(moved);
+  if (o.impact) changes.push(o.impact);
+  const g = googleStatus();
+  if (g.status === "reconnect" || g.status === "missing-scope") changes.push(`Google: ${g.label.toLowerCase()}. Run npm run auth on the server.`);
+  const bankErr = get<{ institution: string }>("SELECT institution FROM bank_items WHERE error IS NOT NULL LIMIT 1");
+  if (bankErr) changes.push(`${bankErr.institution} needs you to sign in again, so balances may be out of date.`);
+  if (changes.length) parts.push(`Changes: ${changes.join(" ")}`);
+
+  if (!last || last.day !== today) kvSet("brief-outlook-last", JSON.stringify({ status: o.status, low: o.low.balance, lowDate: o.low.date, day: today } satisfies LastOutlook));
+  return { parts, short };
 }
 
 // ---- weekly money review ---------------------------------------------------------------------------------------------------
@@ -131,6 +209,13 @@ export function buildWeekly(now = new Date()): Brief {
     const hot = m.lines.filter((l) => l.planned > 0 && l.spent / l.planned >= 0.85).sort((x, y) => y.spent / y.planned - x.spent / x.planned).slice(0, 3);
     if (hot.length) parts.push(`Budget lines close to or past their limit this month: ${hot.map((l) => `${l.name} ${usd(l.spent)} of ${usd(l.planned)}`).join("; ")}.`);
     if (m.pace) parts.push(m.pace.remaining >= 0 ? `Free money left this month: ${usd(m.pace.remaining)}, about ${usd(m.pace.perDay)} a day.` : `You are ${usd(m.pace.remaining)} over free money this month.`);
+  } catch { /* optional */ }
+  try {
+    const o = getOutlook(now);
+    if (o.available) {
+      const next7 = o.horizons.find((h) => h.key === "7")!;
+      parts.push(`Outlook: ${o.label}. Next 7 days: ${fmt(next7.obligations)} of payments${next7.income ? ` and ${fmt(next7.income)} of pay` : ""}; lowest chequing ${fmt(next7.lowest)} on ${niceDate(next7.lowestDate)}.`);
+    }
   } catch { /* optional */ }
   const goals = f.goals.filter((g) => g.status !== "reached");
   if (goals.length) { const s = goals.filter((g) => g.status === "short"); parts.push(s.length ? `Goals behind plan: ${s.map((g) => g.name).join(", ")}.` : `${plural(goals.length, "goal")} on track.`); }
