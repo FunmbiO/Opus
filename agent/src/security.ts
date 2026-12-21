@@ -88,6 +88,7 @@ export function classify(method: string, path: string): Route {
   if (method === "POST" && path === "/api/work/stub-password") return { name: "unlock", limit: { max: 10, windowMs: MIN }, ai: false };
   if (method === "POST" && path === "/api/push/test") return { name: "push-test", limit: { max: 5, windowMs: MIN }, ai: false };
   if (path.startsWith("/api/push/")) return { name: "push", limit: { max: 20, windowMs: MIN }, ai: false };
+  if (path === "/api/system") return { name: "system", limit: { max: 20, windowMs: MIN }, ai: false };
   return { name: "api", limit: { max: 240, windowMs: MIN }, ai: false };
 }
 

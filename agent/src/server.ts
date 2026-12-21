@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { getOutlook, OutlookError, setOutlookSettings, setSubscriptionAccount, simulate } from "./outlookdata.js";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { config } from "./config.js";
@@ -12,7 +13,8 @@ import { cancelSend, DraftError, dismissDraft, editDraft, queueSend, releaseStuc
 import { forget as forgetSender } from "./senders.js";
 import { unlockAttachment, UnlockError } from "./unlock.js";
 import { reportIfAuthError } from "./reminders.js";
-import { buildState } from "./state.js";
+import { buildState, stateSnapshot } from "./state.js";
+import { noteRequest, systemHealth } from "./health.js";
 import { deleteClient } from "./clients.js";
 import { clearPay, PayError, setPay } from "./pay.js";
 import { captureAllowed, CaptureError, handleCapture, newCaptureKey } from "./capture.js";
@@ -32,7 +34,7 @@ import { backupNow } from "./backups.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { AuthError, changePassword, createSession, endOtherSessions, endSession, passwordSet, sessionValid, setPassword, verifyPassword } from "./auth.js";
 import { notify } from "./notify.js";
-import { clearNotifications, markRead, raise, setPrefs } from "./notifications.js";
+import { clearNotifications, learnZone, markRead, raise, setPrefs } from "./notifications.js";
 import { setShopRule } from "./moneyalerts.js";
 import { addDevice, publicKey, PushError, removeDevice } from "./push.js";
 import { Gate, RateLimiter, classify, clientIp, hostAllowed, isDirectLocal, publicMessage, safeJoin, setSecurityHeaders } from "./security.js";
@@ -45,9 +47,36 @@ const MIME: Record<string, string> = {
   ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json",
 };
 
+const takesGzip = (req: IncomingMessage) => /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
+
 function json(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
-  res.end(JSON.stringify(body));
+  const text = JSON.stringify(body);
+  const zip = text.length > 2_000 && takesGzip(res.req);
+  const out = zip ? gzipSync(text, { level: 5 }) : Buffer.from(text);
+  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "content-length": out.length, ...(zip ? { "content-encoding": "gzip", vary: "accept-encoding" } : {}) });
+  res.end(out);
+}
+
+/** The page's regular "anything new?" check. An unchanged answer is a 304 with no body. */
+function sendState(req: IncomingMessage, res: ServerResponse) {
+  const s = stateSnapshot();
+  const base = { "cache-control": "no-store", etag: s.tag, vary: "accept-encoding" };
+  if (req.headers["if-none-match"] === s.tag) { res.writeHead(304, base); return res.end(); }
+  const zip = takesGzip(req), out = zip ? s.gz : s.body;
+  res.writeHead(200, { ...base, "content-type": "application/json", "content-length": out.length, ...(zip ? { "content-encoding": "gzip" } : {}) });
+  return res.end(out);
+}
+
+// The dashboard's own files, compressed once each. The whole build is well under 2 MB; the cap is only a safety net.
+const assets = new Map<string, { mtime: number; raw: Buffer; gz: Buffer | null }>();
+function asset(file: string) {
+  const mtime = statSync(file).mtimeMs, have = assets.get(file);
+  if (have?.mtime === mtime) return have;
+  const raw = readFileSync(file);
+  const a = { mtime, raw, gz: /\.(html|js|css|svg|json|webmanifest)$/.test(file) && raw.length > 1_000 ? gzipSync(raw, { level: 9 }) : null };
+  if (assets.size > 80) assets.clear();
+  if (raw.length < 1_500_000) assets.set(file, a);
+  return a;
 }
 
 async function readJson(req: IncomingMessage, limit = 80_000): Promise<Record<string, unknown>> {
@@ -123,6 +152,7 @@ export function startServer(deps: Deps) {
     try { url = new URL(req.url ?? "/", "http://localhost"); } catch { return json(res, 400, { error: "Bad request." }); }
     const path = url.pathname;
     const ip = clientIp(req);
+    if (path.startsWith("/api/")) { const t = performance.now(); res.once("finish", () => noteRequest(performance.now() - t)); }
 
     // Each kind of request has its own budget per caller. Costly ones (the model, sending, uploads) have small ones.
     const route = classify(req.method ?? "GET", path);
@@ -188,7 +218,8 @@ export function startServer(deps: Deps) {
           return json(res, 200, buildState());
         }
 
-        if (req.method === "GET" && path === "/api/state") return json(res, 200, buildState());
+        if (req.method === "GET" && path === "/api/state") { if (url.searchParams.get("tz")) learnZone(url.searchParams.get("tz")); return sendState(req, res); }
+        if (req.method === "GET" && path === "/api/system") return json(res, 200, systemHealth());
 
         if (req.method === "PUT" && path === "/api/auto-apply") {
           let b: Record<string, unknown>;
@@ -565,8 +596,11 @@ export function startServer(deps: Deps) {
         file = file as string;
         // The service worker and manifest must never be served stale, or updates will not reach the phone.
         const fresh = /(^|[/\\])(sw\.js|manifest\.webmanifest|index\.html)$/.test(file) || extname(file) === ".html";
-        res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream", ...(fresh ? { "cache-control": "no-cache" } : {}) });
-        return res.end(readFileSync(file));
+        // Vite puts a fingerprint in the name of everything under assets/, so those can be kept forever.
+        const forever = /[/\\]assets[/\\]/.test(file) && found;
+        const a = asset(file), zip = a.gz !== null && takesGzip(req), out = zip ? a.gz! : a.raw;
+        res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream", "content-length": out.length, vary: "accept-encoding", ...(zip ? { "content-encoding": "gzip" } : {}), ...(fresh ? { "cache-control": "no-cache" } : forever ? { "cache-control": "public, max-age=31536000, immutable" } : {}) });
+        return res.end(out);
       }
       res.writeHead(200, { "content-type": "text/plain" });
       res.end("Opus API is running. Build the dashboard with: cd ../dashboard && npm run build");

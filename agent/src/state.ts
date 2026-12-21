@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { config } from "./config.js";
 import { listAccounts, subscriptionAccount } from "./accounts.js";
 import { getOutlook, getOutlookSettings } from "./outlookdata.js";
@@ -12,7 +14,7 @@ import { captureSet, lastCapture } from "./capture.js";
 import { profile } from "./seedfile.js";
 import { budgetLevel, monthSpend } from "./cost.js";
 import { contractTotals, getSettings, problems, rowToContract } from "./contracts.js";
-import { CATEGORIES, all, get, type Category } from "./db.js";
+import { CATEGORIES, all, dbVersion, get, type Category } from "./db.js";
 import { buildFinance } from "./finance.js";
 import { buildWork } from "./workstate.js";
 import { waitingReminders } from "./actions.js";
@@ -42,8 +44,9 @@ interface InqRow {
 
 function buildClients() {
   const settings = getSettings();
+  const contracts = new Map(all<Parameters<typeof rowToContract>[0] & { inquiry_id: number }>("SELECT * FROM contracts ORDER BY id DESC").map((c) => [c.inquiry_id, c]));
   return all<InqRow>("SELECT * FROM inquiries ORDER BY created_at DESC LIMIT 100").map((i) => {
-    const cRow = get<Parameters<typeof rowToContract>[0]>("SELECT * FROM contracts WHERE inquiry_id = ?", i.id);
+    const cRow = contracts.get(i.id);
     const contract = cRow ? rowToContract(cRow) : null;
     const draft = i.thread_id
       ? get<{ id: number; subject: string; body: string; view_url: string | null }>("SELECT id, subject, body, view_url FROM drafts WHERE thread_id = ? ORDER BY id DESC", i.thread_id)
@@ -77,17 +80,13 @@ export function buildState() {
     if (r.category in today) today[r.category] = r.n;
   }
 
-  const week = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(now.getTime() - (6 - i) * 86_400_000).toISOString().slice(0, 10);
-    const counts = Object.fromEntries(CATEGORIES.map((c) => [c, 0])) as Record<Category, number>;
-    for (const r of all<{ category: Category; n: number }>(
-      "SELECT category, COUNT(*) AS n FROM threads WHERE substr(received_at, 1, 10) = ? GROUP BY category",
-      d,
-    )) {
-      if (r.category in counts) counts[r.category] = r.n;
-    }
-    return { date: d, ...counts };
-  });
+  const week = Array.from({ length: 7 }, (_, i) => ({ date: new Date(now.getTime() - (6 - i) * 86_400_000).toISOString().slice(0, 10), ...(Object.fromEntries(CATEGORIES.map((c) => [c, 0])) as Record<Category, number>) }));
+  for (const r of all<{ d: string; category: Category; n: number }>(
+    "SELECT substr(received_at, 1, 10) AS d, category, COUNT(*) AS n FROM threads WHERE received_at >= ? GROUP BY d, category", week[0]!.date,
+  )) {
+    const day = week.find((w) => w.date === r.d);
+    if (day && r.category in day) day[r.category] = r.n;
+  }
 
   const spend = monthSpend();
   const finance = buildFinance(now);
@@ -156,4 +155,20 @@ export function buildState() {
       "SELECT id, ts, kind, job, summary FROM activity WHERE kind != 'model' ORDER BY id DESC LIMIT 60",
     ),
   };
+}
+
+interface Snapshot { key: string; tag: string; body: Buffer; gz: Buffer }
+let snapshot: Snapshot | null = null;
+/**
+ * The state as the page polls for it. It is built again only when the database changed or the minute did, and `tag` only
+ * changes when something in it did, so an open page that asks "anything new?" is usually answered with "no" and no body.
+ */
+export function stateSnapshot(now = new Date()): Snapshot {
+  const key = `${dbVersion()}@${now.toISOString().slice(0, 16)}`;
+  if (snapshot?.key === key) return snapshot;
+  const state = buildState();
+  const tag = `"${createHash("sha1").update(JSON.stringify({ ...state, now: "" })).digest("base64url")}"`;
+  const body = Buffer.from(JSON.stringify(state));
+  snapshot = snapshot?.tag === tag ? { ...snapshot, key } : { key, tag, body, gz: gzipSync(body, { level: 5 }) };
+  return snapshot;
 }

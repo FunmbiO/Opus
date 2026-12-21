@@ -1,6 +1,11 @@
 import { config } from "./config.js";
 import { monthSpend } from "./cost.js";
-import { all, get, kvGet, kvSet } from "./db.js";
+import type { Server } from "node:http";
+import { useZone } from "./clock.js";
+import { all, db, get, kvGet, kvSet } from "./db.js";
+import { pruneLogs } from "./health.js";
+import { savedZone } from "./notifications.js";
+import { addJob, stopJobs } from "./scheduler.js";
 import { makeMailbox } from "./gmail.js";
 import { runSubscriptionScan, runTriage, type Deps } from "./jobs.js";
 import { makeLLM } from "./llm.js";
@@ -34,27 +39,60 @@ function deps(): Deps {
   return { mailbox: makeMailbox(), llm: makeLLM() };
 }
 
+const MIN = 60_000;
+
+/** Everything Opus does by itself, in one list. The scheduler makes sure none of it overlaps or piles up. */
 function schedule(d: Deps) {
-  const everyMin = Number(process.env.TRIAGE_EVERY_MIN ?? 15);
+  const mailbox = config.mock ? null : d.mailbox;
+  /** A refused Google sign-in is reported to you once, then still counts as a failed run so the job backs off. */
+  const google = (fn: () => Promise<unknown>) => async () => { try { await fn(); } catch (e) { reportIfAuthError(e); throw e; } };
+
+  addJob({ name: "reminders", label: "Send reminders that are due", everyMs: MIN, maxWaitMs: 5 * MIN, run: () => fireReminders() });
+  addJob({ name: "briefs", label: "Read your calendar and write briefs", everyMs: MIN, firstMs: 30_000, maxWaitMs: 15 * MIN, run: google(async () => { await syncIfStale(); await runBriefs(mailbox); }) });
+  // Payday, budget lines, bills due, late pay and the outlook.
+  addJob({ name: "money", label: "Check your money for anything worth telling you", everyMs: 15 * MIN, firstMs: 20_000, heavy: true, run: () => watchMoney(d.llm) });
+  addJob({ name: "work", label: "Check shifts and paystubs", everyMs: 15 * MIN, firstMs: 40_000, heavy: true, run: google(() => watchWork(mailbox, d.llm)) });
+  addJob({ name: "upkeep", label: "Back up and tidy old log lines", everyMs: 60 * MIN, heavy: true, run: () => { backupIfDue(); syncBudgetAlerts(); pruneLogs(); } });
+
+  if (bankConfigured()) {
+    const every = Math.max(2, config.plaid.syncEveryMin);
+    addJob({ name: "bank", label: "Look for new bank transactions", everyMs: every * MIN, firstMs: 5_000, heavy: true, run: () => (get("SELECT id FROM bank_items LIMIT 1") ? syncAll(d.llm) : undefined) });
+    console.log(`Bank sync on (${config.mock ? "demo" : config.plaid.env}): checks every ${every} min once a bank is linked.`);
+  } else console.log("Bank sync is off. Add PLAID_CLIENT_ID and PLAID_SECRET to .env to link your card.");
+
+  if (process.env.AUTORUN !== "1") return;
+  const everyMin = Math.max(1, Number(process.env.TRIAGE_EVERY_MIN ?? 15) || 15);
   console.log(`Auto-run on: triage every ${everyMin} min, subscription scan Mondays.`);
-  let busy = false;
-  const guard = async (fn: () => Promise<unknown>) => {
-    if (busy) return;
-    busy = true;
-    try { await fn(); } catch (e) { console.error(e); reportIfAuthError(e); } finally { busy = false; }
-  };
-  setInterval(() => guard(() => runTriage(d)), everyMin * 60_000);
-  setInterval(() => {
+  addJob({ name: "mail", label: "Sort new mail", everyMs: everyMin * MIN, heavy: true, run: google(() => runTriage(d)) });
+  addJob({ name: "subscriptions", label: "Scan receipts for subscriptions (Mondays)", everyMs: 60 * MIN, heavy: true, run: google(async () => {
     const now = new Date();
     const weekKey = `subs-ran:${now.getUTCFullYear()}-${Math.floor(now.getTime() / 604_800_000)}`;
-    if (now.getDay() === 1 && now.getHours() >= 7 && !kvGet(weekKey)) {
-      kvSet(weekKey, now.toISOString());
-      guard(() => runSubscriptionScan(d));
-    }
-  }, 3_600_000);
+    if (now.getDay() !== 1 || now.getHours() < 7 || kvGet(weekKey)) return;
+    kvSet(weekKey, now.toISOString());
+    await runSubscriptionScan(d);
+  }) });
+}
+
+/** Docker sends SIGTERM and waits ten seconds. Finish what is running, close the database cleanly, then go. */
+function stopCleanly(server: Server) {
+  let going = false;
+  const stop = async (signal: string) => {
+    if (going) return;
+    going = true;
+    console.log(`${signal}: finishing up.`);
+    server.close();
+    server.closeIdleConnections();
+    const clean = await stopJobs(7_000);
+    try { db.exec("PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE);"); db.close(); } catch { /* already closed */ }
+    console.log(clean ? "Stopped." : "Stopped, with a job cut short. It runs again at the next start.");
+    process.exit(0);
+  };
+  process.on("SIGTERM", () => void stop("SIGTERM"));
+  process.on("SIGINT", () => void stop("SIGINT"));
 }
 
 async function main() {
+  useZone(savedZone());
   switch (cmd) {
     case "triage": {
       const r = await runTriage(deps());
@@ -72,7 +110,7 @@ async function main() {
       break;
     }
     case "serve": {
-      console.log("Opus v20: knows your payday, plans each month and each pay period from it");
+      console.log("Opus is starting.");
       try {
         masterKey();
         const sealed = encryptExistingFiles() + encryptOldBackups();
@@ -82,38 +120,12 @@ async function main() {
       const d = deps();
       seedBills();
       seedPay();
-      startServer(d);
-      backupIfDue();
-      syncBudgetAlerts();
-      setInterval(() => { backupIfDue(); syncBudgetAlerts(); }, 3_600_000);
       // Google sign-ins no longer expire after 7 days (the app is published). Health comes from real Google answers.
       initGoogleHealth();
-      // Money alerts that are not about a new purchase: payday, budget lines, bills due, late pay. Every 15 minutes.
-      const money = () => watchMoney(d.llm).catch((e) => console.warn("[money]", e instanceof Error ? e.message : e));
-      setTimeout(money, 20_000);
-      setInterval(money, 15 * 60_000);
-      // Hours at work: forgotten shifts, new paystubs, and whether the deposit matches. Every 15 minutes; paystubs are looked for every few hours.
-      const work = () => watchWork(config.mock ? null : d.mailbox, d.llm).catch((e) => { console.warn("[work]", e instanceof Error ? e.message : e); reportIfAuthError(e); });
-      // Reminders you asked for come due once a minute.
-      setInterval(() => { fireReminders().catch((e) => console.warn("[reminders]", e instanceof Error ? e.message : e)); }, 60_000);
-      // Briefs (morning and weekly), the calendar feed and nudges for threads waiting on you. Checked every minute, each made once.
-      const proactive = async () => {
-        await syncIfStale().catch((e) => console.warn("[calendar]", e instanceof Error ? e.message : e));
-        await runBriefs(config.mock ? null : d.mailbox).catch((e) => { console.warn("[brief]", e instanceof Error ? e.message : e); reportIfAuthError(e); });
-      };
-      setTimeout(proactive, 30_000);
-      setInterval(proactive, 60_000);
-      setTimeout(work, 40_000);
-      setInterval(work, 15 * 60_000);
-      // Card transactions: look for new ones every few minutes once a bank is linked. Always on, no AUTORUN needed.
-      if (bankConfigured()) {
-        const every = Math.max(2, config.plaid.syncEveryMin) * 60_000;
-        const tick = () => { if (get("SELECT id FROM bank_items LIMIT 1")) syncAll(d.llm).catch((e) => console.warn("[bank]", e instanceof Error ? e.message : e)); };
-        setTimeout(tick, 5_000);
-        setInterval(tick, every);
-        console.log(`Bank sync on (${config.mock ? "demo" : config.plaid.env}): checks every ${Math.max(2, config.plaid.syncEveryMin)} min once a bank is linked.`);
-      } else console.log("Bank sync is off. Add PLAID_CLIENT_ID and PLAID_SECRET to .env to link your card.");
-      if (process.env.AUTORUN === "1") schedule(d);
+      stopCleanly(startServer(d));
+      backupIfDue();
+      syncBudgetAlerts();
+      schedule(d);
       return; // keep the process alive
     }
     case "demo": {
