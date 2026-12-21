@@ -78,6 +78,8 @@ export interface Inputs {
   dailySpend: Cents;
   spendBasis: "history" | "budget" | "none";
   historyDays: number;
+  /** A light week and a heavy week, per day, from your own last eight weeks. Null without enough history. */
+  spendRange?: { low: Cents; high: Cents } | null;
   /** Already spent today: today's typical spending is reduced by this so it is not counted twice. */
   spentToday: Cents;
   minBalance: Cents;
@@ -96,9 +98,9 @@ const WINDOW = 30;
 
 // ---- the calculation -------------------------------------------------------------------------------------------
 
-/** Every dated movement of money in the next 90 days. Out is positive, in is negative. */
-export function flowsFor(i: Inputs): Flow[] {
-  const end = plusDays(i.today, HORIZON - 1);
+/** Every dated movement of money in the next 90 days (or `horizon` days). Out is positive, in is negative. */
+export function flowsFor(i: Inputs, horizon = HORIZON): Flow[] {
+  const end = plusDays(i.today, horizon - 1);
   const byId = new Map(i.accounts.map((a) => [a.id, a]));
   const lab = (id: string | null) => (id ? byId.get(id)?.label ?? null : null);
   const out: Flow[] = [];
@@ -144,23 +146,23 @@ export function flowsFor(i: Inputs): Flow[] {
 
 interface Projection { days: string[]; committed: Cents[]; expected: Cents[]; start: Cents }
 
-function project(i: Inputs, flows: Flow[]): Projection {
+function project(i: Inputs, flows: Flow[], horizon = HORIZON): Projection {
   const cash = i.accounts.filter((a) => a.kind === "chequing" && a.balance !== null);
   const start = cash.reduce((n, a) => n + a.balance!, 0);
-  const days = Array.from({ length: HORIZON }, (_, k) => plusDays(i.today, k));
+  const days = Array.from({ length: horizon }, (_, k) => plusDays(i.today, k));
   const idx = new Map(days.map((d, k) => [d, k]));
-  const committedDelta = new Array<number>(HORIZON).fill(0);
-  const expectedDelta = new Array<number>(HORIZON).fill(0);
+  const committedDelta = new Array<number>(horizon).fill(0);
+  const expectedDelta = new Array<number>(horizon).fill(0);
   for (const f of flows) {
     const k = idx.get(f.date);
     if (k === undefined) continue;
     if (f.committed) committedDelta[k]! -= f.amount;
     expectedDelta[k]! -= f.amount;
   }
-  for (let k = 0; k < HORIZON; k++) expectedDelta[k]! -= k === 0 ? Math.max(0, i.dailySpend - i.spentToday) : i.dailySpend;
+  for (let k = 0; k < horizon; k++) expectedDelta[k]! -= k === 0 ? Math.max(0, i.dailySpend - i.spentToday) : i.dailySpend;
   const committed: Cents[] = [], expected: Cents[] = [];
   let c = start, e = start;
-  for (let k = 0; k < HORIZON; k++) { c += committedDelta[k]!; e += expectedDelta[k]!; committed.push(c); expected.push(e); }
+  for (let k = 0; k < horizon; k++) { c += committedDelta[k]!; e += expectedDelta[k]!; committed.push(c); expected.push(e); }
   return { days, committed, expected, start };
 }
 
@@ -385,6 +387,8 @@ export interface Simulation {
   staysAboveMin: boolean;
   creditNote: string | null;
   betterDate: string | null;
+  /** How the purchase compares with what you set aside for goals. Null when you set nothing aside. */
+  goalNote: string | null;
   verdict: string;
   caveat: string;
 }
@@ -405,39 +409,129 @@ export function simulatePurchase(i: Inputs, amount: Cents, date: string, account
   const onCredit = acct?.kind === "credit";
   const when = date < i.today ? i.today : date;
 
-  let trial: Inputs;
   let creditNote: string | null = null;
   if (onCredit && acct) {
-    const plan = i.cards.find((c) => c.accountId === acct.id);
-    const due = plan?.due && plan.due >= when ? plan.due : plusDays(when, 21);
     const room = acct.limit !== null && acct.balance !== null ? acct.limit - acct.balance : null;
     if (room !== null && amount > room) creditNote = `That is more than the ${fmt(room)} of credit left on ${acct.label}; the card may decline it.`;
     else if (room !== null) creditNote = `Leaves ${fmt(room - amount)} of credit on ${acct.label}. Credit is not spending money: it is paid back from chequing.`;
-    trial = { ...i, recentPurchases: [], extra: [...(i.extra ?? []), { amount, date: due, accountId: plan?.payFromId ?? i.primaryId }] };
-  } else {
-    trial = { ...i, recentPurchases: [], extra: [...(i.extra ?? []), { amount, date: when, accountId: acct?.id ?? i.primaryId }] };
   }
+  // On a card the money leaves chequing when the card is next due after the purchase; from chequing it leaves on the day.
+  const plan = onCredit ? i.cards.find((c) => c.accountId === acct!.id) : undefined;
+  const leaves = (bought: string) => {
+    if (!onCredit) return bought;
+    let due = plan?.due ?? plusDays(bought, 21);
+    for (let k = 1; due < bought && k < 6; k++) due = plusMonths(plan!.due!, k);
+    return due;
+  };
+  const buying = (bought: string): Inputs => ({ ...i, recentPurchases: [], extra: [...(i.extra ?? []), { amount, date: leaves(bought), accountId: onCredit ? plan?.payFromId ?? i.primaryId : acct?.id ?? i.primaryId }] });
+  const trial = buying(when);
   const after = computeOutlook(trial, { skipImpact: true });
   if (!after.available) return { ok: false, reason: after.reason };
 
-  const staysAboveMin = !after.low.belowMin && after.status !== "at_risk";
+  // The outlook's own low point covers 30 days. A purchase later than that is judged on the 30 days after the money leaves.
+  const lowAround = (o: Outlook, leaving: string) => {
+    const end = Math.min(HORIZON - 1, Math.max(WINDOW - 1, dayDiff(i.today, leaving) + WINDOW - 1));
+    const m = minOf(o.series.map((s) => s.expected), 0, end);
+    return { balance: m.value, date: o.series[m.at]!.date };
+  };
+  const beforeLow = lowAround(base, leaves(when)), afterLow = lowAround(after, leaves(when));
+  const fits = (o: Outlook, leaving: string) => lowAround(o, leaving).balance >= i.minBalance && o.status !== "at_risk";
+  const staysAboveMin = fits(after, leaves(when));
   let betterDate: string | null = null;
   if (!staysAboveMin) {
     for (let k = 1; k <= 45; k++) {
       const d = plusDays(when, k);
-      const t = onCredit ? null : computeOutlook({ ...i, recentPurchases: [], extra: [...(i.extra ?? []), { amount, date: d, accountId: acct?.id ?? i.primaryId }] }, { skipImpact: true });
-      if (t && t.available && !t.low.belowMin && t.status !== "at_risk") { betterDate = d; break; }
+      if (dayDiff(i.today, leaves(d)) > HORIZON - WINDOW) break; // too far out to see the month after it
+      const t = computeOutlook(buying(d), { skipImpact: true });
+      if (t.available && fits(t, leaves(d))) { betterDate = d; break; }
     }
   }
   const minWord = i.minBalanceSet ? `your ${fmt0(i.minBalance)} minimum` : "zero";
   const verdict = staysAboveMin
-    ? `Based on your balances and scheduled payments, chequing stays above ${minWord}: the lowest point would be ${fmt(after.low.balance)} on ${nice(after.low.date)}.${after.status !== base.status ? ` Your outlook would move from ${base.label} to ${after.label}.` : ""}`
-    : `This would take chequing to about ${fmt(after.low.balance)} on ${nice(after.low.date)}, below ${minWord}.${betterDate ? ` Waiting until ${nice(betterDate)} keeps you above it.` : " No date in the next six weeks keeps you above it at your usual spending."}`;
+    ? `Based on your balances and scheduled payments, chequing stays above ${minWord}: the lowest point would be ${fmt(afterLow.balance)} on ${nice(afterLow.date)}.${after.status !== base.status ? ` Your outlook would move from ${base.label} to ${after.label}.` : ""}`
+    : `This would take chequing to about ${fmt(afterLow.balance)} on ${nice(afterLow.date)}, below ${minWord}.${betterDate ? ` Waiting until ${nice(betterDate)} keeps you above it.` : " No date in the next few weeks keeps you above it at your usual spending."}`;
   return {
     ok: true, amount, date: when, account: acct?.label ?? null, onCredit,
-    before: { status: base.status, low: base.low.balance, lowDate: base.low.date, safe: base.safeToday },
-    after: { status: after.status, low: after.low.balance, lowDate: after.low.date, safe: after.safeToday },
-    staysAboveMin, creditNote, betterDate, verdict,
+    before: { status: base.status, low: beforeLow.balance, lowDate: beforeLow.date, safe: base.safeToday },
+    after: { status: after.status, low: afterLow.balance, lowDate: afterLow.date, safe: after.safeToday },
+    staysAboveMin, creditNote, betterDate, goalNote: goalNoteFor(i, amount, staysAboveMin ? 0 : i.minBalance - afterLow.balance, afterLow.date), verdict,
     caveat: "An estimate from what Opus can see. It cannot know about spending or income that has not happened yet.",
+  };
+}
+
+/** Goal plans are the first thing a big purchase competes with, so say how much of them it is worth. Never tells you to skip one. */
+function goalNoteFor(i: Inputs, amount: Cents, short: Cents, lowDate: string): string | null {
+  const next = i.savings.filter((s) => s.date >= i.today).sort((a, b) => a.date.localeCompare(b.date));
+  const monthly = next[next.length - 1]?.amount ?? 0;
+  if (monthly <= 0) return null;
+  const months = amount / monthly;
+  const size = months < 0.75 ? `${Math.round(months * 100)}% of a month` : `about ${months < 9.5 ? (Math.round(months * 2) / 2).toString().replace(/\.5$/, "½") : Math.round(months)} month${months < 1.25 ? "" : "s"}`;
+  const before = next.filter((s) => s.date <= lowDate).reduce((n, s) => n + s.amount, 0);
+  const cover = short > 0 && before > 0 ? ` The ${fmt0(before)} set aside before ${nice(lowDate)} ${before >= short ? "would cover the gap, but your goals would slip" : "would not cover the gap"}.` : "";
+  return `That is ${size} of what you set aside for savings (${fmt0(monthly)} a month).${cover}`;
+}
+
+// ---- what if pay is late ------------------------------------------------------------------------------------------
+
+export interface LatePay {
+  ok: true; days: number; payDate: string; newDate: string;
+  before: { status: Status; low: Cents; lowDate: string }; after: { status: Status; low: Cents; lowDate: string };
+  /** Payments that fall while you are waiting. */
+  atRisk: { date: string; name: string; amount: Cents }[];
+  staysAboveMin: boolean; verdict: string;
+}
+/** "What happens if my next pay arrives a week late?" Moves that one payday and compares. Later paydays stay put. */
+export function simulateLatePay(i: Inputs, days: number): LatePay | { ok: false; reason: string } {
+  if (!Number.isInteger(days) || days < 1 || days > 30) return { ok: false, reason: "Pick between 1 and 30 days." };
+  if (!i.pay || i.pay.amount === null) return { ok: false, reason: "Opus needs your pay schedule and amount first." };
+  const payDate = i.pay.dates.find((d) => d >= i.today);
+  if (!payDate) return { ok: false, reason: "No payday is coming up." };
+  const newDate = plusDays(payDate, days);
+  const base = computeOutlook({ ...i, recentPurchases: [] }, { skipImpact: true });
+  const after = computeOutlook({ ...i, recentPurchases: [], pay: { ...i.pay, dates: [...i.pay.dates.filter((d) => d !== payDate), newDate].sort() } }, { skipImpact: true });
+  if (!base.available || !after.available) return { ok: false, reason: base.available ? "Could not test that." : base.reason };
+  const staysAboveMin = !after.low.belowMin && after.status !== "at_risk";
+  const atRisk = flowsFor(i).filter((f) => f.kind !== "income" && f.kind !== "savings" && f.date >= payDate && f.date < newDate).map((f) => ({ date: f.date, name: f.name, amount: f.amount })).slice(0, 8);
+  const minWord = i.minBalanceSet ? `your ${fmt0(i.minBalance)} minimum` : "zero";
+  const verdict = `If your ${fmt(i.pay.amount)} due ${nice(payDate)} came on ${nice(newDate)} instead, ${staysAboveMin
+    ? `you would still stay above ${minWord}: the lowest point would be ${fmt(after.low.balance)} on ${nice(after.low.date)}.`
+    : `chequing would reach about ${fmt(after.low.balance)} on ${nice(after.low.date)}, below ${minWord}.`}${atRisk.length ? ` ${fmt(atRisk.reduce((n, f) => n + f.amount, 0))} is due while you wait.` : ""}`;
+  return { ok: true, days, payDate, newDate, before: { status: base.status, low: base.low.balance, lowDate: base.low.date }, after: { status: after.status, low: after.low.balance, lowDate: after.low.date }, atRisk, staysAboveMin, verdict };
+}
+
+// ---- the longer view ------------------------------------------------------------------------------------------------
+
+export interface Trajectory {
+  /** Chequing at the end of each month on three paths. Savings set aside is shown apart, because it is still yours. */
+  months: { month: string; date: string; careful: Cents; expected: Cents; hopeful: Cents; saved: Cents }[];
+  marks: { months: 3 | 6 | 12; date: string; careful: Cents; expected: Cents; hopeful: Cents; saved: Cents }[];
+  /** What separates the three paths, in words. */
+  basis: string;
+  /** What each month adds or takes on the expected path, averaged. */
+  monthly: Cents;
+}
+/**
+ * Three, six and twelve months out. The same dated pay, bills and savings as the outlook; the paths differ only in
+ * everyday spending, using your own light and heavy weeks. One-off costs, raises and price changes are unknowable, so the
+ * further out, the rougher, and the page says so.
+ */
+export function trajectory(i: Inputs): Trajectory | null {
+  const cash = i.accounts.filter((a) => a.kind === "chequing" && a.balance !== null);
+  if (!cash.length || !i.pay || i.pay.amount === null || i.spendBasis === "none") return null;
+  const YEAR = 366;
+  const flows = flowsFor(i, YEAR);
+  const range = i.spendRange ?? { low: Math.round(i.dailySpend * 0.85), high: Math.round(i.dailySpend * 1.15) };
+  const path = (daily: Cents) => project({ ...i, dailySpend: daily }, flows, YEAR);
+  const mid = path(i.dailySpend), careful = path(Math.max(range.high, i.dailySpend)), hopeful = path(Math.min(range.low, i.dailySpend));
+  const savedBy = (date: string) => flows.filter((f) => f.kind === "savings" && f.date <= date).reduce((n, f) => n + f.amount, 0);
+  const at = (date: string) => { const k = Math.max(0, Math.min(YEAR - 1, dayDiff(i.today, date))); return { date: mid.days[k]!, careful: careful.expected[k]!, expected: mid.expected[k]!, hopeful: hopeful.expected[k]!, saved: savedBy(mid.days[k]!) }; };
+  const months = Array.from({ length: 12 }, (_, k) => { const end = monthEndOf(plusMonths(`${i.today.slice(0, 7)}-01`, k, 1)); return { month: end.slice(0, 7), ...at(end) }; });
+  const marks = ([3, 6, 12] as const).map((m) => ({ months: m, ...at(plusMonths(i.today, m)) }));
+  return {
+    months, marks,
+    basis: i.spendRange
+      ? `The range uses your own lighter weeks (${fmt0(range.low * 7)}) and heavier weeks (${fmt0(range.high * 7)}) of everyday spending.`
+      : "The range assumes everyday spending 15% above and below your usual, because there is not enough history for your own range yet.",
+    monthly: Math.round((marks[2]!.expected - mid.start) / 12),
   };
 }

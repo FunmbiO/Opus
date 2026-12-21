@@ -214,6 +214,56 @@ const E = inputs({
   ok("K no chequing or no balances yet: says so instead of forecasting");
 }
 
+
+console.log("\nOutlook: late pay, later purchases, goals and the year ahead");
+// L1. Chequing $700, $400 rent on Jan 10, $30/day, $1,500 due Jan 8, $500 minimum. On time the low is $580 on Jan 7.
+// A week late: 8th 550, 9th 520, 10th 520-400-30 = 90, 11th 60, 12th 30, 13th 0, 14th -30, 15th +1500-30 = 1440.
+{
+  const i = inputs({ accounts: [{ ...CHQ, balance: $(700) }], recurring: [{ name: "Rent", amount: $(400), next: "2027-01-10", cycle: "monthly", accountId: "chq", basis: "confirmed", kind: "bill" }] });
+  const s = O.simulateLatePay(i, 7);
+  assert.ok(s.ok);
+  assert.equal(s.before.low, $(580)); assert.equal(s.after.low, $(-30)); assert.equal(s.after.lowDate, "2027-01-14"); assert.equal(s.newDate, "2027-01-15");
+  assert.equal(s.staysAboveMin, false); assert.deepEqual(s.atRisk, [{ date: "2027-01-10", name: "Rent", amount: $(400) }]);
+  assert.equal(O.simulateLatePay(i, 0).ok, false); assert.equal(O.simulateLatePay({ ...i, pay: null }, 7).ok, false);
+  ok("L1 pay a week late: lowest -$30 on Jan 14, rent falls while waiting");
+}
+// L2. Break-even: $420 every 14 days against $30/day, starting at $1,000. The day before each payday is $880, for ever.
+// $1,000 on Feb 20 (47 days out): the next day before payday, Mar 4, is 880 - 1000 = -$120. Judging only 30 days would call it fine.
+{
+  const i = inputs({ pay: { dates: PAYDAYS, amount: $(420), accountId: "chq", late: null, source: "you" } });
+  const s = O.simulatePurchase(i, $(1000), "2027-02-20", "chq");
+  assert.ok(s.ok);
+  assert.equal(s.after.low, $(-120)); assert.equal(s.after.lowDate, "2027-03-04"); assert.equal(s.staysAboveMin, false);
+  ok("L2 a purchase more than 30 days out is judged on the month after it");
+}
+// L3. $1,800 on a Visa due Jan 20 with $400 owed. Chequing 8th 2350, 19th 2020, 20th 2020-30-400-1800 = -210, 21st -240.
+// Bought on Jan 21 it is due Feb 20 instead, two paydays later, and chequing never drops below 880.
+{
+  const i = inputs({ accounts: [{ ...CHQ, balance: $(1000) }, { ...VISA, balance: $(400), limit: $(5000) }], cards: [{ accountId: "visa", owed: $(400), due: "2027-01-20", dueBasis: "you", payFromId: "chq", fixedAmount: null, statement: false }] });
+  const s = O.simulatePurchase(i, $(1800), TODAY, "visa");
+  assert.ok(s.ok);
+  assert.equal(s.after.low, $(-240)); assert.equal(s.after.lowDate, "2027-01-21"); assert.equal(s.betterDate, "2027-01-21");
+  ok("L3 on a card, the better date is the one that moves it to the next bill");
+}
+// L4. $600 against $300 a month of savings is two months of it.
+{
+  const s = O.simulatePurchase(inputs({ accounts: [{ ...CHQ, balance: $(5000) }], savings: [{ name: "Set aside for savings", amount: $(300), date: "2027-01-08" }, { name: "Set aside for savings", amount: $(300), date: "2027-02-05" }] }), $(600), TODAY, "chq");
+  assert.ok(s.ok);
+  assert.equal(s.goalNote, "That is about 2 months of what you set aside for savings ($300 a month).");
+  ok("L4 a purchase is compared with what you set aside for goals");
+}
+// L5. Three months from Jan 4 is Apr 4: 91 days of spending, 7 paydays of $1,500, starting from $1,000.
+// $30/day: 1000 + 10500 - 2730 = 8770. Heavy weeks at $40: 7860. Light weeks at $25: 9225.
+{
+  const dates = Array.from({ length: 27 }, (_, k) => O.plusDays("2027-01-08", 14 * k));
+  const t = O.trajectory(inputs({ pay: { dates, amount: $(1500), accountId: "chq", late: null, source: "you" }, spendRange: { low: $(25), high: $(40) } }))!;
+  const m3 = t.marks[0]!;
+  assert.deepEqual([m3.date, m3.expected, m3.careful, m3.hopeful], ["2027-04-04", $(8770), $(7860), $(9225)]);
+  assert.equal(t.months.length, 12); assert.ok(t.marks.every((m) => m.careful <= m.expected && m.expected <= m.hopeful));
+  assert.equal(O.trajectory(inputs({ pay: null })), null);
+  ok("L5 three months out on three paths: $7,860, $8,770, $9,225");
+}
+
 console.log("\nOutlook: purchase simulator");
 // S1. Scenario A, $2,000 from chequing today: lowest becomes 2880 - 2000 = $880 on Jan 7, above $500.
 {

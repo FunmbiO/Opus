@@ -5,7 +5,7 @@ import { localYmd } from "./clock.js";
 import { buildFinance, shares } from "./finance.js";
 import { getPrefs } from "./notifications.js";
 import { depositFor, deposits, getPayConfig, paydaysBetween, payAmount } from "./pay.js";
-import { computeOutlook, dayDiff, fmt, niceDate, plusDays, STATUS_LABEL, plusMonths, simulatePurchase, toCents, type CardPlan, type Inputs, type OAccount, type OutlookResult, type Recurring } from "./outlook.js";
+import { computeOutlook, dayDiff, fmt, niceDate, plusDays, STATUS_LABEL, plusMonths, simulateLatePay, simulatePurchase, toCents, trajectory, type CardPlan, type Inputs, type LatePay, type OAccount, type OutlookResult, type Recurring, type Trajectory } from "./outlook.js";
 
 /**
  * Reads everything the outlook needs from the database and hands it to the pure calculation in outlook.ts.
@@ -120,7 +120,7 @@ export function gatherInputs(now = new Date()): Inputs {
   if (cfg) {
     const each = payAmount(cfg);
     const deps = deposits(30, now);
-    const dates = paydaysBetween(cfg, today, plusDays(today, 120)).filter((d) => !(d === today && depositFor(d, each, deps)));
+    const dates = paydaysBetween(cfg, today, plusDays(today, 370)).filter((d) => !(d === today && depositFor(d, each, deps)));
     const recent = paydaysBetween(cfg, plusDays(today, -7), plusDays(today, -1));
     const hasBank = accounts.length > 0;
     const late = hasBank && each !== null ? recent.filter((d) => dayDiff(d, today) >= 2 && !depositFor(d, each, deps)).pop() ?? null : null;
@@ -161,7 +161,8 @@ export function gatherInputs(now = new Date()): Inputs {
     const f = buildFinance(now);
     const regular = f.lines.filter((l) => l.kind === "saving").reduce((n, l) => n + l.amount, 0);
     const goalsLeft = f.goals.filter((g) => g.status !== "reached" && g.setAside === null).reduce((n, g) => n + g.plan, 0);
-    const goalsMonthly = f.goals.filter((g) => g.status !== "reached").reduce((n, g) => n + g.plan, 0);
+    // What each open goal still needs after this month, so a goal that gets there stops taking money.
+    const need = f.goals.filter((g) => g.status !== "reached").map((g) => ({ plan: g.plan, left: g.remaining - (g.setAside === null ? g.plan : 0) }));
     const firstPay = (month: string) => (cfg ? paydaysBetween(cfg, `${month}-01`, plusDays(`${month}-01`, 30)).find((d) => d.startsWith(month)) : undefined) ?? `${month}-01`;
     const thisMonth = today.slice(0, 7);
     const first = firstPay(thisMonth);
@@ -170,9 +171,10 @@ export function gatherInputs(now = new Date()): Inputs {
       const nextInMonth = pay?.dates.find((d) => d.startsWith(thisMonth));
       if (nextInMonth) savings.push({ name: "Set aside for goals", amount: toCents(goalsLeft), date: nextInMonth });
     }
-    for (let k = 1; k <= 3; k++) {
+    for (let k = 1; k <= 12; k++) {
       const m = plusMonths(`${thisMonth}-01`, k, 1).slice(0, 7);
-      if (regular + goalsMonthly > 0) savings.push({ name: "Set aside for savings", amount: toCents(regular + goalsMonthly), date: firstPay(m) });
+      const goals = need.reduce((n, g) => { const part = Math.max(0, Math.min(g.plan, g.left)); g.left -= part; return n + part; }, 0);
+      if (regular + goals > 0) savings.push({ name: "Set aside for savings", amount: toCents(regular + goals), date: firstPay(m) });
     }
   } catch (e) { console.warn("[outlook] savings skipped:", e instanceof Error ? e.message : e); }
 
@@ -195,6 +197,14 @@ export function gatherInputs(now = new Date()): Inputs {
     const planned = all<{ amount: number }>("SELECT amount FROM budget_lines WHERE kind = 'expense'").reduce((n, l) => n + l.amount, 0);
     if (planned > 0) { dailySpend = Math.round(toCents(planned) / 30); spendBasis = "budget"; }
   }
+  // Your own light and heavy weeks: the second lowest and second highest of the last eight, so one odd week does not set them.
+  let spendRange: Inputs["spendRange"] = null;
+  if (historyDays >= 56) {
+    const weeks = new Array<number>(8).fill(0);
+    for (const r of rows) if (r.amount <= oneOff) { const w = Math.floor((dayDiff(r.date, today) - 1) / 7); if (w >= 0 && w < 8) weeks[w]! += r.amount; }
+    weeks.sort((a, b) => a - b);
+    spendRange = { low: Math.max(0, Math.round(toCents(weeks[1]!) / 7)), high: Math.max(0, Math.round(toCents(weeks[6]!) / 7)) };
+  }
   const spentToday = toCents(all<{ amount: number }>(
     `SELECT t.amount FROM transactions t JOIN bank_accounts a ON a.id = t.account_id WHERE a.tracked = 1 AND t.date = ? AND t.amount > 0 AND t.category NOT IN (${skipSql})`, today, ...SKIP,
   ).reduce((n, r) => n + r.amount, 0));
@@ -209,7 +219,7 @@ export function gatherInputs(now = new Date()): Inputs {
 
   return {
     today, accounts: oaccounts, primaryId: primary, pay, recurring, cards, savings,
-    dailySpend, spendBasis, historyDays, spentToday,
+    dailySpend, spendBasis, historyDays, spendRange, spentToday,
     minBalance: toCents(settings.minBalance ?? 0), minBalanceSet: settings.minBalance !== null,
     lastSync, recentPurchases,
   };
@@ -218,6 +228,19 @@ export function gatherInputs(now = new Date()): Inputs {
 export function getOutlook(now = new Date()): OutlookResult {
   if (all("SELECT 1 FROM bank_accounts LIMIT 1").length === 0) return { available: false, reason: "Link your bank on the Spending page to see your outlook." };
   return computeOutlook(gatherInputs(now));
+}
+
+/** The 3, 6 and 12 month view. Null until Opus knows your balance, your pay and what you usually spend. */
+export function getTrajectory(now = new Date()): Trajectory | null {
+  if (all("SELECT 1 FROM bank_accounts LIMIT 1").length === 0) return null;
+  return trajectory(gatherInputs(now));
+}
+
+/** Late pay, from the page or from Ask. Nothing is saved. */
+export function simulateLate(days: unknown, now = new Date()): LatePay {
+  const r = simulateLatePay(gatherInputs(now), Number(days));
+  if (!r.ok) throw new OutlookError(r.reason);
+  return r;
 }
 
 export function simulate(body: Record<string, unknown>, now = new Date()) {
