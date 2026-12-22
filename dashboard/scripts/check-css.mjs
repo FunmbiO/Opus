@@ -2,7 +2,7 @@
 // (a browser just treats them as part of the open block), and nothing else notices.
 import { readFileSync } from "node:fs";
 
-for (const name of ["ui.css", "styles.css"]) {
+for (const name of ["theme.css", "ui.css", "styles.css"]) {
   const css = readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")        // comments
     .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""'); // strings (and with them, data: URLs)

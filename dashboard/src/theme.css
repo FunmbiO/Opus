@@ -1,0 +1,71 @@
+/*
+ * Blood orange. Every colour Opus uses is in this file, once: light-dark(bright theme, dark theme). Dark is the default.
+ * To change the look, change it here and run `npm run check:colour`, which measures the contrast of every pair below.
+ *
+ * The rule that holds it together: one thing is lit. On near-black, orange is the light, so it goes on what you press and
+ * on the line that matters. Blood red is a surface, never small text. Yellow means a detail is missing. Coral and green are
+ * only about money and safety.
+ */
+:root { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="system"] { color-scheme: light dark; }
+
+:root {
+  /* the page, a panel on it, and a control on the panel */
+  --paper: light-dark(#ffb55f, #140608);
+  --paper-2: light-dark(#ffd4cf, #2a0d13);
+  --paper-3: light-dark(#ffe6e6, #40141d);
+  --ink: light-dark(#2b0a10, #ffe6e6);
+  --ink-2: light-dark(#59191f, #e3b3b3);
+  --ink-3: light-dark(#662a26, #b98588);
+  --hair: light-dark(#ea983d, #35121a);
+  --hair-2: light-dark(#9c4f2a, #7d3b44);
+
+  /* the light: filled buttons, and the same idea as text */
+  --accent: light-dark(#2b0a10, #ffa53d);
+  --on-accent: light-dark(#ffe6e6, #22070c);
+  --accent-ink: light-dark(#a00a25, #ffa53d);
+  --accent-soft: light-dark(#ffd4cf, #3a1016);
+
+  /* the one big card on Today, and the button inside it */
+  --card: light-dark(#2b0a10, #a00a25);
+  --on-card: light-dark(#ffe6e6, #ffe6e6);
+  --card-btn: light-dark(#ffd83d, #ffa53d);
+  --on-card-btn: light-dark(#2b0a10, #22070c);
+
+  /* small facts, coloured the way an editor colours code */
+  --code-word: light-dark(#561a86, #ffd83d);
+  --code-text: light-dark(#0b4560, #ffa3b5);
+  --code-num: light-dark(#a00a25, #ffa53d);
+
+  /* a detail that is missing, and one you have filled in */
+  --missing: light-dark(#ffd83d, #4d2a10);
+  --on-missing: light-dark(#a00a25, #ffd83d);
+  --added: light-dark(#bfe8c4, #16341f);
+  --on-added: light-dark(#0a4a2d, #a8efb6);
+
+  /* money and safety */
+  --green: light-dark(#0a4a2d, #9be7a8);
+  --green-soft: light-dark(#bfe8c4, #16341f);
+  --on-green: light-dark(#ffffff, #0a2412);
+  --warn: light-dark(#561a86, #ffd83d);
+  --bad: light-dark(#a00a25, #ff7a62);
+  --bad-soft: light-dark(#ffe6e6, #47130f);
+  --on-bad: light-dark(#ffffff, #1c0703);
+
+  /* charts */
+  --chart: light-dark(#2b0a10, #ffa53d);
+  --chart-kept: light-dark(#9c4f2a, #7d3b44);
+  --chart-low: light-dark(#0b4560, #ffe6e6);
+
+  /* the logo */
+  --mark-ring: light-dark(#2b0a10, #ffe6e6);
+  --mark-car: light-dark(#a00a25, #ffa53d);
+
+  /* kinds of email, in the activity charts */
+  --c-jaded: light-dark(#a00a25, #ffa53d);
+  --c-school: light-dark(#0b4560, #ff7fa0);
+  --c-bills: light-dark(#2b0a10, #ffe6e6);
+  --c-personal: light-dark(#9c4f2a, #a5566a);
+  --c-junk: light-dark(#ffe6e6, #5a2630);
+}

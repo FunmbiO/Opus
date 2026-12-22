@@ -218,7 +218,7 @@ function Detail({ c, s, a, back, openDraft }: { c: Client; s: State; a: ClientAc
                 <div><span>Subtotal</span><b>{money(t.subtotal)}</b></div>
                 {t.discount > 0 && <div><span>Discount</span><b>-{money(t.discount)}</b></div>}
                 {f.taxRate > 0 && <div><span>{s.jaded.taxLabel}</span><b>{money(t.tax)}</b></div>}
-                <div className="grand"><span>Total</span><b className="gold-num">{money(t.total)}</b></div>
+                <div className="grand"><span>Total</span><b className="grand-num">{money(t.total)}</b></div>
                 <div><span>Retainer on signing</span><b>{money(t.deposit)}</b></div>
                 <div><span>Balance, 14 days before</span><b>{money(t.balance)}</b></div>
               </div>

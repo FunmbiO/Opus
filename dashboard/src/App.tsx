@@ -87,8 +87,14 @@ export default function App() {
 
   useEffect(() => {
     const el = document.documentElement;
-    if (theme === "system") el.removeAttribute("data-theme"); else el.dataset.theme = theme;
+    el.dataset.theme = theme;
+    // The bar around the page on Android and desktop follows the page.
+    const bar = () => document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.body).backgroundColor);
+    bar();
+    const device = window.matchMedia("(prefers-color-scheme: dark)");
+    device.addEventListener("change", bar);
     try { localStorage.setItem("aide-theme", theme); } catch { /* ignore */ }
+    return () => device.removeEventListener("change", bar);
   }, [theme]);
   const cycleTheme = () => setTheme((t) => (t === "system" ? "dark" : t === "dark" ? "light" : "system"));
 
