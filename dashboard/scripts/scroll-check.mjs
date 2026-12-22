@@ -1,7 +1,7 @@
 // Scroll check: the mouse wheel and touch must scroll the page from anywhere on it, every time.
 //   npm run build:demo && node scripts/scroll-check.mjs
 // It serves dist-demo, then on a desktop and a phone-sized window checks that:
-//   - the wheel scrolls the page wherever the pointer is (over text, panels, the orbit canvas, the sidebar),
+//   - the wheel scrolls the page wherever the pointer is (over text, panels, the sidebar),
 //   - the page itself is the only scroller (the body is not a scroll container that swallows wheel events),
 //   - the sidebar and the Ask composer stay put while scrolling,
 //   - changing tab starts at the top, and opening Ask does not jump the page,
@@ -13,7 +13,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, resolve } from "node:path";
-import { chromium } from "playwright";
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright");
 
 const dist = resolve(new URL("..", import.meta.url).pathname, "dist-demo");
 if (!existsSync(dist)) { console.error("dist-demo is missing. Run: npm run build:demo"); process.exit(1); }
@@ -32,7 +33,12 @@ const ok = (m) => { n += 1; console.log(`  ok  ${m}`); };
 const browser = await chromium.launch();
 const y = (pg) => pg.evaluate(() => Math.round(scrollY));
 const settle = (pg) => pg.waitForTimeout(350);
-const tab = (pg, name) => pg.locator(".nav-item:visible, .tabbar button:visible, .sheet-item:visible", { hasText: name }).first().click();
+const tab = async (pg, name) => {
+  const at = pg.locator(".nav-item:visible, .tabbar button:visible", { hasText: name });
+  if (await at.count()) return at.first().click();
+  await pg.locator(".tabbar button", { hasText: "More" }).click();
+  await pg.locator(".sheet-item", { hasText: name }).click();
+};
 
 try {
   for (const [name, vp] of [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
@@ -66,7 +72,7 @@ try {
     // ---- sticky things stay
     if (name === "desktop") {
       await pg.evaluate(() => scrollTo(0, 900)); await settle(pg);
-      const top = await pg.evaluate(() => Math.round(document.querySelector(".nav").getBoundingClientRect().top));
+      const top = await pg.evaluate(() => Math.abs(Math.round(document.querySelector(".nav").getBoundingClientRect().top)));
       assert.equal(top, 0, `the sidebar scrolled away (top ${top})`);
       const navH = await pg.evaluate(() => Math.round(document.querySelector(".nav").getBoundingClientRect().height));
       assert.ok(navH <= vp.height, `the sidebar is taller than the window (${navH} > ${vp.height}), so its bottom is cut off`);
@@ -75,7 +81,7 @@ try {
 
     // ---- changing tab starts at the top
     await pg.evaluate(() => scrollTo(0, 700)); await settle(pg);
-    await tab(pg, name === "desktop" ? "Subscriptions" : "Approvals"); await settle(pg);
+    await tab(pg, name === "desktop" ? "Money" : "Approvals"); await settle(pg);
     assert.equal(await y(pg), 0, "a new page should start at the top");
     await pg.evaluate(() => scrollTo(0, 400)); await tab(pg, name === "desktop" ? "Ask" : "Ask"); await settle(pg);
     assert.equal(await y(pg), 0, "opening Ask must not jump the page");
@@ -110,7 +116,7 @@ try {
     const pg = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await pg.goto(base + "/?embed=1"); await pg.waitForTimeout(1200);
     const widths = new Set();
-    for (const t of ["Today", "Ask", "Approvals", "Subscriptions", "Clients", "Activity"]) { await tab(pg, t); await pg.waitForTimeout(250); widths.add(await pg.evaluate(() => document.querySelector("main").getBoundingClientRect().width)); }
+    for (const t of ["Today", "Ask", "Approvals", "Money", "Clients", "Settings"]) { await tab(pg, t); await pg.waitForTimeout(250); widths.add(await pg.evaluate(() => document.querySelector("main").getBoundingClientRect().width)); }
     assert.equal(widths.size, 1, `the page width changes between tabs (${[...widths].join(", ")}): the scrollbar appearing shifts the layout`);
     ok("the page keeps the same width on short and long pages");
     await pg.close();

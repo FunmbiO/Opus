@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
-import { chromium } from "playwright";
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright");
 
 const root = new URL("..", import.meta.url).pathname;
 const dist = resolve(root, "dist-demo");
@@ -85,7 +86,11 @@ try {
     await page.goto(base + "/");
     await page.waitForTimeout(4500);
     assert.match(await page.locator(".banner").first().innerText(), /Demo with sample data/);
-    for (const n of ["Clients", "Ask", "Budget", "Subscriptions", "Approvals", "Activity", "Today"]) { await page.locator(".nav-item", { hasText: n }).click(); await page.waitForTimeout(250); }
+    for (const n of ["Clients", "Ask", "Money", "Approvals", "Settings", "Today"]) {
+      await page.locator(".nav-item", { hasText: n }).click(); await page.waitForTimeout(250);
+      // Every view inside the page too: each one is its own code path.
+      for (const v of await page.locator(".subnav button").all()) { await v.click(); await page.waitForTimeout(150); }
+    }
     await page.locator(".nav-item", { hasText: "Approvals" }).click();
     await page.keyboard.press("a"); await page.waitForTimeout(400);
     await page.locator(".nav-item", { hasText: "Ask" }).click();
