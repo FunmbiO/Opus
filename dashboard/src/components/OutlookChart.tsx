@@ -54,6 +54,9 @@ function Projection({ points, label, limit, ticks, tickText, marks = [], height,
   const band = points.some((p) => p.lo !== undefined);
   const range = () => `${path((p) => p.hi ?? p.v)}L${points.map((p, k) => at(k, p.lo ?? p.v)).reverse().join("L")}Z`;
   const low = points.reduce((a, p, k) => (p.v < points[a]!.v ? k : a), 0);
+  // The minimum's name goes at whichever end the balance stays further away from.
+  const room = (from: number, to: number) => Math.min(...points.slice(from, to).map((q) => Math.abs(q.v - (limit?.v ?? 0))));
+  const third = Math.ceil(points.length / 3), clearRight = !limit || room(points.length - third, points.length) >= room(0, third);
   const indexOf = (d: string) => points.findIndex((p) => p.date === d);
 
   const move = (e: React.PointerEvent) => {
@@ -83,7 +86,7 @@ function Projection({ points, label, limit, ticks, tickText, marks = [], height,
             return k < 0 ? null : <text key={d} className="c-tick" x={x(k)} y={height - 6} textAnchor={k === 0 ? "start" : k === end ? "end" : "middle"}>{tickText(d)}</text>;
           })}
           {limit && <line className="c-limit" x1={left} x2={w - right} y1={y(limit.v)} y2={y(limit.v)} />}
-          {limit && <text className="c-name" x={w - right} y={y(limit.v) - 6} textAnchor="end">{limit.name}</text>}
+          {limit && <text className="c-name" x={clearRight ? w - right : left + 4} y={y(limit.v) - 6} textAnchor={clearRight ? "end" : "start"}>{limit.name}</text>}
           {band && <path className="c-band" d={range()} />}
           <path className="c-line" d={path((q) => q.v)} />
           {marks.map((d) => { const k = indexOf(d); return k < 0 ? null : <path key={d} className="c-pay" d={`M${x(k)} ${height - bottom - 6}l4 7h-8z`} />; })}

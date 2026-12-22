@@ -149,7 +149,7 @@ function calendarAndClients({ now, today, tz }: Ctx): Draft[] {
   for (const [a, b] of clashes(soon).slice(0, 3)) {
     const date = localYmd(new Date(b.start), tz);
     out.push({ id: `clash:${a.start}:${b.start}:${a.title}:${b.title}`.slice(0, 240), lane: "act", area: "calendar", weight: 2, when: date, title: `${cleanForLog(a.title, 50)} and ${cleanForLog(b.title, 50)} overlap`,
-      detail: `${niceDate(date)}: ${clock.format(new Date(a.start))} to ${clock.format(new Date(a.end))}, and ${clock.format(new Date(b.start))} to ${clock.format(new Date(b.end))}.`, why: "Both are on your calendar at the same time.", sources: ["Your calendar"], tab: "today" });
+      detail: `${niceDate(date)}: ${clock.format(new Date(a.start))} to ${clock.format(new Date(a.end))}, and ${clock.format(new Date(b.start))} to ${clock.format(new Date(b.end)).replace(/\.$/, "")}.`, why: "Both are on your calendar at the same time.", sources: ["Your calendar"], tab: "today" });
   }
 
   const clients = all<Inq>(`SELECT i.id, i.name, i.event_date, i.outcome, i.phase, i.deliver_by, i.created_at, c.status AS k, c.sent_at FROM inquiries i LEFT JOIN contracts c ON c.inquiry_id = i.id WHERE COALESCE(i.outcome, '') != 'declined' ORDER BY i.id DESC LIMIT 300`);

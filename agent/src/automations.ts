@@ -82,7 +82,7 @@ const whenText = (t: Trigger): string => {
   switch (t.type) {
     case "time": return t.every === "day" ? `Every day at ${t.at}` : t.every === "week" ? `Every ${DOW[t.day!]} at ${t.at}` : `On day ${t.day} of each month at ${t.at}`;
     case "payday": return "On payday";
-    case "charge": return `When ${t.shop ? `${t.shop} charges you` : "a charge comes in"}${t.over !== undefined ? ` more than $${t.over}` : ""}`;
+    case "charge": return `When ${t.shop ? `${t.shop} charges you` : "a charge comes in"}${t.over !== undefined ? ` over $${t.over}` : ""}`;
     case "balance": return `When chequing drops below $${t.below}`;
     case "mail": return `When an email arrives${t.from ? ` from ${t.from}` : ""}${t.subject ? ` with “${t.subject}” in the subject` : ""}`;
     case "event": return `${t.hoursBefore} hour${t.hoursBefore === 1 ? "" : "s"} before any event called “${t.title}”`;

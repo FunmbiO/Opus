@@ -338,10 +338,11 @@ export function computeOutlook(i: Inputs, opts: { skipImpact?: boolean } = {}): 
     reasons.push(`${a.label} alone would go to ${fmt(a.projectedLow)} on ${nice(a.projectedLowDate!)} from its own scheduled payments; move money in before then.`);
 
   const label = STATUS_LABEL[status];
+  const free = safeToday < 100 ? "Nothing extra is free to spend today." : `About ${fmt0(safeToday)} is free to spend today.`;
   const headline = {
     comfortable: `You have room. About ${fmt0(safeToday)} is free to spend today without dipping below ${i.minBalanceSet ? "your minimum" : "zero"} in the next month.`,
-    stable: `On track, with a modest cushion. About ${fmt0(safeToday)} is free to spend today.`,
-    tightening: `Things get tighter around ${nice(lowDate)}. About ${fmt0(safeToday)} is free to spend today.`,
+    stable: `On track, with a modest cushion. ${free}`,
+    tightening: `Things get tighter around ${nice(lowDate)}. ${free}`,
     tight: `The next two weeks are tight. Chequing is projected to reach ${fmt(exp30.value)} on ${nice(lowDate)}.`,
     at_risk: com30.value < 0 || p.start < 0 ? `Scheduled payments are more than chequing can cover in the next month.` : `Chequing could go below zero within a week at your usual spending.`,
   }[status];

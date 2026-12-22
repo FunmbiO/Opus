@@ -20,7 +20,7 @@ export function Today({ s, a, testPurchase, runTriage, sorting, cancelReminder }
   const act = s.attention.items.filter((i) => i.lane === "act").length;
   const today = ymd(s.now), at = new Date(s.now).toTimeString().slice(0, 5);
   const next = s.timeline.find((m) => m.time && m.kind !== "reminder" && (m.date > today || (m.date === today && m.time > at)));
-  const brief = s.briefs[0];
+  const brief = s.briefs[0], sorted = Object.values(s.today).reduce((n, x) => n + x, 0);
   return (
     <div className="view today">
       <header className="t-head">
@@ -47,7 +47,7 @@ export function Today({ s, a, testPurchase, runTriage, sorting, cancelReminder }
       </div>
 
       <p className="t-foot">
-        {Object.values(s.today).reduce((n, x) => n + x, 0)} emails sorted in the last day.{" "}
+        {sorted} email{sorted === 1 ? "" : "s"} sorted in the last day.{" "}
         <button className="textbtn" onClick={runTriage} disabled={sorting || s.mode === "demo"}>{sorting ? "Sorting…" : "Sort new mail now"}</button>
       </p>
     </div>

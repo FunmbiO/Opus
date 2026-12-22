@@ -22,7 +22,7 @@ console.log("Rules");
   for (const [t, why] of [[{}, /start at a time/], [{ type: "time", every: "day", at: "7pm" }, /HH:MM/], [{ type: "time", every: "week", at: "10:00", day: 9 }, /day of the week/], [{ type: "charge" }, /which shop/], [{ type: "balance", below: -4 }, /above zero/], [{ type: "mail", from: "a" }, /who the email/], [{ type: "event", title: "gym", hoursBefore: 900 }, /72 hours/], [{ type: "shell", run: "ls" }, /start at a time/]] as const)
     assert.throws(() => R.checkRule({ trigger: t, action: { type: "notify", text: "hi" } }), why);
   for (const a of [{ type: "send_email", to: "a@b.c" }, { type: "pay", amount: 5 }, { type: "run", code: "1" }]) assert.throws(() => R.checkRule({ trigger: { type: "payday" }, action: a }), /only send you a message or write a brief/);
-  assert.equal(R.describeRule(R.checkRule({ trigger: { type: "charge", shop: "Netflix", over: 20, evil: "x" }, action: { type: "notify", text: "Netflix went up" } })), "When Netflix charges you more than $20, tell you: “Netflix went up”.");
+  assert.equal(R.describeRule(R.checkRule({ trigger: { type: "charge", shop: "Netflix", over: 20, evil: "x" }, action: { type: "notify", text: "Netflix went up" } })), "When Netflix charges you over $20, tell you: “Netflix went up”.");
   ok("only the fixed triggers, and only a message or a brief; paying, sending and code are refused");
 }
 {
