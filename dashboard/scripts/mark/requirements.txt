@@ -1,0 +1,6 @@
+# Only for redrawing the mark (draw.py). Opus itself never needs these.
+brotli==1.2.1
+fonttools==4.69.1
+numpy==2.5.5
+scipy==1.18.1
+shapely==2.2.0
