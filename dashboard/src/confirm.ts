@@ -41,7 +41,7 @@ export function question(m: Missing): string {
 /** What goes in the message for an answer. A bare amount on its own line becomes a sentence; everything else is your words. */
 export function phrase(m: Missing, answer: string): string {
   const t = answer.trim();
-  if (m.alone && m.key === "price" && /^\$?\d[\d,]*(?:\.\d{1,2})?$/.test(t)) return `The price is ${t.startsWith("$") ? t : `$${t}`}.`;
+  if (m.alone && m.key === "price" && /^\$?\d[\d,]*(?:\.\d{1,2})?$/.test(t)) return `The price is $${Number(t.replace(/[$,]/g, "")).toLocaleString("en-CA", { minimumFractionDigits: t.includes(".") ? 2 : 0 })}.`;
   return t;
 }
 

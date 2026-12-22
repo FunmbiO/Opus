@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Draft, State } from "../types";
-import { CAT, ago } from "../format";
+import { ago } from "../format";
+import { dateAsked, fill, missingIn, phrase, question, type Missing } from "../confirm";
+import { Cursor } from "./Code";
 import { Icon } from "./Icons";
 import { useScrollLock } from "../scrollLock";
 import { ApiError, req } from "../api";
@@ -24,15 +26,24 @@ interface Props {
   onClose: () => void; onState: (s: State) => void; refresh: () => void;
 }
 
-/** Read, edit and send an email Opus wrote. Sending starts a 10 second countdown you can cancel. */
+const COUNT = ["no", "one", "two", "three", "four", "five", "six"];
+
+/**
+ * Finish and send an email Opus wrote. Each thing Opus did not know is a question at the top, and your answer appears in
+ * the message as you give it. Sending starts a 10 second countdown you can cancel.
+ */
 export function DraftDrawer({ draft, now, demo, onClose, onState, refresh }: Props) {
   useScrollLock();
   const [to, setTo] = useState(draft.to);
   const [subject, setSubject] = useState(draft.subject);
-  const [body, setBody] = useState(draft.body);
+  /** The message with its notes still in it. What is shown, saved and sent is `body`: the same text with your answers in. */
+  const [text, setText] = useState(draft.body);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState(false);
+  const body = fill(text, answers);
+  const setBody = (v: string) => { setText(v); setAnswers({}); };
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const [saved, setSaved] = useState(false);
   const [menu, setMenu] = useState(false);
   const [left, setLeft] = useState(0);
   const version = useRef(draft.version);
@@ -64,7 +75,8 @@ export function DraftDrawer({ draft, now, demo, onClose, onState, refresh }: Pro
     catch (e) { setErr(e instanceof ApiError && e.problems?.length ? `${e.message} ${e.problems.join(" ")}` : e instanceof Error ? e.message : "That didn't work. Try again."); }
     setBusy("");
   };
-  const save = () => call("save", () => req("PUT", `drafts/${draft.id}`, { to, subject, body }), () => { setSaved(true); setTimeout(() => setSaved(false), 1800); });
+  // "Later" keeps what you typed and says so if it could not, unlike the X, which never keeps you waiting.
+  const later = () => { if (dirty && !demo) void call("save", () => req("PUT", `drafts/${draft.id}`, { to, subject, body }), onClose); else onClose(); };
   const send = () => demo ? setErr("Sending is switched off in the demo.") : call("send", () => req("POST", `drafts/${draft.id}/send`, { approved: true, to, subject, body, version: draft.version }));
   const unsend = () => call("unsend", () => req("POST", `drafts/${draft.id}/unsend`));
   const dismiss = (never: boolean) => call("dismiss", () => req("POST", `drafts/${draft.id}/dismiss`, { never }), onClose);
@@ -78,55 +90,113 @@ export function DraftDrawer({ draft, now, demo, onClose, onState, refresh }: Pro
   });
 
   const reply = draft.kind === "reply";
-  const name = draft.sender.replace(/<.*>/, "").trim();
+  const name = draft.sender.replace(/<.*>/, "").trim(), first = name.split(/\s+/)[0] ?? "";
+  const who = reply && first && !first.includes("@") ? first : "";
+  const notes = missingIn(text), open = missingIn(body).length;
+  const other = problems.filter((p) => !p.includes("[CONFIRM"));
+  const inSubject = /\[CONFIRM:/i.test(subject);
+  const form = editing || other.length > 0 || inSubject;
+  // What is being asked of you, in two short lines.
+  const [head, tail] = sending ? ["On its way", `in ${left} second${left === 1 ? "" : "s"}.`]
+    : open ? [who ? `${who} needs` : "This needs", `${COUNT[open] ?? open} detail${open === 1 ? "" : "s"}.`]
+    : problems.length ? ["Almost", "there."]
+    : notes.length ? ["That is", "everything."] : ["Ready", "to send."];
   return (
     <div className="scrim right" onMouseDown={close}>
       <aside className="drawer draft-editor" role="dialog" aria-label="Review and send" onMouseDown={(e) => e.stopPropagation()}>
         <div className="drawer-top">
-          <span className="chip-cat"><i style={{ background: CAT[draft.category].color }} />{reply ? "Reply" : "New email"}</span>
+          <span className="code"><span className="k-word">{reply ? "reply" : "email"}</span>{name && <> <span className="k-str">"{who || name}"</span></>}</span>
           <button className="icon-btn" onClick={close} aria-label="Close"><Icon name="x" /></button>
         </div>
 
-        <div className="from">{reply && name ? `Reply to ${name} · ` : ""}written {ago(draft.createdAt, now)}</div>
+        <h1 aria-live={sending ? "off" : "polite"}>{head} <span>{tail}<Cursor /></span></h1>
 
         {draft.tainted && <p className="warn-note" role="note">Opus read other mail or the web while writing this. Check who it is going to and every line before you send.</p>}
 
-        <label className="field">To
-          <input type="email" inputMode="email" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={to} onChange={(e) => setTo(e.target.value)} disabled={sending} placeholder="name@example.com" />
-        </label>
-        <label className="field">Subject
-          <input type="text" value={subject} onChange={(e) => setSubject(e.target.value)} disabled={sending} />
-        </label>
-        <label className="field grow">Message
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} disabled={sending} rows={12} />
-        </label>
+        {!sending && !form && notes.map((m) => <Ask key={m.token} m={m} value={answers[m.token] ?? ""} set={(v) => setAnswers((x) => ({ ...x, [m.token]: v }))} />)}
 
-        {!sending && problems.length > 0 && <ul className="problems" role="status">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+        {form ? (
+          <>
+            <label className="field">To
+              <input type="email" inputMode="email" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={to} onChange={(e) => setTo(e.target.value)} disabled={sending} placeholder="name@example.com" />
+            </label>
+            <label className="field">Subject
+              <input type="text" value={subject} onChange={(e) => setSubject(e.target.value)} disabled={sending} />
+            </label>
+            <label className="field grow">Message
+              <textarea value={body} onChange={(e) => setBody(e.target.value)} disabled={sending} rows={12} />
+            </label>
+            {editing && !other.length && !inSubject && <button className="textbtn" onClick={() => setEditing(false)}>Done editing</button>}
+          </>
+        ) : (
+          <section className="letter" aria-label="The message">
+            <p className="letter-to"><span className="k-word">to</span> <span className="k-str">{to}</span><br /><span className="k-word">subject</span> <span className="k-str">{subject}</span></p>
+            <Lines text={text} notes={notes} answers={answers} />
+            {!sending && <button className="textbtn" onClick={() => { setBody(body); setEditing(true); }}>Edit the message</button>}
+          </section>
+        )}
+
+        {!sending && other.length + (form && open > 0 ? 1 : 0) + (inSubject ? 1 : 0) > 0 && <ul className="problems" role="status">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {err && <p className="lock-err" role="alert">{err}</p>}
 
         <div className="draft-actions">
-          {sending ? (
-            <div className="countdown" role="status">
-              <span>Sending in {left}s…</span>
-              <button className="btn primary" onClick={unsend} disabled={busy === "unsend"}>Undo</button>
-            </div>
-          ) : (
+          {sending ? <button className="btn primary big" onClick={unsend} disabled={busy === "unsend"}>Undo</button> : (
             <>
-              <button className="btn primary" onClick={send} disabled={busy !== "" || problems.length > 0}><Icon name="send" size={16} /> Send</button>
-              <button className="btn" onClick={save} disabled={busy !== "" || !dirty}>{saved ? "Saved" : "Save"}</button>
-              <button className="btn" onClick={() => setMenu((v) => !v)} aria-expanded={menu}>Dismiss</button>
+              <button className="btn primary big" onClick={send} disabled={busy !== "" || problems.length > 0}>{busy === "send" ? "Sending…" : "Send"}</button>
+              <button className="btn big" onClick={later} disabled={busy !== ""}>Later</button>
             </>
           )}
         </div>
-        {menu && !sending && (
-          <div className="dismiss-menu">
-            <button className="btn" onClick={() => dismiss(false)} disabled={busy !== ""}>No reply needed</button>
-            {reply && <button className="btn" onClick={() => dismiss(true)} disabled={busy !== ""}>No reply needed, and never draft one for {name || "this sender"}</button>}
+        <p className="drawer-note">Nothing is sent until you press Send. After that you have 10 seconds to undo.</p>
+        {!sending && (
+          <div className="draft-more">
+            <button className="textbtn" onClick={() => setMenu((v) => !v)} aria-expanded={menu}>No reply needed</button>
+            {draft.viewUrl && <a className="link" href={draft.viewUrl} target="_blank" rel="noreferrer">Open in Gmail <Icon name="external" size={14} /></a>}
+            <span className="soft">Written {ago(draft.createdAt, now)}</span>
           </div>
         )}
-        {draft.viewUrl && <a className="link" href={draft.viewUrl} target="_blank" rel="noreferrer">Open in Gmail <Icon name="external" size={14} /></a>}
-        <p className="drawer-note">Nothing is sent until you press Send. After that you have 10 seconds to undo.</p>
+        {menu && !sending && (
+          <div className="dismiss-menu">
+            <button className="btn" onClick={() => dismiss(false)} disabled={busy !== ""}>Dismiss this draft</button>
+            {reply && <button className="btn" onClick={() => dismiss(true)} disabled={busy !== ""}>Dismiss it, and never draft one for {name || "this sender"}</button>}
+          </div>
+        )}
       </aside>
     </div>
+  );
+}
+
+/** One thing Opus did not know. Yes and No write the sentence for you, and you can always write your own. */
+function Ask({ m, value, set }: { m: Missing; value: string; set: (v: string) => void }) {
+  const day = dateAsked(m);
+  const yes = `Yes, I am free on ${day}.`, no = `I am already booked on ${day}, but I would love to find another day.`;
+  const [own, setOwn] = useState("");
+  const pick = (v: string) => { setOwn(""); set(value === v ? "" : v); };
+  return (
+    <div className="askfor">
+      <h2 id={`q-${m.key}-${m.token.length}`}>{question(m)}</h2>
+      {day && (
+        <div className="askfor-pick" role="group" aria-labelledby={`q-${m.key}-${m.token.length}`}>
+          <button className="btn" aria-pressed={value === yes} onClick={() => pick(yes)}>Yes</button>
+          <button className="btn" aria-pressed={value === no} onClick={() => pick(no)}>No</button>
+        </div>
+      )}
+      <input className="inp" type="text" value={own} aria-label={question(m)} placeholder={day ? "or in your own words" : m.key === "price" ? "$ or a sentence" : "your answer"}
+        onChange={(e) => { setOwn(e.target.value); set(phrase(m, e.target.value)); }} />
+    </div>
+  );
+}
+
+/** The message with line numbers: a line that still needs something is marked "?", and one you have filled in is marked "+". */
+function Lines({ text, notes, answers }: { text: string; notes: Missing[]; answers: Record<string, string> }) {
+  return (
+    <ol className="lines">
+      {text.trimEnd().split("\n").map((line, k) => {
+        const here = notes.filter((m) => line.includes(m.token)), miss = here.filter((m) => !answers[m.token]?.trim());
+        const kind = miss.length ? "miss" : here.length ? "add" : "";
+        const shown = miss.reduce((t, m) => t.replaceAll(m.token, `${m.key} = ?`), fill(line, answers));
+        return <li key={k} className={kind || undefined}><i aria-hidden="true">{kind === "miss" ? "?" : kind === "add" ? "+" : k + 1}</i><span>{shown || "\u00a0"}</span></li>;
+      })}
+    </ol>
   );
 }
