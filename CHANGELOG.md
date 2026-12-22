@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+### Blood orange: a new look
+- **Dark by default, bright if you want it.** Near-black with one lit orange, and a bright version on blood orange paper. Every colour is in `dashboard/src/theme.css`, and each build checks that all of it is readable. `docs/design/opus-style.md`.
+- **Today** opens on one red card: the first thing that needs you, what is missing, and one button. The day in one line sits above the tabs.
+- **Money** shows one big figure and the next 30 days built from blocks you can count. Tap a price to see what would be left, or the day you can buy it. Coming up now includes your pay.
+- **Reply** asks for each missing detail and writes your answer into the message as you give it. The message has to be complete before Send works. "Later" replaces "Save": it keeps your changes and closes.
+- **Ask** says a plain yes or no first, large, with the reason and the working under it. In the demo, "Can I afford $250 this week?" now works on the sample figures.
+- New type (Bricolage Grotesque, Geist Mono), recoloured logo and icons, and launch screens for iPhone 16 to 18 Pro and Pro Max.
+- Checks: `check:colour` and `check:reply`; `check:outlook` and `check:live` follow the new pages.
 ### One reading of your life, a calmer app, a lighter server
 - **What needs you, and why.** Today opens on one list built from mail, money, calendar, clients and work, each item with its reason, its source and whether it is a fact or an estimate. Dismiss lasts until the facts change. The briefs, Ask and notifications read the same list. `docs/ATTENTION.md`.
 - **One timeline** for appointments, payments, pay, reminders and client dates, with filters.
