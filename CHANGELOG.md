@@ -8,7 +8,7 @@
 - **Rules you make:** a time, payday, a charge, a low balance, an email or an event can send you a message or write a brief. Nothing else is possible.
 - **Money:** late pay, a 90-day and one-year view, the effect on savings goals, and which account pays each subscription, which you can correct.
 - **Briefs** for the evening and the month. **Clients** have stages and a promised date. **Notes** can end on a date.
-- **The app is redrawn.** Six places instead of eight, Money in five parts, notifications as a plain list, and a search that answers "can I afford 600" on the spot. If Opus can't be reached it keeps your last real numbers and says so; it never shows sample ones.
+- **The app is redrawn.** Six places instead of seven, Money in five parts, notifications as a plain list, and a search that answers "can I afford 600" on the spot. If Opus can't be reached it keeps your last real numbers and says so; it never shows sample ones.
 - **Lighter:** idle memory 256 to 46 MB and dashboard data 192 to 20 ms on a development machine. `docs/PERFORMANCE.md` has the method and the limits.
 - **Safer to run:** memory and log limits, a clean stop, one heavy job at a time, slower retries after failures, and a System page. Activity log lines older than 180 days are now removed.
 - **Fixed:** the saved copy of the app in the browser grew without limit; mail could be sorted twice at once; two approvals could share an id; fonts were fetched from Google.
