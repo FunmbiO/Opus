@@ -16,7 +16,8 @@
     "check:sw": "node scripts/sw-check.mjs",
     "check:scroll": "node scripts/scroll-check.mjs",
     "check:outlook": "node scripts/outlook-check.mjs",
-    "check:reply": "node scripts/reply-check.mjs"
+    "check:reply": "node scripts/reply-check.mjs",
+    "check:update": "node scripts/update-check.mjs"
   },
   "dependencies": {
     "react": "^19.3.0",
