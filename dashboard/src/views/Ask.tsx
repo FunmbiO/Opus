@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { State } from "../types";
 import { ask, downloadFile, req, unlockAttachment, uploadFile, type AskChange, type AskReply, type PasswordRequest } from "../api";
-import { dayName, ymd } from "../format";
+import { cents, dayName, ymd } from "../format";
+import { code } from "../components/Code";
 import { Icon } from "../components/Icons";
 import { RichText } from "../components/RichText";
 
@@ -27,10 +28,50 @@ function ideasFor(s: State): string[] {
   return out.slice(0, 5);
 }
 
+/**
+ * An answer that opens with a plain yes or no: that word, the sentence after it, and the rest. Nothing is reworded; an
+ * answer that starts any other way is shown as it came.
+ */
+export function verdict(text: string): { word: string; why: string; rest: string } | null {
+  const m = /^\s*(?:\*\*)?(Yes|No|Not yet)(?:[.!](?:\*\*)?(?:\s+|$)|\*\*[.!]?\s+)/.exec(text);
+  if (!m) return null;
+  const after = text.slice(m[0].length), end = after.search(/\n|(?<=[.!?])\s/), why = (end < 0 ? after : after.slice(0, end)).trim();
+  // Only a short, plain sentence is set large. A list, a table or a long one stays in the text.
+  const fits = why.length > 0 && why.length <= 160 && !/^[-*•|#\d]|\*\*|`/.test(why);
+  return { word: `${m[1]}.`, why: fits ? why : "", rest: (fits ? (end < 0 ? "" : after.slice(end)) : after).trim() };
+}
+
+/** In the demo there is no agent to ask, but a purchase can still be tested on the sample figures. */
+async function demoAnswer(q: string, s: State): Promise<Turn> {
+  const amount = Number(/\$\s?(\d[\d,]*(?:\.\d{1,2})?)/.exec(q)?.[1]?.replace(/,/g, ""));
+  const o = s.outlook, from = o?.available ? o.accounts.find((x) => x.kind === "chequing") : undefined;
+  if (!o?.available || !from || !(amount > 0) || !/afford|buy|spend/i.test(q)) return DEMO_REPLY;
+  const r = (await import("../demoOutlook")).demoSimulate(o, { amount, date: o.today, accountId: from.id });
+  const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
+  return {
+    role: "assistant",
+    content: r.staysAboveMin ? `Yes. You would still have ${cents(r.after.safe, true)} to spend, and chequing stays above your minimum.\n\nThis is worked out from the sample figures.`
+      : `Not yet. Chequing would drop to ${cents(r.after.low, true)} on ${day(r.after.lowDate)}, under your ${cents(o.minBalance, true)} minimum.\n\n${r.betterDate ? `${day(r.betterDate)} is the first day it fits. ` : ""}This is worked out from the sample figures.`,
+    steps: [`lowest ${day(r.before.lowDate)}: ${cents(r.before.low, true)}`, `minus the purchase: -${cents(r.amount, true)}`, `minus your minimum: -${cents(o.minBalance, true)}`, `left to spend: ${cents(r.before.low - r.amount - o.minBalance, true)}`],
+  };
+}
+
 const DEMO_REPLY: Turn = {
   role: "assistant",
-  content: "This is the preview file, so I'm not connected to your inbox or the web. Run the agent (npm run serve) and this box will search your Gmail, search the web, and save reply drafts. I can't send, delete or cancel anything.",
+  content: `This is the demo, so there is no inbox or calendar behind it. In the real app this box searches your mail, looks things up, writes drafts and documents, and checks your money. Try "Can I afford $250 this week?", which works here on the sample figures.`,
 };
+
+function Answer({ text, last }: { text: string; last: boolean }) {
+  const v = verdict(text);
+  if (!v) return <div className="bubble"><RichText text={text} /></div>;
+  return (
+    <div className={last ? "bubble verdict" : "bubble verdict old"}>
+      <h2 style={{ "--n": v.word.length } as CSSProperties}>{v.word}</h2>
+      {v.why && <p>{v.why}</p>}
+      {v.rest && <RichText text={v.rest} />}
+    </div>
+  );
+}
 
 export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onState: (st: State) => void; seed: string; clearSeed: () => void; openDraft: (id: number) => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -43,15 +84,18 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
   const picker = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
   // Follow the conversation, but only when it grows, and never on first open (that used to jump the page to the bottom).
-  // Only scroll if you were already near the bottom, so reading earlier answers is not interrupted.
+  // When the answer comes, only scroll if its question is still on screen, so reading earlier answers is not interrupted.
   const seen = useRef(0);
   useEffect(() => {
     const grew = turns.length > seen.current;
     seen.current = turns.length;
     if (!grew && !busy) return;
     if (turns.length === 0) return;
-    const nearBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 240;
-    if (nearBottom || turns[turns.length - 1]?.role === "user") end.current?.scrollIntoView({ block: "end", behavior: "auto" });
+    if (busy || turns[turns.length - 1]?.role === "user") { end.current?.scrollIntoView({ block: "end", behavior: "auto" }); return; }
+    // An answer can be taller than the screen, so it is read from its question down, not from its last line.
+    const asked = [...document.querySelectorAll(".msg.user")].pop();
+    const y = asked?.getBoundingClientRect().top ?? -1;
+    if (asked && y >= 0 && y < window.innerHeight) asked.scrollIntoView({ block: "start", behavior: "auto" });
   }, [turns, busy]);
   useEffect(() => { if (seed) { clearSeed(); void send(seed); } // eslint-disable-line
   }, [seed]);
@@ -86,7 +130,8 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
     try {
       if (s.mode === "demo") {
         await new Promise((r) => setTimeout(r, 500));
-        setTurns((t) => [...t, DEMO_REPLY]);
+        const said = await demoAnswer(m, s);
+        setTurns((t) => [...t, said]);
       } else {
         const r = await ask(m, history);
         setTurns((t) => [...t, { role: "assistant", content: r.reply, changes: r.changes, drafts: r.drafts, steps: r.steps, cost: r.costUsd, locks: r.passwordRequests, docs: r.documents }]);
@@ -114,10 +159,10 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
         )}
         {turns.map((t, i) => (
           <div key={i} className={`msg ${t.role}`}>
+            {t.role === "assistant" ? <Answer text={t.content} last={i === turns.length - 1} /> : <div className="bubble">{t.content.replace(NOTE, "")}</div>}
             {t.steps && t.steps.length > 0 && (
-              <ul className="steps">{t.steps.map((x, k) => <li key={k}><Icon name="approve" size={13} />{x}</li>)}</ul>
+              <div className="worked"><p className="remark">how I worked it out</p><ul>{t.steps.map((x, k) => { const [, what, sum] = /^(.*?):? (-?\$[\d,.]+)$/.exec(x) ?? [null, x, ""]; return <li key={k}><span>{code(what ?? x)}</span>{sum && <b className={sum.startsWith("-") ? "neg" : undefined}>{sum}</b>}</li>; })}</ul></div>
             )}
-            <div className="bubble">{t.role === "assistant" ? <RichText text={t.content} /> : t.content.replace(NOTE, "")}</div>
             {t.files && t.files.length > 0 && <div className="fchips">{t.files.map((f) => <span className="fchip" key={f.id}><Icon name="file" size={13} />{f.name}</span>)}</div>}
             {t.docs?.map((d) => (
               <div className="made doc" key={d.id}>
@@ -162,7 +207,7 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
         <button type="button" className="btn icon" aria-label="Attach a file" title="Attach a file (PDF, Word, Excel, CSV, text, image)" disabled={busy || uploading} onClick={() => picker.current?.click()}><Icon name="plus" size={18} /></button>
         {dictate.supported && <button type="button" className={`btn icon${dictate.on ? " listening" : ""}`} aria-label={dictate.on ? "Stop listening" : "Dictate"} aria-pressed={dictate.on} title="Speak instead of typing" disabled={busy} onClick={dictate.toggle}><Icon name="mic" size={18} /></button>}
         <textarea
-          value={text} rows={1} placeholder="Ask Opus anything…" aria-label="Message Opus"
+          value={text} rows={1} placeholder="> ask anything" aria-label="Message Opus"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }}
         />
