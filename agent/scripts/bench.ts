@@ -39,8 +39,8 @@ for (let d = 730; d >= 0; d--) {
   if (dom === 20) { tx(t, "chq", 640, "Visa payment", "Transfers"); tx(t, "visa", -640, "Payment thank you", "Transfers"); }
 }
 for (const s of subs) { const next = new Date(now); next.setUTCDate(s.day); if (next < now) next.setUTCMonth(next.getUTCMonth() + 1); run("INSERT INTO subscriptions (id, name, amount, cycle, monthly_equivalent, next_charge, verdict, updated_at) VALUES (?, ?, ?, 'monthly', ?, ?, 'keep', ?)", s.id, s.name, s.amount, s.amount, ymd(next.getTime()), iso(now.getTime())); }
-kvSet("pay_schedule", JSON.stringify({ anchor: ymd(now.getTime()), everyDays: 14, amount: 1400, source: "you" }));
-kvSet("bills-seed-v1", "1");
+kvSet("pay", JSON.stringify({ anchor: ymd(now.getTime()), everyDays: 14, amount: 1400, source: "you" }));
+kvSet("pay-seed-v1", "1");
 const cats = ["jaded", "school", "bills", "personal", "junk"];
 for (let k = 0; k < 9000; k++) { const t = now.getTime() - rnd() * 540 * DAY; run("INSERT INTO threads (id, subject, sender, received_at, category, needs_reply, triaged_at) VALUES (?, ?, ?, ?, ?, ?, ?)", `th${k}`, `Sample subject ${k}`, `Person ${k % 400} <p${k % 400}@example.com>`, iso(t), cats[k % 5]!, k % 40 === 0 ? 1 : 0, iso(t)); }
 for (let k = 0; k < 40_000; k++) run("INSERT INTO activity (ts, kind, job, summary, model, input_tokens, output_tokens, cost_usd, ms) VALUES (?, ?, 'triage', 'Sample entry', ?, 900, 80, 0.0004, 800)", iso(now.getTime() - (40_000 - k) * 18 * 60_000), k % 3 ? "tool" : "model", k % 3 ? null : "sample-model");

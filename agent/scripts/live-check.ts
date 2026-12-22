@@ -1,0 +1,135 @@
+// The real server, the real built dashboard and a made-up database, used the way a person would, in a phone-sized browser.
+// Everything saved is checked again after a reload, so this catches a page and a server that disagree.
+//   npm run build && npm --prefix ../dashboard run build
+//   NODE_PATH=$(npm root -g) npm run check:live [-- screenshot-folder]
+// Needs Playwright on the machine (a dev tool, not a dependency). No real account, inbox or model is touched.
+import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+interface Loc { click(): Promise<void>; fill(v: string): Promise<void>; first(): Loc; count(): Promise<number>; nth(k: number): Loc; innerText(): Promise<string>; inputValue(): Promise<string>; isChecked(): Promise<boolean>; selectOption(v: string | { label: string }): Promise<unknown>; waitFor(o?: { state?: string }): Promise<void>; locator(s: string, o?: { hasText?: string | RegExp }): Loc; evaluate<T>(f: (e: HTMLInputElement) => T): Promise<T> }
+interface Page extends Pick<Loc, never> { goto(u: string): Promise<unknown>; reload(): Promise<unknown>; locator(s: string, o?: { hasText?: string | RegExp }): Loc; waitForTimeout(ms: number): Promise<void>; screenshot(o: object): Promise<unknown>; on(e: string, f: (x: never) => void): void; setDefaultTimeout(ms: number): void; keyboard: { press(k: string): Promise<void> } }
+const { chromium } = createRequire(import.meta.url)("playwright") as { chromium: { launch(): Promise<{ newContext(o: object): Promise<{ newPage(): Promise<Page> }>; close(): Promise<void> }> } };
+const shots = process.argv[2];
+
+// ---- a made-up month --------------------------------------------------------------------------------------------------
+const dir = mkdtempSync(join(tmpdir(), "opus-live-"));
+Object.assign(process.env, { DB_PATH: join(dir, "live.db"), OPUS_KEY_DIR: join(dir, "keys"), HOME: dir, MOCK: "1", USER_NAME: "Alex" });
+const { db, run, kvSet } = await import("../src/db.js");
+const DAY = 86_400_000, now = Date.now(), iso = (t: number) => new Date(t).toISOString(), ymd = (t: number) => iso(t).slice(0, 10);
+run("INSERT INTO bank_items (id, institution, access_token, cursor, last_sync, created_at) VALUES ('it', 'Sample Bank', 'x', 'c', ?, ?)", iso(now), iso(now));
+for (const [id, name, mask, type, sub, bal, lim] of [["chq", "Everyday Chequing", "0377", "depository", "checking", 1850, null], ["visa", "Visa Card", "4821", "credit", "credit card", 420, 3000]] as const)
+  run("INSERT INTO bank_accounts (id, item_id, name, mask, type, subtype, tracked, created_at, balance_current, balance_available, credit_limit, balance_at) VALUES (?, 'it', ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)", id, name, mask, type, sub, iso(now), bal, bal, lim, iso(now));
+let n = 0;
+const tx = (t: number, acct: string, amount: number, who: string, cat: string) => run("INSERT INTO transactions (id, account_id, date, amount, merchant, raw_name, category, category_source, pending, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'you', 0, ?, ?)", `t${n++}`, acct, ymd(t), amount, who, who, cat, iso(t), iso(t));
+for (let d = 120; d >= 1; d--) { tx(now - d * DAY, "visa", 9 + (d % 5) * 4, "Corner Grocer", "Groceries"); if (d % 14 === 4) tx(now - d * DAY, "chq", -1400, "Sample Employer Payroll", "Income"); }
+kvSet("pay", JSON.stringify({ anchor: ymd(now - 4 * DAY), everyDays: 14, amount: 1400, source: "you" })); kvSet("pay-seed-v1", "1");
+run("INSERT INTO subscriptions (id, name, amount, cycle, monthly_equivalent, next_charge, verdict, updated_at) VALUES ('film', 'Film Box', 16.99, 'monthly', 16.99, ?, 'keep', ?)", ymd(now + 5 * DAY), iso(now));
+run("INSERT INTO threads (id, subject, sender, received_at, category, needs_reply, triaged_at) VALUES ('m1', 'Dinner Sunday?', 'Sam Okafor <sam@example.com>', ?, 'personal', 1, ?)", iso(now - 3 * 3_600_000), iso(now));
+run("INSERT INTO drafts (thread_id, subject, sender, category, body, created_at) VALUES ('m1', 'Re: Dinner Sunday?', 'Sam Okafor', 'personal', 'Hi Sam, Sunday works.', ?)", iso(now - 2 * 3_600_000));
+run("INSERT INTO inquiries (source, name, email, event_date, venue, message, summary, outcome, created_at) VALUES ('web', 'Chidi Eze', 'chidi@example.com', ?, 'Halifax', 'Hi', 'Video for a wedding', 'booked', ?)", ymd(now + 40 * DAY), iso(now - 9 * DAY));
+run("INSERT INTO reminders (text, due_at, created_at) VALUES ('Pick up the prints', ?, ?)", iso(now + 2 * DAY), iso(now));
+const slot = now + DAY - (now % 3_600_000);
+kvSet("cal_events", JSON.stringify([{ title: "Dentist", start: iso(slot), end: iso(slot + 3_600_000), allDay: false, location: "" }, { title: "Client call", start: iso(slot + 1_800_000), end: iso(slot + 5_400_000), allDay: false, location: "" }]));
+db.close();
+
+const port = 20_000 + (process.pid % 2000), url = `http://127.0.0.1:${port}/`;
+const cwd = fileURLToPath(new URL("..", import.meta.url));
+const serve = async (): Promise<ChildProcess> => {
+  const p = spawn("node", ["--disable-warning=ExperimentalWarning", "--max-old-space-size=384", "build/cli.js", "serve"], { cwd, env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", AUTORUN: "" }, stdio: ["ignore", "ignore", "inherit"] });
+  for (let k = 0; k < 100; k++) { try { if ((await fetch(`${url}api/auth/status`)).ok) return p; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 50)); }
+  throw new Error("the server did not start");
+};
+const stop = (p: ChildProcess) => new Promise<number | null>((r) => { p.once("exit", (c) => r(c)); p.kill("SIGTERM"); });
+
+let done = 0, server = await serve();
+const ok = (m: string) => { done += 1; console.log(`  ok  ${m}`); };
+const browser = await chromium.launch();
+try {
+  const ctx = await browser.newContext({ viewport: { width: 440, height: 956 }, hasTouch: true, isMobile: true, colorScheme: "dark", timezoneId: "America/Halifax" });
+  const page = await ctx.newPage(); page.setDefaultTimeout(6000);
+  const errors: string[] = []; page.on("pageerror", (e: never) => errors.push(String(e)));
+  const shot = (name: string) => (shots ? page.screenshot({ path: `${shots}/live-${name}.png`, fullPage: true }) : null);
+  const open = async (tab: string, view?: string) => { await page.goto(`${url}?tab=${tab}`); await page.locator("main .view, main .ask").first().waitFor(); if (view) await page.locator(".subnav button", { hasText: view }).click(); };
+  await page.goto(url); await page.locator(".t-head").waitFor(); await page.waitForTimeout(2600);
+
+  // ---- Today
+  assert.equal(await page.locator(".banner", { hasText: "Sample data" }).count(), 0, "real data must not be labelled as a sample");
+  const clash = page.locator(".ins", { hasText: /overlap|same time|Client call/i }).first();
+  assert.ok(await clash.count(), "two overlapping appointments should be on the list");
+  assert.ok(await page.locator(".lane-act .ins", { hasText: /Sam Okafor|Dinner/ }).count(), "a drafted reply should be waiting");
+  assert.ok(await page.locator(".mo", { hasText: "Pick up the prints" }).count() && await page.locator(".mo", { hasText: "Film Box" }).count(), "the timeline holds reminders and charges together");
+  await shot("today");
+  const title = (await clash.locator(".ins-txt b").innerText()).trim();
+  await clash.locator(".ins-main").click(); await page.locator(".ins-btns button", { hasText: "Dismiss" }).click(); await page.waitForTimeout(400);
+  await page.reload(); await page.locator(".t-head").waitFor();
+  assert.equal(await page.locator(".ins", { hasText: title }).count(), 0, "a dismissed item came back after a reload");
+  await page.locator(".lane-past button", { hasText: "Earlier" }).click(); await page.locator(".past button", { hasText: "Bring back" }).first().click();
+  await page.locator(".ins", { hasText: title }).first().waitFor();
+  await page.locator(".mo", { hasText: "Pick up the prints" }).locator("button", { hasText: "Cancel" }).click(); await page.waitForTimeout(400);
+  await page.reload(); await page.locator(".t-head").waitFor();
+  assert.equal(await page.locator(".mo", { hasText: "Pick up the prints" }).count(), 0, "a cancelled reminder is still listed");
+  ok("Today: overlapping appointments and a waiting reply are found; dismiss, bring back and cancel all last");
+
+  // ---- Money
+  await open("budget"); const before = await page.locator(".ol-lead h1").innerText();
+  await page.locator("summary", { hasText: "Minimum balance" }).click();
+  await page.locator("input[aria-label='Minimum chequing balance']").fill("900"); await page.locator(".osettings button", { hasText: "Save" }).first().click(); await page.waitForTimeout(500);
+  await page.reload(); await page.locator(".view").first().waitFor(); await open("budget");
+  const after = await page.locator(".ol-lead h1").innerText();
+  assert.notEqual(after, before, "a higher minimum must leave less to spend"); await page.locator(".c-limit").first().waitFor({ state: "attached" });
+  await page.locator(".osim input").first().fill("1500"); await page.locator(".osim button[type=submit]").click(); await page.locator(".osim-res").waitFor();
+  const buy = await page.locator(".osim-res p").first().innerText(); assert.match(buy, /\$/);
+  await page.locator("#what-if .seg button", { hasText: "late" }).click(); await page.locator(".choices button").nth(1).click(); assert.match(await page.locator(".osim-res p").first().innerText(), /\$/);
+  await shot("money");
+  await page.locator(".subnav button", { hasText: "Subscriptions" }).click();
+  await page.locator(".sub", { hasText: "Film Box" }).locator("button", { hasText: "Change" }).click(); await page.locator(".pickacct select").selectOption("visa"); await page.waitForTimeout(500);
+  await open("subs"); assert.match(await page.locator(".sub", { hasText: "Film Box" }).locator(".sub-acct").innerText(), /4821/, "the account you picked was not kept");
+  ok(`Money: minimum changes the figure (${before.split("\n")[0]} to ${after.split("\n")[0]}), a purchase and a late pay are tested, a subscription's account is kept`);
+
+  // ---- Clients
+  await open("clients"); await page.locator(".cl-row", { hasText: "Chidi" }).click();
+  await page.locator(".phases button", { hasText: "Editing" }).click(); await page.waitForTimeout(400);
+  await page.locator(".inline-field input[type=date]").fill(ymd(now + 4 * DAY)); await page.waitForTimeout(500);
+  await open("clients"); assert.match(await page.locator(".cl-row", { hasText: "Chidi" }).innerText(), /Editing/);
+  await open("today"); assert.ok(await page.locator(".mo", { hasText: /Chidi/ }).count(), "a promised date should be on the timeline");
+  ok("Clients: the stage and promised date are kept, and the date reaches the timeline");
+
+  // ---- Settings
+  await open("activity"); await page.locator("button", { hasText: "New rule" }).click();
+  await page.locator(".ruleform input").first().fill("$200"); await page.locator(".ruleform .wide input").fill("Large purchase"); await page.locator(".ruleform button", { hasText: "Save" }).click();
+  await page.locator(".rule", { hasText: "Large purchase" }).waitFor();
+  await page.locator("button", { hasText: "New rule" }).click(); await page.locator(".ruleform input").first().fill("$200"); await page.locator(".ruleform .wide input").fill("Large purchase"); await page.locator(".ruleform button", { hasText: "Save" }).click();
+  await page.locator(".lock-err").waitFor(); const twice = await page.locator(".lock-err").innerText();
+  await page.locator(".ruleform button", { hasText: "Cancel" }).click();
+  await page.locator(".rule input[type=checkbox]").first().evaluate((e) => e.click()); await page.waitForTimeout(400);
+  await page.locator(".brief-row", { hasText: "Every evening" }).locator("input[type=checkbox]").evaluate((e) => e.click()); await page.waitForTimeout(400);
+  await open("activity"); assert.equal(await page.locator(".rule input[type=checkbox]").first().isChecked(), false); assert.equal(await page.locator(".brief-row", { hasText: "Every evening" }).locator("input[type=checkbox]").isChecked(), true);
+  await shot("automations");
+  await page.locator(".rule-btns button", { hasText: "Delete" }).click(); await page.locator(".rule-btns button", { hasText: "Yes" }).click(); await page.waitForTimeout(400); assert.equal(await page.locator(".rule").count(), 0);
+  await page.locator(".subnav button", { hasText: "System" }).click(); await page.locator(".facts dd").first().waitFor(); await shot("system");
+  assert.match(await page.locator("section[aria-label=Server]").innerText(), /Memory free/);
+  ok(`Settings: a rule is made, refused twice ("${twice}"), switched off and deleted; the evening brief is on; server health shows`);
+
+  // ---- Ask: notes
+  await open("ask"); await page.locator(".filebox summary").click();
+  await page.locator(".filebox .addrow input").first().fill("I shoot weddings on Saturdays"); await page.locator(".filebox .addrow button").first().click(); await page.locator(".filebox .brow", { hasText: "Saturdays" }).waitFor();
+  ok("Ask: a note is saved");
+
+  // ---- the server goes away and comes back
+  await open("today"); const code = await stop(server); assert.equal(code, 0, `a normal stop should end cleanly (exit ${code})`);
+  await page.locator(".tabbar button", { hasText: "More" }).click(); await page.locator(".sheet-item", { hasText: "Refresh" }).click();
+  await page.locator(".banner.offline").waitFor(); assert.ok(await page.locator(".ins").count(), "what was on screen must stay"); assert.equal(await page.locator(".banner", { hasText: "Sample data" }).count(), 0, "being offline must never show sample money");
+  await shot("offline"); server = await serve(); await page.locator(".banner.offline button").click(); await page.locator(".banner.offline").waitFor({ state: "detached" });
+  ok("The server stops cleanly; the page keeps your last real numbers, says so, and recovers");
+  assert.deepEqual(errors, [], `page errors: ${errors.join(" | ")}`);
+} finally {
+  await browser.close(); if (server.exitCode === null) await stop(server);
+  rmSync(dir, { recursive: true, force: true });
+}
+console.log(`\nlive check passed (${done} journeys)`);
+process.exit();

@@ -21,6 +21,7 @@
     "start": "node --env-file-if-exists=.env build/cli.js serve",
     "test": "node scripts/test-all.mjs",
     "bench": "node --import tsx scripts/bench.ts",
+    "check:live": "node --import tsx scripts/live-check.ts",
     "safety": "node scripts/safety-check.mjs",
     "check:deploy": "node scripts/deploy-check.mjs",
     "reveal": "tsx --env-file-if-exists=.env scripts/reveal.ts",
