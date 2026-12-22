@@ -1,5 +1,5 @@
 // Makes Opus installable and quick to open. It never caches /api, so your data is always live.
-const CACHE = "opus-shell-v3";
+const CACHE = "opus-shell-v4";
 /** Enough for this version and the one before it. Older built files are dropped, so the cache cannot grow forever. */
 const KEEP = 48;
 
