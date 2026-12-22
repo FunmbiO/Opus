@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+### A new mark, and an opening to match
+- **The mark is a snake closing on its own tail with a half note looped through it:** the o and the p of Opus. It replaces the car everywhere: header, sign-in, browser tab, phone icon and launch screens. Along its back: ORIGO, ΕΝ ΤΟ ΠΑΝ, FINIS.
+- **A new opening.** About ten seconds the first time on a device, about three and a half after that. Tap or press a key to skip. Search "Play the opening again" to see all of it. Still under "reduce motion".
+- The launch screen and the loading screen hold a single light, which the opening picks up where it stands.
+- Icons already on a home screen keep the old picture until Opus is removed and added again. `docs/SETUP.md`.
+- Everything is drawn by one script (`dashboard/scripts/mark`). Checks: `check:opening` is new, `check:logo` covers the new files.
 ### Updates reach an open Opus
 - **Fixed:** an Opus left open on the phone kept running the old version after the server was updated, until it was fully closed. It now checks when you come back to it and loads the new version. If you were typing, in a chat or in a drawer, it offers a button instead. `npm run check:update`.
 ### Blood orange: a new look

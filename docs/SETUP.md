@@ -116,10 +116,10 @@ Notes with numbers that look like secrets (passwords, PINs, card numbers) are re
 
 **Login throttle.** 10 wrong tokens in a minute from one address locks that address out for up to a minute.
 
-## v17: logo
-
-The brass diamond stays as the small badge (tab icon, phone home-screen icon, phone top bar, next to the name in the sidebar).
-The car is the large mark: the sidebar, the top of Today, the sign-in screen and the opening animation.
+## The new icon on your phone
+An iPhone keeps the icon and launch screen it saved when you added Opus to the home screen. To get the new ones: remove Opus from the home
+screen (only the shortcut goes, your data is on the server), open Opus in Safari, then Share, Add to Home Screen. You will sign in once and
+be asked about notifications again.
 
 ## v18: password sign-in and encryption
 
