@@ -59,17 +59,17 @@ try {
 
   // ---- Today
   assert.equal(await page.locator(".banner", { hasText: "Sample data" }).count(), 0, "real data must not be labelled as a sample");
-  const clash = page.locator(".ins", { hasText: /overlap|same time|Client call/i }).first();
-  assert.ok(await clash.count(), "two overlapping appointments should be on the list");
-  assert.ok(await page.locator(".lane-act .ins", { hasText: /Sam Okafor|Dinner/ }).count(), "a drafted reply should be waiting");
+  const clash = page.locator(".lead", { hasText: /overlap|same time|Client call/i }).first();
+  assert.ok(await clash.count(), "two overlapping appointments should be the first thing");
+  assert.ok(await page.locator(".lead, .lane-act .ins", { hasText: /Sam (?:Okafor|is waiting)|Dinner/ }).count(), "a drafted reply should be waiting");
   assert.ok(await page.locator(".mo", { hasText: "Pick up the prints" }).count() && await page.locator(".mo", { hasText: "Film Box" }).count(), "the timeline holds reminders and charges together");
   await shot("today");
-  const title = (await clash.locator(".ins-txt b").innerText()).trim();
-  await clash.locator(".ins-main").click(); await page.locator(".ins-btns button", { hasText: "Dismiss" }).click(); await page.waitForTimeout(400);
+  const title = (await clash.locator("h2").innerText()).trim();
+  await clash.locator(".lead-top button").click(); await clash.locator(".lead-why").waitFor(); await clash.locator("button", { hasText: "Dismiss" }).click(); await page.waitForTimeout(400);
   await page.reload(); await page.locator(".t-head").waitFor();
-  assert.equal(await page.locator(".ins", { hasText: title }).count(), 0, "a dismissed item came back after a reload");
+  assert.equal(await page.locator(".lead, .ins", { hasText: title }).count(), 0, "a dismissed item came back after a reload");
   await page.locator(".lane-past button", { hasText: "Earlier" }).click(); await page.locator(".past button", { hasText: "Bring back" }).first().click();
-  await page.locator(".ins", { hasText: title }).first().waitFor();
+  await page.locator(".lead", { hasText: title }).first().waitFor();
   await page.locator(".mo", { hasText: "Pick up the prints" }).locator("button", { hasText: "Cancel" }).click(); await page.waitForTimeout(400);
   await page.reload(); await page.locator(".t-head").waitFor();
   assert.equal(await page.locator(".mo", { hasText: "Pick up the prints" }).count(), 0, "a cancelled reminder is still listed");
@@ -82,9 +82,9 @@ try {
   await page.reload(); await page.locator(".view").first().waitFor(); await open("budget");
   const after = await page.locator(".ol-lead h1").innerText();
   assert.notEqual(after, before, "a higher minimum must leave less to spend"); await page.locator(".c-limit").first().waitFor({ state: "attached" });
-  await page.locator(".osim input").first().fill("1500"); await page.locator(".osim button[type=submit]").click(); await page.locator(".osim-res").waitFor();
+  await page.locator("#what-if summary", { hasText: "Another amount" }).click(); await page.locator(".osim input").first().fill("1500"); await page.locator(".osim button[type=submit]").click(); await page.locator(".osim-res").waitFor();
   const buy = await page.locator(".osim-res p").first().innerText(); assert.match(buy, /\$/);
-  await page.locator("#what-if .seg button", { hasText: "late" }).click(); await page.locator(".choices button").nth(1).click(); assert.match(await page.locator(".osim-res p").first().innerText(), /\$/);
+  await page.locator("#late summary").click(); await page.locator("#late .choices button").nth(1).click(); assert.match(await page.locator("#late .osim-res p").first().innerText(), /\$/);
   await shot("money");
   await page.locator(".subnav button", { hasText: "Subscriptions" }).click();
   await page.locator(".sub", { hasText: "Film Box" }).locator("button", { hasText: "Change" }).click(); await page.locator(".pickacct select").selectOption("visa"); await page.waitForTimeout(500);

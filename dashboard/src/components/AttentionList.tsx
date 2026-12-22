@@ -77,7 +77,7 @@ function Lead({ i, s, a }: { i: Insight; s: State; a: AttentionActions }) {
   const first = draft?.sender.replace(/<.*>/, "").trim().split(/\s+/)[0];
   const reply = draft?.kind === "reply" && first && !first.includes("@");
   return (
-    <section className="lead" aria-label="First">
+    <section className={!reply && i.title.length > 44 ? "lead long" : "lead"} aria-label="First">
       <div className="lead-top">
         <h2>{reply ? `${first} is waiting.` : i.title}</h2>
         <button className="icon-btn" aria-expanded={open} aria-label={open ? "Hide why this is here" : "Why this is here"} onClick={() => setOpen(!open)}><Icon name={open ? "x" : "more"} size={22} /></button>

@@ -214,6 +214,7 @@ ul.steps li { display: flex; align-items: center; }
 .lead { display: grid; gap: 6px; padding: 18px 20px; border-radius: var(--r-l); background: var(--card); color: var(--on-card); }
 .lead-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .lead h2 { font-size: clamp(1.7rem, 3vw, 2.35rem); line-height: 1.04; overflow-wrap: anywhere; }
+.lead.long h2 { font-size: 1.55rem; }
 .lead .icon-btn { flex: none; margin: -6px -10px 0 0; color: var(--on-card); background: none; }
 .lead p { margin: 0; font-size: 1.05rem; line-height: 1.4; font-weight: 500; overflow-wrap: anywhere; }
 .lead .lead-miss { display: flex; flex-wrap: wrap; gap: 0 26px; font: 600 1.05rem/1.5 var(--mono); letter-spacing: -.02em; }
@@ -514,7 +515,7 @@ main:has(> .ask) { display: flex; flex-direction: column; min-height: 100vh; min
   .today { padding-bottom: 30px; }
   .t-head h1 { font-size: clamp(2.7rem, 12.7vw, 3.5rem); }
   .lead { margin: 0 -8px; }
-  .lead h2 { font-size: 2.35rem; }
+  .lead:not(.long) h2 { font-size: 2.35rem; }
   .status-line { position: fixed; left: 0; right: 0; bottom: var(--tabbar-h); z-index: 19; display: flex; height: 30px; padding-right: 20px; background: var(--paper-2); color: var(--ink-2); font: 500 .87rem/30px var(--mono); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; }
   .status-line b { padding: 0 12px 0 20px; background: var(--paper-3); color: var(--ink); font-weight: 600; }
   .status-line span { padding-left: 12px; }
