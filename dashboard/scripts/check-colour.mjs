@@ -20,7 +20,7 @@ const pairs = [
   ["on-accent", "accent", 4.5], ["accent-ink", "accent-soft", 4.5], ["on-card", "card", 4.5], ["on-card-btn", "card-btn", 4.5],
   ["on-missing", "missing", 4.5], ["on-added", "added", 4.5], ["green", "green-soft", 4.5], ["ink", "green-soft", 4.5], ["ink", "bad-soft", 4.5], ["bad", "bad-soft", 4.5],
   ["on-green", "green", 4.5], ["on-bad", "bad", 4.5],
-  ["card-btn", "card", 3], ["mark-ring", "paper", 3], ["mark-car", "paper", 3],
+  ["card-btn", "card", 3], ["mark-snake", "paper", 3], ["mark-note", "paper", 3], ["mark-snake", "mark-moon", 3],
   ...on(["paper", "paper-2"], ["chart", "chart-low"], 3),
 ];
 

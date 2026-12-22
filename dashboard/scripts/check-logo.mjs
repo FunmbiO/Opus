@@ -16,29 +16,30 @@ const ok = (m) => { n += 1; console.log(`  ok  ${m}`); };
 const tmp = mkdtempSync(join(tmpdir(), "opus-logo-"));
 const run = spawnSync(process.execPath, [join(root, "scripts/make-logo.mjs")], { env: { ...process.env, OUT_DIR: tmp }, encoding: "utf8" });
 assert.equal(run.status, 0, run.stderr);
-for (const [fresh, committed] of [["logo.svg", "public/logo.svg"], ["favicon.svg", "public/favicon.svg"], ["omarkPaths.ts", "src/components/omarkPaths.ts"]]) {
-  assert.equal(readFileSync(join(tmp, fresh), "utf8"), readFileSync(join(root, committed), "utf8"),
-    `${committed} does not match make-logo.mjs. Run: node scripts/make-logo.mjs   (and do not edit generated files by hand)`);
+for (const f of ["public/logo.svg", "public/favicon.svg", "src/components/markPaths.ts", "src/opening/shapes.ts"]) {
+  assert.equal(readFileSync(join(tmp, f.replaceAll("/", "-")), "utf8"), readFileSync(join(root, f), "utf8"),
+    `${f} does not match make-logo.mjs. Run: node scripts/make-logo.mjs   (and do not edit generated files by hand)`);
 }
-ok("logo.svg, favicon.svg and omarkPaths.ts match the generator");
+ok("logo.svg, favicon.svg, markPaths.ts and the opening's shapes match the generator");
 
 // 2. the shapes are sane
-const ts = readFileSync(join(root, "src/components/omarkPaths.ts"), "utf8");
-const paths = [...ts.matchAll(/export const (RING_FULL|RING_BOLD|CAR_FULL|CAR_BOLD) = "([^"]+)"/g)];
-assert.equal(paths.length, 4, "expected four shapes: the ring and the car, each in a full and a bold version");
-for (const [, name, d] of paths) {
-  assert.ok(/^(M[\d. L-]+Z)+$/.test(d), `${name} has unexpected characters`);
+const shapes = JSON.parse(readFileSync(join(root, "scripts/mark/shapes.json"), "utf8"));
+for (const weight of ["full", "small"]) for (const part of ["snake", "eye", "note", "dot"]) {
+  const d = shapes[weight][part];
+  assert.ok(/^(M[\d. L-]+Z)+$/.test(d), `${weight} ${part} has unexpected characters`);
   const nums = d.match(/-?\d+(\.\d+)?/g).map(Number);
-  assert.ok(nums.length > 100 && nums.length % 2 === 0, `${name} has an odd number of coordinates`);
-  assert.ok(nums.every((x) => Number.isFinite(x) && x >= -1 && x <= 101), `${name} has a coordinate outside the drawing box`);
+  assert.ok(nums.length >= 8 && nums.length % 2 === 0, `${weight} ${part} has an odd number of coordinates`);
+  assert.ok(nums.every((x) => Number.isFinite(x) && x >= 0 && x <= 100), `${weight} ${part} has a coordinate outside the drawing box`);
 }
-assert.ok(/export const CLIP_X = \d+;/.test(ts) && /export const HALO = /.test(ts), "omarkPaths.ts is missing CLIP_X or HALO");
+const { sec, su, path } = shapes.opening;
+assert.ok(sec.length === su.length && sec.every((q) => q.length === 4) && path.length === 151, "the opening's slices and path do not line up");
+assert.ok(su.every((v, i) => i === 0 || v > su[i - 1]) && su[0] === 0 && su.at(-1) === 1, "the note's slices are out of order");
 for (const f of ["public/logo.svg", "public/favicon.svg"]) {
   const svg = readFileSync(join(root, f), "utf8");
-  assert.ok(svg.includes('id="o"') && svg.includes('id="v"') && svg.includes('href="#o"') && svg.includes('href="#v"'), `${f} is missing the ring or the car`);
-  assert.ok(!/<script|onload=|javascript:/i.test(svg), `${f} contains something that could run code`);
+  for (const id of ["note", "snake", "eye"]) assert.ok(svg.includes(`id="${id}"`), `${f} is missing the ${id}`);
+  assert.ok(!/<script|onload=|javascript:|href=/i.test(svg), `${f} contains something that could run code or load a file`);
 }
-ok("the four shapes are valid and stay inside the 0..100 box, and the SVG files are safe and complete");
+ok("both weights are valid and stay inside the 0..100 box, the opening's parts line up, and the SVG files are safe and complete");
 
 // 3. icons and launch screens exist at their stated sizes
 const size = (f) => {
