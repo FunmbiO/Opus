@@ -87,6 +87,14 @@ docker compose logs --tail 100 opus        # what happened
 docker compose restart opus
 ```
 
+**If an update seems to change nothing,** find out which half is old. These run on the server, in the Opus folder:
+```bash
+git fetch && git status -sb | head -1                      # must say main, with no "behind"
+docker compose ps opus                                     # "CREATED" must be minutes ago, not days
+docker compose up -d --build 2>&1 | tail -20               # a failed build leaves the old version running
+```
+If the server is current, the phone is holding an old copy: swipe Opus away in the app switcher and open it again. From this version on, an open Opus notices an update when you come back to it and loads it (or offers to, if you were in the middle of something).
+
 **If an update misbehaves, go back.** Database changes are only ever additions, and an older version opens a newer database without trouble (tested both ways on made-up data). `git log --oneline -5` shows the versions:
 ```bash
 git checkout <version> && docker compose up -d --build

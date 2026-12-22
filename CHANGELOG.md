@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+### Updates reach an open Opus
+- **Fixed:** an Opus left open on the phone kept running the old version after the server was updated, until it was fully closed. It now checks when you come back to it and loads the new version. If you were typing, in a chat or in a drawer, it offers a button instead. `npm run check:update`.
 ### Blood orange: a new look
 - **Dark by default, bright if you want it.** Near-black with one lit orange, and a bright version on blood orange paper. Every colour is in `dashboard/src/theme.css`, and each build checks that all of it is readable. `docs/design/opus-style.md`.
 - **Today** opens on one red card: the first thing that needs you, what is missing, and one button. The day in one line sits above the tabs.
