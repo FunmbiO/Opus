@@ -1,5 +1,15 @@
 // Makes Opus installable and quick to open. It never caches /api, so your data is always live.
-const CACHE = "opus-shell-v2";
+const CACHE = "opus-shell-v3";
+/** Enough for this version and the one before it. Older built files are dropped, so the cache cannot grow forever. */
+const KEEP = 48;
+
+// The copy is taken before the page starts reading the answer: a body can only be read once.
+async function keep(key, copy) {
+  const c = await caches.open(CACHE);
+  await c.put(key, copy);
+  const built = (await c.keys()).filter((r) => new URL(r.url).pathname.startsWith("/assets/"));
+  await Promise.all(built.slice(0, Math.max(0, built.length - KEEP)).map((r) => c.delete(r)));
+}
 
 self.addEventListener("install", (e) => { self.skipWaiting(); });
 
@@ -17,13 +27,13 @@ self.addEventListener("fetch", (e) => {
   // Pages: network first, so a new version shows up; fall back to the last one when offline.
   if (req.mode === "navigate") {
     e.respondWith(
-      fetch(req).then((res) => { caches.open(CACHE).then((c) => c.put("/", res.clone())); return res; }).catch(() => caches.match("/")),
+      fetch(req).then((res) => { if (res.ok) e.waitUntil(keep("/", res.clone()).catch(() => {})); return res; }).catch(() => caches.match("/")),
     );
     return;
   }
   // Built files have hashed names, so cache-first is safe.
   e.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((res) => { if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone())); return res; })),
+    caches.match(req).then((hit) => hit || fetch(req).then((res) => { if (res.ok) e.waitUntil(keep(req, res.clone()).catch(() => {})); return res; })),
   );
 });
 
