@@ -3,7 +3,7 @@ import { ago, cents, dayName, greeting, money, ymd } from "../format";
 import { Cursor } from "../components/Code";
 import { AttentionList, type AttentionActions } from "../components/AttentionList";
 import { Agenda } from "../components/Agenda";
-import { ProjectionChart } from "../components/OutlookChart";
+import { BlockChart } from "../components/OutlookChart";
 
 interface Props {
   s: State;
@@ -66,7 +66,7 @@ function MoneyGlance({ s, go, test }: { s: State; go: (tab: string) => void; tes
         <span className={`state st-${o.status}`}>{o.label}</span>
       </div>
       <p className="glance-say">{o.impact ?? o.headline.replace(/^You have room\. /, "")}</p>
-      <ProjectionChart o={o} days={30} small />
+      <BlockChart o={o} small />
       <div className="glance-btns"><button className="btn small" onClick={test}>Test a purchase</button><button className="textbtn" onClick={() => go("budget")}>Open Money</button></div>
     </section>
   );

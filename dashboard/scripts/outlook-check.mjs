@@ -31,13 +31,13 @@ async function run(name, ctxOpts) {
     want(!r.wide.length, `${where}: too wide: ${r.wide.join(", ")}`);
   };
   await page.goto(`${url}?embed=1`);
-  await page.waitForSelector(".glance .c-line", { timeout: 20000 });
+  await page.waitForSelector(".glance .b-free", { timeout: 20000 });
   const figure = (await page.locator(".glance .figure").innerText()).trim();
   await fits("Today");
 
   // Today and Money must show the same figure.
   await page.locator(".glance button", { hasText: "Open Money" }).click();
-  await page.waitForSelector(".outlook .c-line");
+  await page.waitForSelector(".outlook .b-free");
   want((await page.locator(".ol-lead h1").innerText()).startsWith(figure), "Today and Money disagree about what is free to spend");
   await fits("Outlook");
 
@@ -50,7 +50,21 @@ async function run(name, ctxOpts) {
   await page.mouse.move(2, 2);
   await chart.focus(); await page.keyboard.press("ArrowRight");
   want(/\$/.test((await chart.getAttribute("aria-valuetext")) ?? ""), "the chart says nothing to a screen reader");
-  want(await page.evaluate(() => [...document.querySelectorAll(".c-line")].every((l) => getComputedStyle(l).strokeDasharray !== "none")), "a projection is drawn as a solid line");
+  want(await page.evaluate(() => [...document.querySelectorAll(".c-line, .blocks path[class^=b-]")].every((l) => getComputedStyle(l).strokeDasharray !== "none")), "a projection is drawn as a solid line");
+
+  // One tap on a price answers in place of the figure, and "Nothing" puts it back.
+  for (const [k, n] of (await page.locator("#what-if .seg button").allInnerTexts()).entries()) {
+    if (k === 0) continue;
+    await page.locator("#what-if .seg button").nth(k).click();
+    await page.waitForFunction((t) => { const e = document.querySelector(".said"); return e.innerText.includes(`buy ${t},`) && e.querySelector("b"); }, n);
+    const ok = (await page.locator(".said b").innerText()) === "ok", big = await page.locator(".ol-lead h1").innerText();
+    want(ok ? /^\$/.test(big) && big !== figure : !/^\$/.test(big), `buying ${n} says ${big}`);
+    want(ok === ((await page.locator(".ol-top .b-under").count()) === 0), `buying ${n}: the blocks and the answer disagree`);
+    await fits(`buying ${n}`);
+    if (out) await page.screenshot({ path: `${out}/${name}-quick-${k}.png` });
+  }
+  await page.locator("#what-if .seg button").first().click();
+  want((await page.locator(".ol-lead h1").innerText()) === figure, "taking the purchase away does not bring the figure back");
   for (const r of ["90 days", "1 year"]) { await page.locator(".outlook .seg button", { hasText: r }).click(); await page.waitForTimeout(150); await fits(r); }
   want((await page.locator(".paths tbody tr").count()) >= 3, "the 3, 6 and 12 month table is missing");
 
@@ -68,9 +82,9 @@ async function run(name, ctxOpts) {
   await fits("a tested purchase");
   if (out) await page.locator("#what-if").screenshot({ path: `${out}/${name}-buy.png` });
 
-  await page.locator("#what-if .seg button", { hasText: "late" }).click();
-  await page.locator(".choices button").nth(1).click();
-  const late = await page.locator(".osim-res p").first().innerText();
+  await page.locator("#late summary").click();
+  await page.locator("#late .choices button").nth(1).click();
+  const late = await page.locator("#late .osim-res p").first().innerText();
   await fits("a late pay");
 
   await page.locator("summary", { hasText: "How Opus worked" }).click();

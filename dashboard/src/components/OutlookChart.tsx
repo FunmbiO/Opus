@@ -28,7 +28,8 @@ function scale(lo: number, hi: number): number[] {
   return out;
 }
 
-function Projection({ points, label, limit, ticks, tickText, marks = [], height, dayText, small }: ChartProps) {
+/** Point at a chart, drag along it, or use the arrow keys: `on` is the day you are on. `at` turns a position into 0..1. */
+function useScrub(end: number, at: (px: number, w: number) => number) {
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
   const [on, setOn] = useState<number | null>(null);
@@ -38,6 +39,25 @@ function Projection({ points, label, limit, ticks, tickText, marks = [], height,
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const inside = (k: number) => Math.max(0, Math.min(end, k));
+  const move = (e: React.PointerEvent) => setOn(inside(Math.round(at(e.clientX - box.current!.getBoundingClientRect().left, w) * end)));
+  const off = () => setOn(null);
+  const key = (e: React.KeyboardEvent) => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    setOn((k) => inside((k ?? 0) + d));
+  };
+  const hands = {
+    ref: box, tabIndex: 0, role: "slider", "aria-valuemin": 0, "aria-valuemax": end, "aria-valuenow": on ?? 0,
+    onPointerMove: move, onPointerDown: move, onPointerLeave: off, onPointerCancel: off, onKeyDown: key, onBlur: off,
+  };
+  return { w, on, hands };
+}
+
+function Projection({ points, label, limit, ticks, tickText, marks = [], height, dayText, small }: ChartProps) {
+  const left = small ? 6 : 54, right = 8, top = 10, bottom = 24;
+  const { w, on, hands } = useScrub(points.length - 1, (px, w) => (px - left) / (w - left - right));
 
   const ys = useMemo(() => {
     const vs = points.flatMap((p) => [p.v, p.lo ?? p.v, p.hi ?? p.v]);
@@ -46,7 +66,6 @@ function Projection({ points, label, limit, ticks, tickText, marks = [], height,
     return small ? [lo - room, hi + room] : scale(Math.min(lo, 0), hi);
   }, [points, limit, small]);
   const y0 = ys[0]!, y1 = ys[ys.length - 1]!, end = points.length - 1;
-  const left = small ? 6 : 54, right = 8, top = 10, bottom = 24;
   const x = (k: number) => left + (k / Math.max(1, end)) * (w - left - right);
   const y = (v: number) => top + (1 - (v - y0) / (y1 - y0 || 1)) * (height - top - bottom);
   const at = (k: number, v: number) => `${x(k).toFixed(1)} ${y(v).toFixed(1)}`;
@@ -59,23 +78,11 @@ function Projection({ points, label, limit, ticks, tickText, marks = [], height,
   const third = Math.ceil(points.length / 3), clearRight = !limit || room(points.length - third, points.length) >= room(0, third);
   const indexOf = (d: string) => points.findIndex((p) => p.date === d);
 
-  const move = (e: React.PointerEvent) => {
-    const px = e.clientX - box.current!.getBoundingClientRect().left - left;
-    setOn(Math.max(0, Math.min(end, Math.round((px / (w - left - right)) * end))));
-  };
-  const key = (e: React.KeyboardEvent) => {
-    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!d) return;
-    e.preventDefault();
-    setOn((k) => Math.max(0, Math.min(end, (k ?? 0) + d)));
-  };
   const p = on === null ? null : points[on]!;
   const said = p ?? points[0]!;
 
   return (
-    <div className="chart" ref={box} style={{ height }} tabIndex={0} role="slider" aria-label={label} aria-valuemin={0} aria-valuemax={end} aria-valuenow={on ?? 0}
-      aria-valuetext={`${dayText(said.date)}: ${cents(said.v, true)}`}
-      onPointerMove={move} onPointerDown={move} onPointerLeave={() => setOn(null)} onPointerCancel={() => setOn(null)} onKeyDown={key} onBlur={() => setOn(null)}>
+    <div className="chart" style={{ height }} aria-label={label} aria-valuetext={`${dayText(said.date)}: ${cents(said.v, true)}`} {...hands}>
       {w > 0 && (
         <svg width={w} height={height} aria-hidden="true">
           {!small && ys.map((v) => (
@@ -104,6 +111,55 @@ function Projection({ points, label, limit, ticks, tickText, marks = [], height,
           {p.lo !== undefined && p.lo !== p.hi && <span>{cents(p.lo, true)} to {cents(p.hi!, true)}</span>}
         </div>
       )}
+    </div>
+  );
+}
+
+const BLOCKS = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10_000, 25_000, 50_000, 100_000].map((d) => d * 100);
+const TALLEST = 21;
+
+/**
+ * The next 30 days, one column a day, built from blocks of money: count them and you know the balance. The dim blocks at
+ * the bottom are the minimum you keep. `less` takes a purchase made today off every day, which is exactly what buying
+ * from chequing does.
+ */
+export function BlockChart({ o, less = 0, small }: { o: OutlookData; less?: number; small?: boolean }) {
+  const all = o.series.slice(0, 30), points = all.map((p) => ({ date: p.date, v: p.expected - less }));
+  const { w, on, hands } = useScrub(points.length - 1, (px, w) => px / w);
+  if (points.length < 2) return null;
+  // The block size comes from the balances before the purchase, so testing one never changes the scale.
+  const high = Math.max(...all.map((p) => p.expected), 0), deep = Math.max(0, -Math.min(...points.map((p) => p.v)));
+  const block = BLOCKS.find((b) => Math.max(high, deep) / b <= TALLEST) ?? Math.max(high, deep) / TALLEST;
+  const min = o.minBalanceSet ? o.minBalance : 0, kept = Math.round(min / block);
+  const count = (v: number) => (v === 0 ? 0 : Math.max(1, Math.floor(Math.abs(v) / block)));
+  const up = Math.max(...all.map((p) => count(Math.max(0, p.expected)))), down = Math.min(TALLEST, count(deep));
+  const size = small ? 4 : 5, step = size + 2, top = small ? 4 : 24, base = top + up * step, height = base + down * step + 28;
+  const pitch = w / points.length, x = (k: number) => (k + 0.5) * pitch;
+  const col = (k: number, from: number, to: number) => (to === from ? "" : `M${x(k).toFixed(1)} ${base - from * step}V${base - to * step}`);
+  const low = points.reduce((a, p, k) => (p.v < points[a]!.v ? k : a), 0);
+  const d = { kept: "", free: "", low: "", under: "", on: "" };
+  points.forEach((p, k) => {
+    const n = count(p.v), under = p.v < min || p.v < 0;
+    if (k === on) d.on += col(k, 0, p.v < 0 ? -Math.min(n, down) : n);
+    else if (under) d.under += col(k, 0, p.v < 0 ? -Math.min(n, down) : n);
+    else { const floor = Math.min(kept, n); d.kept += col(k, 0, floor); d[k === low ? "low" : "free"] += col(k, floor, n); }
+  });
+  const p = on === null ? null : points[on]!, said = p ?? points[0]!, paydays = new Set((o.paydays ?? []).map((q) => q.date));
+  const bad = points[low]!.v < min || points[low]!.v < 0, lowX = Math.max(small ? 62 : 100, Math.min(w - 54, x(low)));
+  return (
+    <div className={small ? "chart blocks small" : "chart blocks"} style={{ height }} {...hands}
+      aria-label={`Chequing for each of the next ${points.length} days, one block for every ${cents(block, true)}. Lowest: ${cents(points[low]!.v, true)} on ${short(points[low]!.date)}.${min > 0 ? ` You keep at least ${cents(min, true)}.` : ""}`}
+      aria-valuetext={`${said.date === o.today ? "Today" : short(said.date)}: ${cents(said.v, true)}`}>
+      {w > 0 && (
+        <svg width={w} height={height} aria-hidden="true" strokeWidth={(pitch * 0.76).toFixed(1)} strokeDasharray={`${size} 2`}>
+          {(["kept", "free", "under", "low", "on"] as const).map((k) => d[k] && <path key={k} className={`b-${k}`} d={d[k]} />)}
+          {down === 0 && points.map((q, k) => paydays.has(q.date) && <path key={q.date} className="c-pay" d={`M${x(k)} ${base + 3}l4 6h-8z`} />)}
+          {!small && <text className="b-text" x={w} y="13" textAnchor="end">1 block = {compact(block)}</text>}
+          <text className="b-text" x="0" y={height - 3}>today</text>
+          <text className={bad ? "b-text bad" : "b-text strong"} x={lowX} y={height - 3} textAnchor="middle">{cents(points[low]!.v, true)} {short(points[low]!.date)}</text>
+        </svg>
+      )}
+      {p && on !== null && <div className="c-tip" style={{ left: Math.max(0, Math.min(w - 132, x(on) - 66)) }}><b>{cents(p.v, true)}</b><span>{p.date === o.today ? "Today" : short(p.date)}{paydays.has(p.date) ? ", payday" : ""}</span></div>}
     </div>
   );
 }
