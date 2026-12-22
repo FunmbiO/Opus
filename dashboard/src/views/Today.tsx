@@ -1,5 +1,6 @@
 import type { State } from "../types";
-import { ago, cents, clock, dayName, greeting, money, ymd } from "../format";
+import { ago, cents, dayName, greeting, money, ymd } from "../format";
+import { Cursor } from "../components/Code";
 import { AttentionList, type AttentionActions } from "../components/AttentionList";
 import { Agenda } from "../components/Agenda";
 import { ProjectionChart } from "../components/OutlookChart";
@@ -24,14 +25,13 @@ export function Today({ s, a, testPurchase, runTriage, sorting, cancelReminder }
   return (
     <div className="view today">
       <header className="t-head">
-        <p className="t-date">{new Date(s.now).toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })}</p>
-        <h1>{greeting(s.now)}, {s.user}. <span>{act === 0 ? "Nothing needs you right now." : `${WORDS[act] ?? `${act} things`} need${act === 1 ? "s" : ""} you.`}</span></h1>
-        {next && <p className="t-next">Next: {next.title}, {next.date === today ? "" : `${dayName(next.date, s.now).replace("Tomorrow", "tomorrow")} at `}{clock(next.time!)}{next.detail ? ` · ${next.detail}` : ""}</p>}
+        <p className="eyebrow">{new Date(s.now).toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })}</p>
+        <h1>{greeting(s.now).replace("Good m", "M").replace("Good a", "A").replace("Good e", "E")}, {s.user}. <span>{act === 0 ? "Nothing needs you." : `${WORDS[act] ?? `${act} things`} need${act === 1 ? "s" : ""} you.`}<Cursor /></span></h1>
       </header>
 
       <div className="t-grid">
         <div className="t-main">
-          <AttentionList s={s} a={a} />
+          <AttentionList s={s} a={a} next={next && { title: next.title, day: dayName(next.date, s.now).replace(/^To/, "to"), time: next.time!, detail: next.detail }} />
           {brief && (
             <details className="t-brief">
               <summary><b>{BRIEF[brief.kind]}</b><small>{s.mode === "demo" ? "sample" : ago(brief.ts, s.now)}</small></summary>
@@ -50,6 +50,7 @@ export function Today({ s, a, testPurchase, runTriage, sorting, cancelReminder }
         {sorted} email{sorted === 1 ? "" : "s"} sorted in the last day.{" "}
         <button className="textbtn" onClick={runTriage} disabled={sorting || s.mode === "demo"}>{sorting ? "Sorting…" : "Sort new mail now"}</button>
       </p>
+      <StatusLine s={s} act={act} />
     </div>
   );
 }
@@ -84,5 +85,17 @@ function MoneyGlance({ s, go, test }: { s: State; go: (tab: string) => void; tes
       </p>
       <div className="glance-btns"><button className="textbtn" onClick={() => go("budget")}>Open Money</button></div>
     </section>
+  );
+}
+
+/** The day in one line, at the bottom of the screen on a phone. It says what the page says, so it is not read out twice. */
+function StatusLine({ s, act }: { s: State; act: number }) {
+  const o = s.outlook, pay = s.pay.configured ? s.pay.next : null;
+  return (
+    <div className="status-line" aria-hidden="true">
+      <b>{act} waiting</b>
+      {o?.available && <span>{cents(o.safeToday, true)} free</span>}
+      {pay && <span>{pay.today ? "payday" : pay.days === 1 ? "payday tomorrow" : `payday in ${pay.days} days`}</span>}
+    </div>
   );
 }
