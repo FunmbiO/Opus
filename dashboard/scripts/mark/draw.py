@@ -341,12 +341,12 @@ def mark(look, n, gap, dot=(178, 122), **carries):
     tidy = lambda g: unary_union([q for q in polygons(g) if q.area > 1.2])
     x, y = dot
     diamond = Polygon([(x, y - 12.5), (x + 10, y), (x, y + 12.5), (x - 10, y)])
-    parts = dict(note=p, dot=diamond, snake=[tidy(tail), tidy(front)], eye=s["eye"])
-    b = unary_union([p, diamond, *parts["snake"], s["eye"]]).bounds
+    parts = dict(note=p, dot=diamond, snake=unary_union([tidy(tail), tidy(front)]), eye=s["eye"])
+    b = unary_union([p, diamond, parts["snake"], s["eye"]]).bounds
     z = 94 / max(b[2] - b[0], b[3] - b[1])
     ox, oy = 50 - (b[0] + b[2]) / 2 * z, 50 - (b[1] + b[3]) / 2 * z
     fit = lambda g: path(affinity.affine_transform(g, [z, 0, 0, z, ox, oy]))
-    return {**{k: "".join(fit(g) for g in v) if isinstance(v, list) else fit(v) for k, v in parts.items()}, "fit": [round(z, 5), round(ox, 4), round(oy, 4)]}
+    return {**{k: fit(v) for k, v in parts.items()}, "fit": [round(z, 5), round(ox, 4), round(oy, 4)]}
 
 
 def opening():
