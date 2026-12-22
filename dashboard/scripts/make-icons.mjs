@@ -1,11 +1,13 @@
-// Regenerates the app icons and the iPhone launch screens from public/logo.svg. Needs Playwright installed (it is a dev tool, not a dependency).
+// Regenerates the app icons and the iPhone launch screens. Needs Playwright installed (it is a dev tool, not a dependency).
 //   node scripts/make-icons.mjs
+// Icons are the small weight of the mark from scripts/mark/shapes.json: the inscription would blur on a home screen.
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { createServer } from "vite";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
-const inner = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url), "utf8").replace(/<svg[^>]*>|<\/svg>|<rect[^>]*\/>/g, "");
-const mark = inner("logo.svg");
+const { small } = JSON.parse(readFileSync(new URL("./mark/shapes.json", import.meta.url), "utf8"));
+const mark = `<g fill-rule="evenodd"><path fill="#ffa53d" d="${small.note}${small.dot}"/><path fill="#ffe6e6" d="${small.snake}"/><path fill="#ffa53d" d="${small.eye}"/></g>`;
 
 // Android "maskable" icons are cropped to a circle or squircle, so the mark stays inside the central 60%.
 const jobs = [
@@ -29,6 +31,10 @@ for (const j of jobs) {
 await browser.close();
 
 // iPhone launch screens: shown while the home-screen app starts. One per common screen size (CSS px, pixel ratio).
+// Only the light, exactly where the opening animation picks it up, so the one runs into the other.
+const vite = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
+const { lightAtRest } = await vite.ssrLoadModule("/src/opening/film.ts");
+await vite.close();
 const phones = [
   { w: 440, h: 956, r: 3 }, // 16 Pro Max, 17 Pro Max
   { w: 402, h: 874, r: 3 }, // 16 Pro, 17, 17 Pro
@@ -43,12 +49,8 @@ mkdirSync(new URL("../public/splash/", import.meta.url), { recursive: true });
 const b2 = await chromium.launch();
 for (const d of phones) {
   const page = await b2.newPage({ viewport: { width: d.w, height: d.h }, deviceScaleFactor: d.r });
-  const m = Math.round(Math.min(d.w, d.h) * 0.46);
-  await page.setContent(
-    `<body style="margin:0;background:#140608;width:${d.w}px;height:${d.h}px;display:grid;place-items:center;` +
-    `">` +
-    `<svg viewBox="0 0 100 100" width="${m}" height="${m}" style="margin-top:-4vh">${mark}</svg></body>`,
-  );
+  const { x, y, r } = lightAtRest(d.w, d.h);
+  await page.setContent(`<body style="margin:0;background:#140608"><svg width="${d.w}" height="${d.h}" style="display:block"><circle cx="${x}" cy="${y}" r="${r}" fill="#ffa53d"/></svg></body>`);
   const name = `${d.w * d.r}x${d.h * d.r}.png`;
   await page.screenshot({ path: new URL(`../public/splash/${name}`, import.meta.url).pathname });
   await page.close();
