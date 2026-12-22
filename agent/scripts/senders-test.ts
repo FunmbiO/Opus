@@ -148,4 +148,15 @@ console.log("Sender learning");
   ok("a sender you ruled out is filed like their last email, with no model call and no draft");
 }
 
+{
+  // The schedule and the button at the same moment: one read of the inbox, one bill, one draft.
+  reset();
+  const { mb } = box([thread("j1", "Someone New <new@people.example>", "Question")]);
+  const deps = { mailbox: mb, llm: llm({ category: "personal", needs_reply: false }) };
+  const [a, b] = await Promise.all([runTriage(deps), runTriage(deps)]);
+  assert.equal(modelCalls, 1); assert.deepEqual(a, b);
+  await runTriage(deps); assert.equal(modelCalls, 1, "it can run again afterwards, and does not sort the same email twice");
+  ok("two requests to sort mail at once share one run");
+}
+
 console.log(`\nsender tests passed (${n} groups)`);

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { cleanHeader, cleanRecipients } from "./mailsafe.js";
 import { listAccounts } from "./accounts.js";
 import { fmt, STATUS_LABEL } from "./outlook.js";
@@ -19,6 +20,9 @@ import { agendaText } from "./calendar.js";
 import { ACTION_KINDS, ActionError, performUndoable, prepare } from "./actions.js";
 import { isAuto } from "./autoapply.js";
 import { addNote, updateNote } from "./notes.js";
+
+/** Never built from how many there are: two made in the same moment, or after one is removed, would share a name. */
+const approvalId = () => `ap-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
 
 /**
  * The complete list of things the agent can do. If a capability is not in
@@ -624,7 +628,7 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     const payload = JSON.stringify(p.payload);
     if (get("SELECT id FROM approvals WHERE status = 'pending' AND kind = ? AND payload = ?", p.kind, payload)) return { output: "That is already waiting in the approval queue." };
     if ((get<{ n: number }>("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND payload IS NOT NULL")?.n ?? 0) >= 15) return { output: "There are already 15 changes waiting for the user. Ask them to go through those first.", isError: true };
-    const id = `ap-${Date.now().toString(36)}-${all("SELECT id FROM approvals").length}`;
+    const id = approvalId();
     // You asked for it in your own words, and Opus has read nothing from outside during this answer: do it now. Otherwise it waits for your tap.
     const wanted = isAuto(p.kind);
     if (wanted && !ctx.state?.tainted) {
@@ -649,7 +653,7 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     if (subscriptionId && get("SELECT id FROM approvals WHERE subscription_id = ? AND status = 'pending'", subscriptionId)) {
       return { output: "There is already a pending suggestion for this subscription." };
     }
-    const id = `ap-${Date.now().toString(36)}-${all("SELECT id FROM approvals").length}`;
+    const id = approvalId();
     run(
       "INSERT INTO approvals (id, kind, title, reason, subscription_id, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)",
       id, str(input.kind) || "other", title, str(input.reason, 500), subscriptionId, nowIso(),

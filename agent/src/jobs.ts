@@ -79,7 +79,23 @@ export async function triageWithModel(deps: Deps, t: ThreadSummary, history?: un
   return { category, needsReply: Boolean(input.needs_reply), reason: String(input.reason ?? "").slice(0, 200) };
 }
 
-export async function runTriage(deps: Deps, opts: { days?: number } = {}): Promise<{ sorted: number; byModel: number; drafts: number }> {
+interface Sorted { sorted: number; byModel: number; drafts: number }
+let sorting: { wide: boolean; work: Promise<Sorted> } | null = null;
+/**
+ * Sorts new mail. The schedule and your button can ask at the same moment, and the same email must not be read, paid for
+ * and drafted twice, so a second request joins the one already running. A wider sweep waits its turn instead.
+ */
+export async function runTriage(deps: Deps, opts: { days?: number } = {}): Promise<Sorted> {
+  while (sorting) {
+    if (sorting.wide || !opts.days) return sorting.work;
+    await sorting.work.catch(() => undefined);
+  }
+  const work = sortMail(deps, opts).finally(() => { sorting = null; });
+  sorting = { wide: !!opts.days, work };
+  return work;
+}
+
+async function sortMail(deps: Deps, opts: { days?: number }): Promise<Sorted> {
   if (await blockedByBudget("triage")) return { sorted: 0, byModel: 0, drafts: 0 };
 
   // A wider sweep (for example 30 days) catches inquiries that arrived while Opus was off.
