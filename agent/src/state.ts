@@ -45,15 +45,19 @@ interface InqRow {
   phase: string | null; deliver_by: string | null;
 }
 
+interface DraftRow { id: number; thread_id: string; subject: string; body: string; view_url: string | null }
+
 function buildClients() {
   const settings = getSettings();
+  // Every client's newest draft in one read, oldest first so the newest wins.
+  const drafts = new Map(all<DraftRow>("SELECT id, thread_id, subject, body, view_url FROM drafts WHERE thread_id IN (SELECT thread_id FROM inquiries WHERE thread_id IS NOT NULL) ORDER BY id").map((d) => [d.thread_id, d]));
   const contracts = new Map(all<Parameters<typeof rowToContract>[0] & { inquiry_id: number }>("SELECT * FROM contracts ORDER BY id DESC").map((c) => [c.inquiry_id, c]));
   return all<InqRow>("SELECT * FROM inquiries ORDER BY created_at DESC LIMIT 100").map((i) => {
     const cRow = contracts.get(i.id);
     const contract = cRow ? rowToContract(cRow) : null;
     const draft = i.thread_id
-      ? get<{ id: number; subject: string; body: string; view_url: string | null }>("SELECT id, subject, body, view_url FROM drafts WHERE thread_id = ? ORDER BY id DESC", i.thread_id)
-      : get<{ id: number; subject: string; body: string; view_url: string | null }>("SELECT id, subject, body, view_url FROM drafts WHERE lower(sender) = lower(?) ORDER BY id DESC", i.email);
+      ? drafts.get(i.thread_id)
+      : get<DraftRow>("SELECT id, thread_id, subject, body, view_url FROM drafts WHERE lower(sender) = lower(?) ORDER BY id DESC", i.email);
     const stage = i.outcome ?? (contract?.status === "sent" ? "sent" : contract ? "contract" : draft ? "replied" : "new");
     return {
       id: i.id, source: i.source, name: i.name, email: i.email, phone: i.phone, service: i.service, eventDate: i.event_date, venue: i.venue,
