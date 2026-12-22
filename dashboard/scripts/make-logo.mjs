@@ -1,116 +1,42 @@
-// Draws the Opus mark: a fine open ring with the Opus car driving through the gap.
+// Writes the logo files and the shapes the app draws with, from scripts/mark/shapes.json.
 //
-//   node scripts/make-logo.mjs                  writes src/components/omarkPaths.ts, public/logo.svg, public/favicon.svg
-//   OUT_DIR=/some/folder node scripts/make-logo.mjs    writes there instead (for previewing)
+//   node scripts/make-logo.mjs                         writes public/logo.svg, public/favicon.svg, src/components/markPaths.ts
+//                                                      and src/opening/shapes.ts
+//   OUT_DIR=/some/folder node scripts/make-logo.mjs    writes there instead (for previewing, and for npm run check:logo)
 //
-// The ring is a pen line that swells from a hairline to its fullest at the lower left and thins out again, leaving a gap
-// at the upper right. The car is the Opus car outline from src/components/CarMark.tsx, turned slightly, scaled to fit,
-// and simplified so the files stay small. The car passes in front of the ring's thin side and behind its thick left
-// stroke, so it reads as driving through. Everything is in a 0..100 box. Tweak the numbers below and rerun.
+// The drawing itself is scripts/mark/draw.py. This only colours it and puts it where it is needed, so it runs without Python.
+// The mark comes in two weights: "full" carries the inscription, "small" has a plain, heavier snake that still reads at 16px.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-const rad = (d) => (d * Math.PI) / 180;
-const f = (n) => (Math.round(n * 10) / 10).toString();
+const { full, small, opening } = JSON.parse(readFileSync(new URL("./mark/shapes.json", import.meta.url), "utf8"));
+const COLOURS = { snake: "#ffe6e6", note: "#ffa53d", ground: "#140608" }; // the dark theme's --mark-snake, --mark-note and --paper in src/theme.css
 
-// ---------------------------------------------------------------- the ring
-const RING = {
-  cx: 50, cy: 50, rx: 34, ry: 38,   // size of the ring
-  from: -40, sweep: 336,            // where the pen starts (degrees) and how far it goes round; the rest is the gap
-  hair: 0.7, swell: 3.4, curve: 0.7,// thinnest line, how much it swells, and the shape of the swelling
-  steps: 300,
-};
-// the heavier version for small sizes (nav, favicon), where a hairline would vanish
-const RING_BOLD = { ...RING, hair: 1.9, swell: 6.4, curve: 0.65 };
-
-function ribbon(centre, widthAt) {
-  const left = [], right = [];
-  for (let i = 0; i < centre.length; i++) {
-    const p = centre[i], q = centre[Math.min(centre.length - 1, i + 1)], o = centre[Math.max(0, i - 1)];
-    let tx = q[0] - o[0], ty = q[1] - o[1];
-    const len = Math.hypot(tx, ty) || 1; tx /= len; ty /= len;
-    const w = widthAt(i / (centre.length - 1)) / 2;
-    left.push([p[0] - ty * w, p[1] + tx * w]);
-    right.push([p[0] + ty * w, p[1] - tx * w]);
-  }
-  return [...left, ...right.reverse()];
-}
-const toPath = (pts) => "M" + pts.map(([x, y]) => `${f(x)} ${f(y)}`).join("L") + "Z";
-
-function ring(R) {
-  const centre = Array.from({ length: R.steps }, (_, i) => {
-    const a = rad(R.from - (i / (R.steps - 1)) * R.sweep);
-    return [R.cx + R.rx * Math.cos(a), R.cy + R.ry * Math.sin(a)];
-  });
-  return toPath(ribbon(centre, (t) => R.hair + R.swell * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.04 + 0.01)), R.curve)));
-}
-
-// ---------------------------------------------------------------- the car
-const CAR = { x: 50, y: 60, scale: 0.172, rot: -8, simplify: 0.045 };
-const carSrc = readFileSync(new URL("../src/components/CarMark.tsx", import.meta.url), "utf8");
-const carData = (name) => new RegExp(`const ${name} = "([^"]+)"`).exec(carSrc)[1];
-
-/** Ramer-Douglas-Peucker: drops points that lie within eps of the line between their neighbours. */
-function simplify(pts, eps) {
-  if (pts.length < 3) return pts;
-  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
-  const stack = [[0, pts.length - 1]];
-  while (stack.length) {
-    const [a, b] = stack.pop();
-    let worst = -1, at = -1;
-    const [ax, ay] = pts[a], [bx, by] = pts[b], dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
-    for (let i = a + 1; i < b; i++) {
-      const d = Math.abs((pts[i][0] - ax) * dy - (pts[i][1] - ay) * dx) / len;
-      if (d > worst) { worst = d; at = i; }
-    }
-    if (worst > eps) { keep[at] = 1; stack.push([a, at], [at, b]); }
-  }
-  return pts.filter((_, i) => keep[i]);
-}
-
-function car(name) {
-  const subs = carData(name).split("M").slice(1).map((s) => s.replace("Z", "").split("L").map((p) => p.trim().split(/\s+/).map(Number)));
-  const all = subs.flat();
-  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const c = Math.cos(rad(CAR.rot)), s = Math.sin(rad(CAR.rot));
-  const place = ([x, y]) => { const px = (x - cx) * CAR.scale, py = (y - cy) * CAR.scale; return [CAR.x + px * c - py * s, CAR.y + px * s + py * c]; };
-  return subs.map((sub) => toPath(simplify(sub.map(place), CAR.simplify))).join("");
-}
-
-// ---------------------------------------------------------------- colours and the weave
-const COLOURS = { ring: "#ffe6e6", car: "#ffa53d", ground: "#140608" }; // the dark theme's --ink, --accent and --paper in src/theme.css
-const CLIP_X = 33;   // left of this the ring is redrawn over the car, so the car passes behind the thick stroke
-const HALO = { full: 1.2, bold: 1.6 }; // the car's dark edge, which keeps it distinct where it crosses the ring
-
-const O = ring(RING), OB = ring(RING_BOLD);
-const CF = car("FULL"), CB = car("BOLD");
-
-/** The whole mark as SVG. Shapes are defined once and reused, so the files stay small. */
-const mark = (ringD, carD, halo) =>
-  `<defs><clipPath id="l"><rect x="0" y="0" width="${CLIP_X}" height="100"/></clipPath>` +
-  `<path id="o" d="${ringD}"/><path id="v" d="${carD}"/></defs>` +
-  `<use href="#o" fill="${COLOURS.ring}"/>` +
-  `<use href="#v" fill="${COLOURS.ground}" stroke="${COLOURS.ground}" stroke-width="${halo}" stroke-linejoin="round"/>` +
-  `<use href="#v" fill="${COLOURS.car}"/>` +
-  `<use href="#o" fill="${COLOURS.ring}" clip-path="url(#l)"/>`;
+const mark = (m) =>
+  `<g fill-rule="evenodd"><path id="note" fill="${COLOURS.note}" d="${m.note}${m.dot}"/>` +
+  `<path id="snake" fill="${COLOURS.snake}" d="${m.snake}"/><path id="eye" fill="${COLOURS.note}" d="${m.eye}"/></g>`;
+const svg = (inside) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${inside}</svg>\n`;
 
 const dir = process.env.OUT_DIR ?? new URL("..", import.meta.url).pathname;
-const at = (p) => (process.env.OUT_DIR ? `${dir}/${p.split("/").pop()}` : `${dir}${p}`);
+const at = (p) => (process.env.OUT_DIR ? `${dir}/${p.replaceAll("/", "-")}` : `${dir}${p}`);
 if (process.env.OUT_DIR) mkdirSync(dir, { recursive: true });
+else mkdirSync(at("src/opening"), { recursive: true });
 
-writeFileSync(at("public/logo.svg"), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${mark(O, CF, HALO.full)}</svg>\n`);
-writeFileSync(at("public/favicon.svg"), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="${COLOURS.ground}"/>${mark(OB, CB, HALO.bold)}</svg>\n`);
-writeFileSync(at("src/components/omarkPaths.ts"), `/**
- * Shape data for the Opus mark, shared by the SVG mark and the canvas orbit. Coordinates are in a 0..100 box.
- * GENERATED by scripts/make-logo.mjs. Change the numbers there, not here.
- */
-export const RING_FULL = "${O}";
-export const RING_BOLD = "${OB}";
-export const CAR_FULL = "${CF}";
-export const CAR_BOLD = "${CB}";
-/** The car's dark edge, in drawing units, for the full and the bold version. */
-export const HALO = ${JSON.stringify(HALO)} as const;
-/** Left of this x, the ring is drawn again over the car, so the car passes behind the thick left stroke. */
-export const CLIP_X = ${CLIP_X};
+const note = " * GENERATED by scripts/make-logo.mjs from scripts/mark/shapes.json. Change the drawing there, not here.\n */\n";
+const paths = ({ snake, eye, note, dot }) => JSON.stringify({ snake, eye, note, dot });
+
+writeFileSync(at("public/logo.svg"), svg(mark(full)));
+// The browser tab: the small weight on a rounded tile, with a little air round it.
+writeFileSync(at("public/favicon.svg"), svg(`<rect width="100" height="100" rx="22" fill="${COLOURS.ground}"/><g transform="translate(9 9) scale(.82)">${mark(small)}</g>`));
+writeFileSync(at("src/components/markPaths.ts"), `/**
+ * The Opus mark in a 0..100 box, in two weights.
+${note}export type MarkPaths = { snake: string; eye: string; note: string; dot: string };
+export const FULL: MarkPaths = ${paths(full)};
+export const SMALL: MarkPaths = ${paths(small)};
+/** How FULL was fitted into its box, [scale, x, y], so the word can put it back at the size of its letters. */
+export const FIT = ${JSON.stringify(full.fit)} as const;
 `);
-console.log(`wrote the mark: ring ${O.length} + car ${CF.length} chars (full), ${OB.length} + ${CB.length} (bold), to ${dir}`);
+writeFileSync(at("src/opening/shapes.ts"), `/**
+ * Everything the opening animation draws, in its own units. What each part is: src/opening/film.ts.
+${note}export const SHAPES = ${JSON.stringify(opening)};
+`);
+console.log(`wrote the mark (${full.snake.length} and ${small.snake.length} characters of snake) and the opening's shapes to ${dir}`);
