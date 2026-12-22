@@ -2,8 +2,8 @@
  * The shared look: colours, type, buttons, sections, menus and drawers. Rules for a single page live in styles.css.
  *
  * How it is meant to feel: one flat surface, hairlines instead of boxes, one gold accent. Gold means "this is the thing to
- * press" or "this is you, here". Green and red are only ever about money or safety. Wide Archivo is for titles and
- * figures, Geist for everything you read.
+ * press" or "this is you, here". Green and red are only ever about money or safety. Bricolage Grotesque is for titles
+ * and figures, Geist for everything you read, Geist Mono for dates, amounts and other small facts.
  */
 :root {
   color-scheme: light;
@@ -14,9 +14,9 @@
   --green: #0e5a43; --green-soft: #dfece6; --on-green: #ffffff; --bad: #b32a18; --bad-soft: #f8e1dc; --on-bad: #ffffff;
   --teal: #20646c; --violet: #5f4b8b;
   --c-jaded: #b4904e; --c-school: #0e5a43; --c-bills: #131311; --c-personal: #8f8c82; --c-junk: #cfcbbf;
-  --display: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --body: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
   --r-s: 6px; --r: 10px; --r-l: 16px;
   --ease: cubic-bezier(.2, .8, .2, 1);
   --tabbar-h: 0px;
@@ -45,8 +45,9 @@
 }
 
 /* ---- type and basics ---- */
-/* Served by Opus itself: nothing outside is asked for, and they work offline. Both are under the SIL Open Font License (fonts/). */
-@font-face { font-family: "Archivo"; src: url("./fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+/* Served by Opus itself: nothing outside is asked for, and they work offline. All are under the SIL Open Font License (fonts/). */
+@font-face { font-family: "Bricolage Grotesque"; src: url("./fonts/bricolage.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("./fonts/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Geist"; src: url("./fonts/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--gold); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -55,8 +56,8 @@ body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1rem/1.
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; }
 h1, h2, h3 { font-family: var(--display); text-wrap: balance; }
-h1 { margin: 0; font-size: clamp(1.7rem, 3.4vw, 2.3rem); line-height: 1.12; font-weight: 720; font-stretch: 108%; letter-spacing: -.025em; }
-h2 { margin: 0; font-size: 1.06rem; line-height: 1.3; font-weight: 700; font-stretch: 104%; letter-spacing: -.01em; }
+h1 { margin: 0; font-size: clamp(1.7rem, 3.4vw, 2.3rem); line-height: 1.12; font-weight: 720; letter-spacing: -.025em; }
+h2 { margin: 0; font-size: 1.06rem; line-height: 1.3; font-weight: 700; letter-spacing: -.01em; }
 h3 { margin: 0; font-size: .95rem; font-weight: 680; }
 :focus-visible { outline: 2px solid var(--gold-ink); outline-offset: 2px; border-radius: var(--r-s); }
 .soft { color: var(--ink-3); font-weight: 400; }
@@ -74,7 +75,7 @@ kbd { font: 500 .76rem var(--mono); color: var(--ink-3); border: 1px solid var(-
 /* ---- the frame ---- */
 .shell { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
 .nav { position: sticky; top: 0; height: 100vh; height: 100dvh; padding: 22px 12px 18px; display: flex; flex-direction: column; gap: 26px; border-right: 1px solid var(--hair); }
-.brand { display: flex; align-items: center; gap: 10px; padding: 0 10px; font: 800 1.4rem var(--display); font-stretch: 112%; letter-spacing: -.03em; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 10px; font: 800 1.4rem var(--display); letter-spacing: -.03em; }
 .nav nav, .side-tools { display: flex; flex-direction: column; gap: 2px; }
 .nav-item, .kbtn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--r); background: none; color: var(--ink-2); text-align: left; transition: background .12s, color .12s; }
 .nav-item { font-weight: 550; }
@@ -104,7 +105,7 @@ main { width: 100%; max-width: 1120px; padding: 30px clamp(20px, 3.4vw, 52px) 72
 .mstats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 28px; }
 .mstat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mstat span { font-size: .88rem; color: var(--ink-3); }
-.mstat b { font: 700 1.5rem/1.15 var(--display); font-stretch: 108%; letter-spacing: -.02em; }
+.mstat b { font: 700 1.5rem/1.15 var(--display); letter-spacing: -.02em; }
 .mstat small { color: var(--ink-3); font-size: .85rem; }
 .mstat.over b { color: var(--bad); }
 .orow { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--hair); align-items: baseline; font-size: .94rem; }
@@ -269,7 +270,7 @@ ul.steps li { display: flex; align-items: center; }
 .glance { display: grid; gap: 12px; padding: 18px 20px; border-radius: var(--r-l); background: var(--paper-2); }
 .glance-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .glance h2 { font: 500 .92rem var(--body); color: var(--ink-2); letter-spacing: 0; }
-.figure { margin: 2px 0 0; font: 740 2.4rem/1.05 var(--display); font-stretch: 110%; letter-spacing: -.035em; }
+.figure { margin: 2px 0 0; font: 740 2.4rem/1.05 var(--display); letter-spacing: -.035em; }
 .glance-say { margin: 0; color: var(--ink-2); font-size: .94rem; }
 .glance-btns { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .state { display: inline-flex; align-items: center; gap: 7px; font-size: .88rem; font-weight: 600; white-space: nowrap; }
