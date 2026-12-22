@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Client, Contract, Item, JadedSettings, Stage, State } from "../types";
+import type { Client, Contract, Item, JadedSettings, Phase, Stage, State } from "../types";
 import { ago, calcTotals, longDate, money } from "../format";
 import { Icon } from "../components/Icons";
 
@@ -12,6 +12,7 @@ export interface ClientActions {
   saveSettings: (s: JadedSettings) => Promise<boolean>;
   pdf: (id: number) => void;
   remove: (inquiryId: number) => Promise<boolean>;
+  progress: (inquiryId: number, b: { phase?: Phase; deliverBy?: string | null }) => void;
   busy: string | null;
 }
 
@@ -26,14 +27,19 @@ const STAGES: { id: Stage; label: string }[] = [
 ];
 const stageLabel = (s: Stage) => (s === "declined" ? "Declined" : STAGES.find((x) => x.id === s)!.label);
 
+const PHASES: { id: Phase; label: string }[] = [
+  { id: "planning", label: "Planning" }, { id: "production", label: "Shooting" }, { id: "editing", label: "Editing" },
+  { id: "review", label: "Client review" }, { id: "delivered", label: "Delivered" }, { id: "done", label: "Finished" },
+];
+const phaseLabel = (p?: Phase | null) => PHASES.find((x) => x.id === p)?.label;
+
 const toEdit = (c: Contract): Edit => ({
   clientName: c.clientName, clientEmail: c.clientEmail, clientPhone: c.clientPhone, eventType: c.eventType, eventDate: c.eventDate, venue: c.venue,
   items: c.items.map((i) => ({ ...i })), discount: c.discount, taxRate: c.taxRate, depositPct: c.depositPct, notes: c.notes, terms: c.terms,
   coverSubject: c.coverSubject, coverBody: c.coverBody,
 });
 
-export function Clients({ s, a, openDraft }: { s: State; a: ClientActions; openDraft?: (id: number) => void }) {
-  const [openId, setOpenId] = useState<number | null>(null);
+export function Clients({ s, a, openDraft, openId, setOpenId }: { s: State; a: ClientActions; openDraft?: (id: number) => void; openId: number | null; setOpenId: (id: number | null) => void }) {
   const [settings, setSettings] = useState(false);
   const open = s.clients.find((c) => c.id === openId);
 
@@ -48,7 +54,6 @@ export function Clients({ s, a, openDraft }: { s: State; a: ClientActions; openD
     <div className="view">
       <header className="hero">
         <div>
-          <div className="eyebrow">{s.jaded.business.name}</div>
           <h1>{active.length ? `${needs} waiting on you` : "No open inquiries"}</h1>
           <p className="lede">Opus finds new inquiries, drafts the reply and a contract from your price list. Nothing is sent until you approve it here.</p>
         </div>
@@ -62,7 +67,7 @@ export function Clients({ s, a, openDraft }: { s: State; a: ClientActions; openD
 
       <div className="cl-tally">
         {STAGES.map((st) => (
-          <div key={st.id} className="cl-tally-i"><b className="big">{count(st.id)}</b><span>{st.label}</span></div>
+          count(st.id) > 0 && <span key={st.id}><b>{count(st.id)}</b>{st.label.toLowerCase()}</span>
         ))}
       </div>
 
@@ -76,7 +81,7 @@ export function Clients({ s, a, openDraft }: { s: State; a: ClientActions; openD
             </span>
             <span className="cl-meta">
               {c.contract && <span className="cl-amt">{money(c.contract.totals.total)}</span>}
-              <span className={`pill st-${c.stage}`}>{stageLabel(c.stage)}</span>
+              <span className={`pill st-${c.stage}`}>{c.stage === "booked" ? phaseLabel(c.phase) ?? "Booked" : stageLabel(c.stage)}</span>
               <span className="when">{ago(c.createdAt, s.now)}</span>
             </span>
           </button>
@@ -117,6 +122,20 @@ function Detail({ c, s, a, back, openDraft }: { c: Client; s: State; a: ClientAc
           <Stepper stage={c.stage} />
         </div>
       </header>
+
+      {c.stage === "booked" && (
+        <section className="panel" aria-label="Where the work stands">
+          <div className="panel-head"><h2>Where the work stands</h2></div>
+          <ol className="phases">
+            {PHASES.map((p, i) => {
+              const at = PHASES.findIndex((x) => x.id === (c.phase ?? "planning"));
+              return <li key={p.id}><button className={i < at ? "past" : i === at ? "on" : ""} aria-current={i === at ? "step" : undefined} disabled={a.busy === `prog${c.id}`} onClick={() => a.progress(c.id, { phase: p.id })}>{p.label}</button></li>;
+            })}
+          </ol>
+          <label className="field inline-field"><span>Promised by</span><input className="inp" type="date" value={c.deliverBy ?? ""} disabled={a.busy === `prog${c.id}`} onChange={(e) => a.progress(c.id, { deliverBy: e.target.value || null })} /></label>
+          <p className="hint">Opus tells you when a date gets close or two bookings clash. It never contacts the client about it.</p>
+        </section>
+      )}
 
       <section className="panel">
         <div className="panel-head"><h2>The inquiry</h2>{c.threadUrl && <a className="link" href={c.threadUrl} target="_blank" rel="noreferrer">Open in Gmail <Icon name="external" size={13} /></a>}</div>

@@ -1,196 +1,88 @@
-import type { Draft, State } from "../types";
-import { CATEGORIES } from "../types";
-import { CAT, ago, greeting, money } from "../format";
-import { CarMark } from "../components/CarMark";
-import { Icon } from "../components/Icons";
-import { Meter } from "../components/Meter";
-import { Legend, WeekChart } from "../components/WeekChart";
-import { CountUp } from "../components/CountUp";
-import { Orbit } from "../components/Orbit";
-import { RenewalTimeline } from "../components/Timeline";
-import { FinancialOutlook, type OutlookActions } from "../components/FinancialOutlook";
+import type { State } from "../types";
+import { ago, cents, clock, dayName, greeting, money, ymd } from "../format";
+import { AttentionList, type AttentionActions } from "../components/AttentionList";
+import { Agenda } from "../components/Agenda";
+import { ProjectionChart } from "../components/OutlookChart";
 
 interface Props {
   s: State;
-  o: OutlookActions;
-  go: (tab: "approvals" | "subs" | "budget") => void;
-  dismissAlert: (id: string) => void;
+  a: AttentionActions;
+  testPurchase: () => void;
   runTriage: () => void;
-  busy: boolean;
-  openDraft: (d: Draft) => void;
+  sorting: boolean;
   cancelReminder: (id: number) => void;
 }
 
-export function Today({ s, o, go, dismissAlert, runTriage, busy, openDraft, cancelReminder }: Props) {
-  // With a bank linked, the outlook card covers payday, spending, saving and upcoming charges in one place.
-  const outlook = s.outlook?.available === true;
-  const pending = s.approvals.filter((a) => a.status === "pending");
-  const total = CATEGORIES.reduce((n, c) => n + s.today[c], 0);
-  const review = s.subscriptions.filter((x) => x.verdict === "review" && x.monthlyEquivalent);
-  const reviewSum = review.reduce((n, x) => n + (x.monthlyEquivalent ?? 0), 0);
+const WORDS = ["Nothing", "One thing", "Two things", "Three things", "Four things", "Five things", "Six things", "Seven things", "Eight things", "Nine things"];
 
+/** What needs you, what is coming, and where your money stands. On a quiet day the page is short, on purpose. */
+export function Today({ s, a, testPurchase, runTriage, sorting, cancelReminder }: Props) {
+  const act = s.attention.items.filter((i) => i.lane === "act").length;
+  const today = ymd(s.now), at = new Date(s.now).toTimeString().slice(0, 5);
+  const next = s.timeline.find((m) => m.time && m.kind !== "reminder" && (m.date > today || (m.date === today && m.time > at)));
+  const brief = s.briefs[0];
   return (
-    <div className="view">
-      <header className="stage">
-        <div className="stage-copy">
-          <CarMark className="stage-car" />
-          <div className="eyebrow">{new Date(s.now).toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })}</div>
-          <h1>{greeting(s.now)}, <em>{s.user}</em>.</h1>
-          <p className="lede">
-            {total} email{total === 1 ? "" : "s"} in the last day, {s.drafts.length} draft{s.drafts.length === 1 ? "" : "s"} waiting for you
-            {pending.length ? `, and ${pending.length} thing${pending.length === 1 ? "" : "s"} for you to decide.` : "."}
-          </p>
-          <button className="btn ghost" onClick={runTriage} disabled={busy || s.mode === "demo"} title={s.mode === "demo" ? "Connect the agent to run this" : "Sort new mail now"}>
-            <Icon name="refresh" size={16} /> {busy ? "Sorting…" : "Sort inbox now"}
-          </button>
-        </div>
-        <div className="stage-orbit">
-          <Orbit counts={s.today} busy={busy} />
-          <div className="orbit-cap">Each point is an email from the last 24 hours.{s.mode === "demo" ? " Sample data." : ""}</div>
-        </div>
+    <div className="view today">
+      <header className="t-head">
+        <p className="t-date">{new Date(s.now).toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })}</p>
+        <h1>{greeting(s.now)}, {s.user}. <span>{act === 0 ? "Nothing needs you right now." : `${WORDS[act] ?? `${act} things`} need${act === 1 ? "s" : ""} you.`}</span></h1>
+        {next && <p className="t-next">Next: {next.title}, {next.date === today ? "" : `${dayName(next.date, s.now).replace("Tomorrow", "tomorrow")} at `}{clock(next.time!)}{next.detail ? ` · ${next.detail}` : ""}</p>}
       </header>
 
-      {s.alerts.length > 0 && (
-        <section className="alerts">
-          {s.alerts.map((a) => (
-            <div key={a.id} className={`alert sev-${a.severity}`}>
-              <Icon name="alert" />
-              <div><strong>{a.title}</strong><p>{a.detail}</p></div>
-              <button className="icon-btn" aria-label="Dismiss" onClick={() => dismissAlert(a.id)}><Icon name="x" size={16} /></button>
-            </div>
-          ))}
-        </section>
-      )}
-
-      {outlook && <FinancialOutlook s={s} a={o} compact onOpen={() => go("budget")} />}
-
-      {!outlook && s.pay.configured && (
-        <section className="panel">
-          <div className="panel-head"><h2>Payday</h2><button className="textbtn" onClick={() => go("budget")}>Open Payday</button></div>
-          <div className="mstats tight">
-            <div className="mstat"><span>Next payday</span><b>{s.pay.next.today ? "Today" : s.pay.next.days === 1 ? "Tomorrow" : `${s.pay.next.days} days`}</b><small>{new Date(`${s.pay.next.date}T12:00:00`).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" })}</small></div>
-            <div className="mstat"><span>Safe until then</span><b>{s.pay.until?.safe != null ? money(s.pay.until.safe, 0) : "—"}</b><small>{s.pay.until?.safe != null ? `about ${money(s.pay.until.perDay, 0)} a day` : "add your plan to see this"}</small></div>
-          </div>
-        </section>
-      )}
-
-      {!outlook && s.money.accounts.some((a) => a.tracked) && (
-        <section className="panel">
-          <div className="panel-head"><h2>Spending</h2><button className="textbtn" onClick={() => go("budget")}>Open Spending</button></div>
-          <div className="mstats tight">
-            <div className="mstat"><span>Today</span><b><CountUp value={s.money.today.spent} decimals={2} prefix="$" /></b><small>{s.money.today.count} purchase{s.money.today.count === 1 ? "" : "s"}</small></div>
-            <div className="mstat"><span>This month</span><b><CountUp value={s.money.month.spent} decimals={2} prefix="$" /></b><small>{s.money.pace ? (s.money.pace.remaining >= 0 ? `${money(s.money.pace.remaining, 0)} free to spend left` : `${money(-s.money.pace.remaining, 0)} past your free money`) : `${s.money.month.count} purchases`}</small></div>
-          </div>
-          {s.money.recent.filter((t) => !["Transfers", "Income"].includes(t.category)).slice(0, 3).map((t) => (
-            <div className="brow" key={t.id}>
-              <span className="bname">{t.merchant}<small className="soft"> {t.category}{t.pending ? " · pending" : ""}</small></span>
-              <span className="bamt">{money(Math.abs(t.amount))}</span>
-            </div>
-          ))}
-        </section>
-      )}
-
-      {!outlook && s.finance.goals.some((g) => g.status !== "reached") && (
-        <section className="panel">
-          <div className="panel-head"><h2>Saving this month</h2><button className="textbtn" onClick={() => go("budget")}>Open Budget</button></div>
-          <div className="rows tight">
-            {s.finance.goals.filter((g) => g.status !== "reached").map((g) => (
-              <div className="brow" key={g.id}>
-                <span className="bname">{g.name}<small className="soft"> {g.status === "done" ? "done" : g.status === "partial" ? "partly set aside" : g.status === "short" ? "can't fully afford" : g.status === "unknown" ? "add income to check" : "on track"}</small></span>
-                <span className="bamt">{g.setAside !== null ? `✓ ${money(g.setAside)}` : money(g.plan)}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {s.briefs.length > 0 && (
-        <section className="panel brief" aria-label="Briefs">
-          {s.briefs.slice(0, 2).map((b) => (
-            <article key={b.id}>
-              <div className="panel-head"><h2>{b.title}</h2>{s.mode === "demo" ? <span className="sample">Sample</span> : <span className="soft">{ago(b.ts, s.now)}</span>}</div>
-              <p className="brief-text">{b.text}</p>
-            </article>
-          ))}
-        </section>
-      )}
-
-      {s.reminders.length > 0 && (
-        <section className="panel" aria-label="Reminders">
-          <div className="panel-head"><h2>Reminders</h2></div>
-          <ul className="reminders">
-            {s.reminders.map((r) => (
-              <li key={r.id}>
-                <span className="when">{new Date(r.dueAt).toLocaleString("en-CA", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
-                <span>{r.text}</span>
-                <button className="textbtn" onClick={() => cancelReminder(r.id)}>Cancel</button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {!outlook && (
-        <section className="panel">
-          <div className="panel-head"><h2>Next 30 days of charges</h2><button className="textbtn" onClick={() => go("subs")}>All subscriptions</button></div>
-          <RenewalTimeline subs={s.subscriptions} now={s.now} />
-        </section>
-      )}
-
-      <div className="grid-2">
-        <section className="panel">
-          <div className="panel-head"><h2>Inbox, last 24 hours</h2>{s.mode === "demo" && <span className="sample">Sample</span>}</div>
-          <div className="tally">
-            {CATEGORIES.map((c) => (
-              <div key={c} className="tally-item">
-                <i style={{ background: CAT[c].color }} />
-                <span className="n"><CountUp value={s.today[c]} ms={700} /></span>
-                <span className="l">{CAT[c].label}</span>
-              </div>
-            ))}
-          </div>
-          <WeekChart week={s.week} />
-          <Legend />
-        </section>
-
-        <section className="panel">
-          <Meter spend={s.spend} />
-          <div className="safe"><Icon name="shield" size={18} /><span>Opus writes drafts and suggests actions. Email only goes out when you press Send, and it cannot delete or cancel anything.</span></div>
-        </section>
+      <div className="t-grid">
+        <div className="t-main">
+          <AttentionList s={s} a={a} />
+          {brief && (
+            <details className="t-brief">
+              <summary><b>{BRIEF[brief.kind]}</b><small>{s.mode === "demo" ? "sample" : ago(brief.ts, s.now)}</small></summary>
+              <p>{brief.text}</p>
+              {s.briefs.slice(1).map((b) => <details key={b.id}><summary><b>{BRIEF[b.kind]}</b><small>{ago(b.ts, s.now)}</small></summary><p>{b.text}</p></details>)}
+            </details>
+          )}
+        </div>
+        <div className="t-side">
+          <MoneyGlance s={s} go={a.go} test={testPurchase} />
+          <Agenda s={s} go={a.go} cancelReminder={cancelReminder} />
+        </div>
       </div>
 
-      <div className="grid-2">
-        <section className="panel">
-          <div className="panel-head"><h2>Ready for you to review</h2>{s.mode === "demo" && <span className="sample">Sample</span>}</div>
-          {s.drafts.length === 0 && <p className="empty">Nothing needs a reply right now.</p>}
-          {s.drafts.map((d) => (
-            <article className="draft" key={d.id} onClick={() => openDraft(d)} tabIndex={0} role="button" onKeyDown={(e) => e.key === "Enter" && openDraft(d)}>
-              <div className="draft-top">
-                <span className="dot" style={{ background: CAT[d.category].color }} />
-                <strong>{d.subject}</strong>
-                <span className="when">{ago(d.createdAt, s.now)}</span>
-              </div>
-              <div className="from">{d.kind === "compose" ? `New email to ${d.to || "…"}` : `Reply to ${d.sender.replace(/<.*>/, "").trim()}`}{d.status === "sending" ? " · sending…" : ""}</div>
-              <pre className="preview">{d.preview}</pre>
-              <span className="link">Review and send</span>
-            </article>
-          ))}
-        </section>
-
-        <section className="panel">
-          <div className="panel-head"><h2>Needs your decision</h2></div>
-          <button className="rowbtn" onClick={() => go("approvals")}>
-            <span className="big"><CountUp value={pending.length} ms={600} /></span>
-            <span><strong>Waiting in the approval queue</strong><small>Cancellations Opus has prepared. You decide.</small></span>
-            <Icon name="arrow" />
-          </button>
-          <button className="rowbtn" onClick={() => go("subs")}>
-            <span className="big"><CountUp value={reviewSum} prefix="$" ms={900} /></span>
-            <span><strong>A month worth a second look</strong><small>{review.length} subscriptions flagged for review</small></span>
-            <Icon name="arrow" />
-          </button>
-        </section>
-      </div>
+      <p className="t-foot">
+        {Object.values(s.today).reduce((n, x) => n + x, 0)} emails sorted in the last day.{" "}
+        <button className="textbtn" onClick={runTriage} disabled={sorting || s.mode === "demo"}>{sorting ? "Sorting…" : "Sort new mail now"}</button>
+      </p>
     </div>
+  );
+}
+const BRIEF = { morning: "Morning brief", evening: "Evening brief", weekly: "Weekly money review", monthly: "Monthly review" } as const;
+
+/** One figure, the sentence behind it, and the shape of the next month. The rest is on the Money page. */
+function MoneyGlance({ s, go, test }: { s: State; go: (tab: string) => void; test: () => void }) {
+  const o = s.outlook;
+  if (o?.available) return (
+    <section className={`glance st-${o.status}`} aria-label="Money">
+      <div className="glance-top">
+        <div><h2>Free to spend</h2><p className="figure">{cents(o.safeToday, true)}</p></div>
+        <span className={`state st-${o.status}`}>{o.label}</span>
+      </div>
+      <p className="glance-say">{o.impact ?? o.headline.replace(/^You have room\. /, "")}</p>
+      <ProjectionChart o={o} days={30} small />
+      <div className="glance-btns"><button className="btn small" onClick={test}>Test a purchase</button><button className="textbtn" onClick={() => go("budget")}>Open Money</button></div>
+    </section>
+  );
+  // Without a linked bank there is no outlook, so show what is known: payday, and spending if a card is tracked.
+  const pay = s.pay.configured ? s.pay : null, tracked = s.money.accounts.some((x) => x.tracked);
+  if (!pay && !tracked) return null;
+  return (
+    <section className="glance" aria-label="Money">
+      <div className="glance-top"><div>
+        <h2>{pay?.until?.safe != null ? "Safe until payday" : "Spent this month"}</h2>
+        <p className="figure">{pay?.until?.safe != null ? money(pay.until.safe, 0) : money(s.money.month.spent, 0)}</p>
+      </div></div>
+      <p className="glance-say">
+        {pay && `Next payday ${pay.next.today ? "is today" : `${pay.next.days === 1 ? "is tomorrow" : `is in ${pay.next.days} days`}`}. `}
+        {tracked && `${money(s.money.today.spent)} spent today, ${money(s.money.month.spent)} this month.`}
+      </p>
+      <div className="glance-btns"><button className="textbtn" onClick={() => go("budget")}>Open Money</button></div>
+    </section>
   );
 }

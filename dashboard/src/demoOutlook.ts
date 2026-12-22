@@ -80,6 +80,7 @@ export function demoOutlook(now = new Date()): Outlook {
     confidence: "medium", confidenceWhy: ["A card due date is estimated from past payments."], lastSync: new Date(now.getTime() - 240_000).toISOString(),
     cashNow: START, minBalance: MIN, minBalanceSet: true, safeToday: caps[0]!,
     nextPay: { date: at(9), amount: PAY, balanceAfter: exp[9]!, capacityAfter: cap(9) },
+    paydays: fl.filter((x) => x.kind === "income").map((x) => ({ date: x.date, amount: -x.amount, accountLabel: x.accountLabel })),
     low: { date: at(low.at), balance: low.v, belowMin: low.v < MIN },
     window: best > 0 ? { start: at(start), end: at(end), capacity: caps[start]!, why: start === 0 ? "Now is as good as it gets in the next month." : `After your pay on ${nice(at([9, 23, 37].filter((p) => p <= start).pop() ?? 9))}.`, now: start === 0 } : null,
     obligations: fl.filter((x) => x.kind !== "income" && x.date <= at(29)),
@@ -124,6 +125,7 @@ export function demoSimulate(o: OutlookData, b: { amount: number; date: string; 
     staysAboveMin: ok,
     creditNote: credit ? (amount > 218_760 ? "That is more than the $2,187.60 of credit left on Visa •••• 4821; the card may decline it." : `Leaves $${((218_760 - amount) / 100).toFixed(2)} of credit on Visa •••• 4821. Credit is not spending money: it is paid back from chequing.`) : null,
     betterDate: better,
+    goalNote: amount >= 15_000 ? `That is about ${Math.max(1, Math.round(amount / 15_000))} month${Math.round(amount / 15_000) > 1 ? "s" : ""} of what you set aside for savings.` : null,
     verdict: ok
       ? `Based on your balances and scheduled payments, chequing stays above your $300 minimum: the lowest point would be $${(la.v / 100).toFixed(2)} on ${nice(at(la.at))}.`
       : `This would take chequing to about $${(la.v / 100).toFixed(2)} on ${nice(at(la.at))}, below your $300 minimum.${better ? ` Waiting until ${nice(better)} keeps you above it.` : " No date in the next six weeks keeps you above it at your usual spending."}`,

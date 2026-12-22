@@ -1,21 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import type { State } from "../types";
 import { ask, downloadFile, req, unlockAttachment, uploadFile, type AskChange, type AskReply, type PasswordRequest } from "../api";
+import { dayName, ymd } from "../format";
 import { Icon } from "../components/Icons";
+import { RichText } from "../components/RichText";
 
 interface Turn { role: "user" | "assistant"; content: string; changes?: AskChange[]; drafts?: AskReply["drafts"]; steps?: string[]; cost?: number; locks?: PasswordRequest[]; docs?: NonNullable<AskReply["documents"]>; files?: { id: number; name: string }[] }
 interface Attached { id: number; name: string }
 const NOTE = /\n\(Attached files?:[^)]*\)$/;
 const kb = (n: number) => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
-const IDEAS = [
-  "Find my latest Apple receipt",
-  "Reply to the wedding enquiry",
-  "Search the web: wedding photographer pricing in Halifax",
-  "Which subscriptions renew this week?",
-  "Make me a Word document: a one-page shoot checklist",
-  "Build a budget spreadsheet from my bills",
-];
+/** Things worth asking right now, taken from what is actually on your plate. Never more than five. */
+function ideasFor(s: State): string[] {
+  const out: string[] = [];
+  const first = (n: string) => n.trim().split(/\s+/)[0] ?? "";
+  const quiet = s.attention.items.find((i) => i.lane === "waiting" && i.area === "clients");
+  const today = ymd(s.now), at = new Date(s.now).toTimeString().slice(0, 5);
+  const next = s.timeline.find((m) => m.kind === "event" && m.time && (m.date > today || m.time > at));
+  if (s.attention.items.length > 1) out.push("What should I deal with first today?");
+  if (next) out.push(`What should I know before ${next.title}${next.date === today ? " today" : ` on ${dayName(next.date, s.now).replace("Tomorrow", "tomorrow").replace(/^on tomorrow/, "tomorrow")}`}?`.replace("on tomorrow", "tomorrow"));
+  if (quiet) out.push(`Write a friendly follow-up to ${first(quiet.title)}`);
+  if (s.outlook?.available) out.push(`Can I afford ${s.outlook.safeToday > 20_000 ? "$250" : "$75"} this week?`);
+  const booked = s.clients.find((c) => c.stage === "booked" && c.phase !== "done");
+  if (booked && out.length < 4) out.push(`Make a shoot checklist for ${first(booked.name)} as a Word document`);
+  for (const x of ["Which subscriptions renew this week?", "Tell me when a purchase over $200 posts", "Find my latest receipt from Apple"]) if (out.length < 5) out.push(x);
+  return out.slice(0, 5);
+}
 
 const DEMO_REPLY: Turn = {
   role: "assistant",
@@ -89,18 +99,17 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
 
   return (
     <div className="view ask">
-      <header className="hero slim">
-        <div>
-          <div className="eyebrow">Ask Opus</div>
+      {turns.length === 0 && (
+        <header className="ask-head">
           <h1>What do you need?</h1>
-          <p className="lede">Search your inbox or the web, attach a file, or have Opus write a Word, Excel or PDF. Emails wait for your Send.</p>
-        </div>
-      </header>
+          <p className="lede">Opus can look through your mail, calendar, money and clients, search the web, and write documents. Nothing is sent until you press Send.</p>
+        </header>
+      )}
 
       <div className="thread" aria-live="polite">
         {turns.length === 0 && (
           <div className="ideas">
-            {IDEAS.map((i) => <button key={i} className="idea" onClick={() => send(i)}>{i}</button>)}
+            {ideasFor(s).map((i) => <button key={i} className="idea" onClick={() => send(i)}>{i}<Icon name="arrow" size={16} /></button>)}
           </div>
         )}
         {turns.map((t, i) => (
@@ -108,7 +117,7 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
             {t.steps && t.steps.length > 0 && (
               <ul className="steps">{t.steps.map((x, k) => <li key={k}><Icon name="approve" size={13} />{x}</li>)}</ul>
             )}
-            <div className="bubble">{t.content.replace(NOTE, "")}</div>
+            <div className="bubble">{t.role === "assistant" ? <RichText text={t.content} /> : t.content.replace(NOTE, "")}</div>
             {t.files && t.files.length > 0 && <div className="fchips">{t.files.map((f) => <span className="fchip" key={f.id}><Icon name="file" size={13} />{f.name}</span>)}</div>}
             {t.docs?.map((d) => (
               <div className="made doc" key={d.id}>
@@ -147,6 +156,7 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
           {uploadErr && <span className="lock-err" role="alert">{uploadErr}</span>}
         </div>
       )}
+      {turns.length === 0 && <NotesBox s={s} onState={onState} />}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <input ref={picker} type="file" hidden multiple accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.png,.jpg,.jpeg,.gif,.webp" onChange={(e) => attach(e.target.files)} />
         <button type="button" className="btn icon" aria-label="Attach a file" title="Attach a file (PDF, Word, Excel, CSV, text, image)" disabled={busy || uploading} onClick={() => picker.current?.click()}><Icon name="plus" size={18} /></button>
@@ -159,7 +169,6 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
         <button className="btn primary send" aria-label="Send" disabled={busy || uploading || (!text.trim() && attached.length === 0)}><Icon name="send" size={18} /><span className="sr-only">Send</span></button>
       </form>
 
-      <NotesBox s={s} onState={onState} />
 
       {s.files.length > 0 && (
         <details className="filebox">
@@ -222,7 +231,7 @@ function NotesBox({ s, onState }: { s: State; onState: (st: State) => void }) {
   const [text, setText] = useState("");
   const [kind, setKind] = useState<"fact" | "preference" | "rule">("fact");
   const [editing, setEditing] = useState<number | null>(null);
-  const [draft, setDraft] = useState({ text: "", kind: "fact" as "fact" | "preference" | "rule" });
+  const [draft, setDraft] = useState({ text: "", kind: "fact" as "fact" | "preference" | "rule", until: "" });
   const [err, setErr] = useState("");
   const live = s.mode === "live";
   const add = async () => {
@@ -233,27 +242,34 @@ function NotesBox({ s, onState }: { s: State; onState: (st: State) => void }) {
   };
   const save = async (id: number) => {
     setErr("");
-    try { onState(await req("PUT", `notes/${id}`, draft)); setEditing(null); } catch (e) { setErr(e instanceof Error ? e.message : "Could not save."); }
+    try { onState(await req("PUT", `notes/${id}`, { ...draft, until: draft.until || null })); setEditing(null); } catch (e) { setErr(e instanceof Error ? e.message : "Could not save."); }
   };
   const order = { rule: 0, preference: 1, fact: 2 } as const;
   const sorted = [...s.notes].sort((a, b) => order[a.kind] - order[b.kind] || b.id - a.id);
   return (
     <details className="filebox">
       <summary>What Opus knows about you ({s.notes.length})</summary>
-      <p className="hint">Opus uses these every time you talk to it. A <b>rule</b> is something that must always or never happen ("never auto-pay rent"), a <b>preference</b> is how you like things done, a <b>fact</b> is something about your life or work. Tell Opus in chat, or add and edit them here. Passwords and account numbers are never saved.</p>
+      <p className="hint">Opus uses the ones that fit what you ask. A <b>rule</b> is something that must always or never happen ("never auto-pay rent"), a <b>preference</b> is how you like things done, a <b>fact</b> is something about your life or work. Tell Opus in chat, or add and edit them here. Passwords and account numbers are never saved.</p>
+      <div className="notes-use">
+        <span>Use when answering:</span>
+        {(["rule", "preference", "fact"] as const).map((k) => (
+          <label className="check small" key={k}><input type="checkbox" checked={!s.notesPaused.includes(k)} disabled={!live} onChange={async (e) => { try { onState(await req("PUT", "notes/paused", { kinds: e.target.checked ? s.notesPaused.filter((x) => x !== k) : [...s.notesPaused, k] })); } catch { setErr("Could not save."); } }} /> {KIND_LABEL[k]}s</label>
+        ))}
+      </div>
       <div className="rows tight">
         {sorted.map((n) => (
           editing === n.id ? (
             <form className="brow noteedit" key={n.id} onSubmit={(e) => { e.preventDefault(); void save(n.id); }}>
               <input className="inp" value={draft.text} maxLength={200} aria-label="Note" onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
               <select className="inp" value={draft.kind} aria-label="Kind" onChange={(e) => setDraft({ ...draft, kind: e.target.value as typeof draft.kind })}><option value="rule">Rule</option><option value="preference">Preference</option><option value="fact">Fact</option></select>
+              <label className="field inline-field"><span>Until (optional)</span><input className="inp" type="date" value={draft.until} onChange={(e) => setDraft({ ...draft, until: e.target.value })} /></label>
               <button className="btn small primary" disabled={!draft.text.trim()}>Save</button>
               <button type="button" className="btn small" onClick={() => setEditing(null)}>Cancel</button>
             </form>
           ) : (
-            <div className="brow" key={n.id}>
-              <span className="bname"><span className={`pill nk-${n.kind}`}>{KIND_LABEL[n.kind]}</span> {n.text}<small className="soft"> {n.source === "chat" ? "saved from chat" : "you added"}</small></span>
-              {live && <button className="textbtn" onClick={() => { setEditing(n.id); setDraft({ text: n.text, kind: n.kind }); }}>Edit</button>}
+            <div className={n.over || s.notesPaused.includes(n.kind) ? "brow noteoff" : "brow"} key={n.id}>
+              <span className="bname"><span className={`pill nk-${n.kind}`}>{KIND_LABEL[n.kind]}</span> {n.text}<small className="soft"> {n.source === "chat" ? "saved from chat" : "you added"}{n.until ? (n.over ? ` · ended ${n.until}, not used` : ` · until ${n.until}`) : ""}</small></span>
+              {live && <button className="textbtn" onClick={() => { setEditing(n.id); setDraft({ text: n.text, kind: n.kind, until: n.until ?? "" }); }}>Edit</button>}
               {live && <button className="icon-btn" aria-label="Delete note" onClick={async () => { try { onState(await req("POST", `notes/${n.id}/remove`)); } catch { /* ignore */ } }}><Icon name="x" size={14} /></button>}
             </div>
           )

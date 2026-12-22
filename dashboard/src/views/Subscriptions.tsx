@@ -13,12 +13,13 @@ const VERDICT: Record<string, { label: string; cls: string }> = {
 };
 type Filter = "all" | "review" | "keep" | "other";
 
-interface Props {
-  s: State;
+export interface SubsProps {
   keep: (id: string) => void;
   prepare: (id: string) => void;
   query: string;
   setQuery: (q: string) => void;
+  setAccount: (id: string, accountId: string | null) => void;
+  busy: string | null;
 }
 
 /** How Opus knows which account pays a subscription. Shown on hover and to screen readers. */
@@ -29,7 +30,9 @@ const BASIS: Record<string, string> = {
   unknown: "Not known yet.",
 };
 
-export function Subscriptions({ s, keep, prepare, query, setQuery }: Props) {
+export function Subscriptions({ s, keep, prepare, query, setQuery, setAccount, busy }: SubsProps & { s: State }) {
+  const [picking, setPicking] = useState<string | null>(null);
+  const accounts = s.money.accounts.filter((x) => x.kind === "chequing" || x.kind === "credit");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<"soon" | "cost">("soon");
   const priced = s.subscriptions.filter((x) => x.monthlyEquivalent);
@@ -49,11 +52,10 @@ export function Subscriptions({ s, keep, prepare, query, setQuery }: Props) {
     <div className="view">
       <header className="hero slim">
         <div>
-          <div className="eyebrow">Subscriptions</div>
           <h1><CountUp value={total} prefix="$" /> <span className="soft">a month</span></h1>
           <p className="lede">
-            That is about {money(total * 12, 0)} a year. {money(reviewSum, 0)} a month of it is worth a second look.
-            {unpriced > 0 && ` ${unpriced} more have no price in your emails, so they aren't counted.`} Amounts are as shown on receipts (assumed CAD).
+            That is about {money(total * 12, 0)} a year. {reviewSum > 0 && `${money(reviewSum, 0)} a month of it is worth a second look.`}
+            {unpriced > 0 && ` ${unpriced} more ${unpriced === 1 ? "has" : "have"} no price in your emails, so ${unpriced === 1 ? "it isn't" : "they aren't"} counted.`} Amounts are as shown on receipts (assumed CAD).
           </p>
         </div>
       </header>
@@ -88,7 +90,16 @@ export function Subscriptions({ s, keep, prepare, query, setQuery }: Props) {
                 <div className="sub-plan">{x.plan}</div>
                 <div className="sub-acct" title={x.account ? BASIS[x.account.basis] : "Opus has not seen this charge in your bank yet, so it does not guess an account."}>
                   {x.account ? `${x.account.kind === "credit" ? "Charged to" : "From"} ${x.account.label}${x.account.basis === "predicted" ? " (predicted)" : x.account.basis === "historical" ? " (last charge)" : ""}` : "Account not known yet"}
+                  {" "}{accounts.length > 0 && picking !== x.id && <button className="textbtn" onClick={() => setPicking(x.id)}>Change</button>}
                 </div>
+                {picking === x.id && (
+                  <label className="field pickacct"><span>Paid from</span>
+                    <select className="inp" autoFocus disabled={busy === `acct${x.id}`} value={x.account?.basis === "confirmed" ? x.account.id ?? "" : ""} onChange={(e) => { setAccount(x.id, e.target.value || null); setPicking(null); }} onBlur={() => setPicking(null)}>
+                      <option value="">Let Opus work it out</option>
+                      {accounts.map((c) => <option key={c.id} value={c.id}>{c.label ?? c.name}</option>)}
+                    </select>
+                  </label>
+                )}
                 <p className="sub-reason">{x.reason}</p>
                 <div className="sub-actions">
                   {x.verdict !== "keep" && x.status !== "lapsed" && (

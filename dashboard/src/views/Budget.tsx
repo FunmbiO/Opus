@@ -1,6 +1,8 @@
 import { PayCard } from "./Pay";
 import { WorkCard, type WorkActions } from "./Work";
 import { useState } from "react";
+import { SubNav } from "../components/SubNav";
+import { Subscriptions, type SubsProps } from "./Subscriptions";
 import type { BudgetLine, Goal, GoalStatus, State } from "../types";
 import { longDate, money, monthName } from "../format";
 import { Icon } from "../components/Icons";
@@ -26,19 +28,22 @@ export interface BudgetActions {
 
 const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(/[$,\s]/g, "")));
 
-/** One page, two views: what you spent (from your cards) and the plan (income, bills, goals). */
-export function Budget({ s, o, a, m, w, start }: { s: State; o: OutlookActions; a: BudgetActions; m: MoneyActions; w: WorkActions; start: "spending" | "plan" }) {
-  const [view, setView] = useState<"spending" | "plan">(start);
+export type MoneyView = "outlook" | "spending" | "plan" | "pay" | "subs";
+const VIEWS: { id: MoneyView; label: string }[] = [
+  { id: "outlook", label: "Outlook" }, { id: "spending", label: "Spending" }, { id: "plan", label: "Plan" }, { id: "pay", label: "Pay" }, { id: "subs", label: "Subscriptions" },
+];
+
+/** Everything about money, one view at a time. `amount` opens the purchase test with that much filled in. */
+export function Budget({ s, o, a, m, w, subs, view, setView, amount }: { s: State; o: OutlookActions; a: BudgetActions; m: MoneyActions; w: WorkActions; subs: SubsProps; view: MoneyView; setView: (v: MoneyView) => void; amount?: string }) {
   return (
     <div className="view">
-      <div className="chips" role="tablist" aria-label="Budget views">
-        <button role="tab" aria-selected={view === "spending"} className={view === "spending" ? "chip on" : "chip"} onClick={() => setView("spending")}>Spending</button>
-        <button role="tab" aria-selected={view === "plan"} className={view === "plan" ? "chip on" : "chip"} onClick={() => setView("plan")}>Plan and goals</button>
-      </div>
-      <FinancialOutlook s={s} a={o} />
-      <PayCard s={s} a={a} />
-      <WorkCard s={s} a={w} />
-      {view === "spending" ? <Spending s={s} m={m} /> : <Plan s={s} a={a} />}
+      <SubNav label="Money" items={VIEWS} at={view} go={setView} />
+      {view === "outlook" && <FinancialOutlook s={s} a={o} amount={amount} />}
+      {view === "outlook" && s.outlook?.available !== true && <PayCard s={s} a={a} />}
+      {view === "spending" && <Spending s={s} m={m} />}
+      {view === "plan" && <Plan s={s} a={a} />}
+      {view === "pay" && <><PayCard s={s} a={a} /><WorkCard s={s} a={w} /></>}
+      {view === "subs" && <Subscriptions s={s} {...subs} />}
     </div>
   );
 }

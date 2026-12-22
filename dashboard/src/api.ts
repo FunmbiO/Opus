@@ -1,6 +1,5 @@
-import type { Simulation, State } from "./types";
+import type { LatePay, Simulation, State, SystemHealth } from "./types";
 import { DEMO_BUILD } from "./mode";
-import { demoState } from "./demo";
 
 const TOKEN_KEY = "aide-token";
 
@@ -15,18 +14,32 @@ async function call(path: string, method = "GET"): Promise<State> {
   const res = await netFetch(path, { method, headers: t ? { authorization: `Bearer ${t}` } : {} });
   if (res.status === 401) throw new Error("auth");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const ct = res.headers.get("content-type") ?? "";
-  if (!ct.includes("json")) throw new Error("not-api"); // e.g. static preview returns index.html
   return (await res.json()) as State;
 }
 
-export async function load(): Promise<{ state: State; error?: string }> {
-  if (DEMO_BUILD) return { state: demoState() };
-  try { return { state: await call("/api/state") }; }
-  catch (e) {
-    const msg = e instanceof Error ? e.message : "";
-    return { state: demoState(), error: msg === "auth" ? "auth" : undefined };
-  }
+// The page asks "anything new?" every 30 seconds. The agent answers with a tag, and an empty 304 while nothing has changed.
+let last: { tag: string; state: State } | null = null;
+const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ""; } };
+
+/**
+ * auth: sign in first. offline: the agent did not answer, so keep showing what you had. preview: there is no agent at this
+ * address at all (a static copy of the page), so show the sample.
+ */
+export type LoadResult = { state: State } | { problem: "auth" | "offline" | "preview" };
+export async function load(): Promise<LoadResult> {
+  if (DEMO_BUILD) return { state: (await import("./demo")).demoState() };
+  const t = token(), z = zone();
+  try {
+    const res = await netFetch(`/api/state${z ? `?tz=${encodeURIComponent(z)}` : ""}`, { headers: { ...(t ? { authorization: `Bearer ${t}` } : {}), ...(last ? { "if-none-match": last.tag } : {}) } });
+    if (res.status === 401) { last = null; return { problem: "auth" }; }
+    if (res.status === 304 && last) return { state: { ...last.state, now: new Date().toISOString() } };
+    if (!res.ok) return { problem: !last && import.meta.env.DEV ? "preview" : "offline" };
+    if (!(res.headers.get("content-type") ?? "").includes("json")) return { problem: "preview" }; // a static copy answers with index.html
+    const state = (await res.json()) as State;
+    const tag = res.headers.get("etag");
+    last = tag ? { tag, state } : null;
+    return { state };
+  } catch { return { problem: !last && !location.protocol.startsWith("http") ? "preview" : "offline" }; }
 }
 
 export class ApiError extends Error {
@@ -47,12 +60,17 @@ export async function req(method: "POST" | "PUT" | "DELETE", path: string, body?
 }
 
 /** Tests a purchase against the outlook. Returns the agent's answer, not state: nothing is saved. */
-export async function simulatePurchase(b: { amount: number; date: string; accountId: string }): Promise<Simulation> {
+export const simulatePurchase = async (b: { amount: number; date: string; accountId: string }) => (await post("/api/outlook/simulate", b)) as unknown as Simulation;
+
+/** "What if my next pay is late?" Also only a calculation: nothing is saved. */
+export const simulateLatePay = async (days: number) => (await post("/api/outlook/late-pay", { days })) as unknown as LatePay;
+
+/** How the server is doing. Read only while the System page is open. */
+export async function systemHealth(): Promise<SystemHealth> {
   const t = token();
-  const res = await netFetch("/api/outlook/simulate", { method: "POST", headers: { "content-type": "application/json", ...(t ? { authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify(b) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError((data as { error?: string }).error ?? `HTTP ${res.status}`);
-  return data as Simulation;
+  const res = await netFetch("/api/system", { headers: t ? { authorization: `Bearer ${t}` } : {} });
+  if (!res.ok) throw new ApiError(`HTTP ${res.status}`);
+  return (await res.json()) as SystemHealth;
 }
 
 /** Opens the contract PDF the agent builds, in a new tab. */

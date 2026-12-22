@@ -10,7 +10,7 @@ export function WeekChart({ week }: { week: DayCounts[] }) {
         <div className="col" key={d.date}>
           <div className="stack" title={`${total(d)} emails`}>
             {[...CATEGORIES].reverse().map((c) =>
-              d[c] ? <div key={c} className="seg" style={{ height: `${(d[c] / max) * 100}%`, background: CAT[c].color }} /> : null,
+              d[c] ? <div key={c} className="bar" style={{ height: `${(d[c] / max) * 100}%`, background: CAT[c].color }} /> : null,
             )}
           </div>
           <div className={i === week.length - 1 ? "day now" : "day"}>{weekday(d.date)}</div>

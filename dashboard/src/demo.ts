@@ -2,15 +2,25 @@ import audit from "../../shared/audit.json";
 import defaults from "../../shared/jaded-defaults.json";
 import { calcTotals } from "./format";
 import { demoBriefOutlook, demoOutlook } from "./demoOutlook";
+import { demoAttention, demoRules, demoTimeline, demoTrajectory, withProgress } from "./demoLife";
 import type { Client, Contract, JadedSettings, Money, Pay, State, Sub, Approval, Alert, Work, Category } from "./types";
 
 /**
  * Shown when the dashboard can't reach the agent (for example the standalone preview file).
- * Subscriptions, approvals and alerts are your real inbox audit. Drafts, activity,
- * the weekly chart and spend are SAMPLES and are labelled that way in the UI.
+ * Everything here is a made-up sample, and the page says so.
  */
 const iso = (n: number) => new Date(Date.now() - n * 3_600_000).toISOString();
 const ymd = (daysAhead: number) => new Date(Date.now() + daysAhead * 86_400_000).toISOString().slice(0, 10);
+
+/** The sample's charge dates are fixed, so roll each one forward to the next time it would really come round. */
+function upcoming(d: string | null, cycle: string): string | null {
+  if (!d) return d;
+  const t = new Date(`${d}T00:00:00Z`), today = ymd(0);
+  while (t.toISOString().slice(0, 10) < today) {
+    if (cycle === "weekly") t.setUTCDate(t.getUTCDate() + 7); else if (cycle === "yearly") t.setUTCFullYear(t.getUTCFullYear() + 1); else t.setUTCMonth(t.getUTCMonth() + 1);
+  }
+  return t.toISOString().slice(0, 10);
+}
 
 function demoContract(id: number, name: string, email: string, date: string, venue: string, label: string, price: number, status: "draft" | "sent" = "draft"): Contract {
   const d = defaults as unknown as JadedSettings;
@@ -52,11 +62,12 @@ export function demoState(): State {
   const wk = [
     [1, 0, 3, 1, 9], [2, 1, 2, 0, 12], [0, 0, 4, 2, 8], [1, 0, 2, 1, 14], [3, 1, 3, 1, 11], [0, 0, 1, 0, 6], [2, 0, 2, 1, 10],
   ];
-  return {
+  const outlook = demoOutlook(now);
+  const base = {
     now: now.toISOString(),
-    mode: "demo",
+    mode: "demo" as const,
     user: "Alex",
-    spend: { monthUsd: 6.4, targetUsd: 22, alertUsd: 100, level: "ok" },
+    spend: { monthUsd: 6.4, targetUsd: 22, alertUsd: 100, level: "ok" as const },
     today: { jaded: 2, school: 0, bills: 2, personal: 1, junk: 10 },
     week: wk.map((c, i) => ({ date: day(6 - i), jaded: c[0]!, school: c[1]!, bills: c[2]!, personal: c[3]!, junk: c[4]! })),
     drafts: [
@@ -66,7 +77,7 @@ export function demoState(): State {
         preview: "Hey Sam, Sunday works. Around 6 is perfect. Want me to bring dessert?\n\n[CONFIRM: that you're free Sunday evening]" },
     ].map((d) => ({ ...d, category: d.category as Category, body: d.preview, to: d.id === 1 ? "priya.nair@example.com" : "sam.okafor@example.com", kind: "reply" as const, tainted: false, status: "waiting" as const, sendAt: null, version: "1", problems: [] as string[] })),
     senders: [{ addr: "news@example.com", source: "opus" as const, reason: "a mass mailing with an unsubscribe link, and you have never written to them" }],
-    clients: demoClients(),
+    clients: demoClients().map((c) => (c.id === 3 ? withProgress(c, "editing", 10, now) : c)),
     finance: {
       income: 0, fixed: 290.9, planned: 0, saving: 0, left: -290.9, savingsRate: null, hasIncome: false, unpricedCount: 3,
       fixedItems: [
@@ -85,8 +96,8 @@ export function demoState(): State {
     pay: demoPay(now),
     work: demoWork(now),
     reminders: [],
-    autoApply: { reminder: true, calendar_event: true, budget_move: false, budget_set: false, budget_add: false },
-    outlook: demoOutlook(now),
+    autoApply: { reminder: true, calendar_event: true, budget_move: false, budget_set: false, budget_add: false, automation: false },
+    outlook,
     outlookSettings: { minBalance: 300, cards: {} },
     integrations: { google: { status: "connected", label: "Connected", detail: "", since: null, lastOk: null } },
     models: { fast: "claude-haiku-4-5", strong: "claude-sonnet-5-5", totalUsd: 1.84, jobs: [
@@ -97,7 +108,7 @@ export function demoState(): State {
       { job: "draft", label: "Reply drafts", tier: "strong", model: "claude-sonnet-5-5", changed: false, calls: 38, avgMs: 4600, slowestMs: 9800, inTokens: 150000, outTokens: 17000, costUsd: 0.89 },
     ] },
     briefs: [{ id: 1, kind: "morning", ts: now.toISOString(), title: "Good morning", text: "On today: 9:00 a.m.: Dentist; 6:00 p.m.: Gym.\nWaiting on your reply: a client: \"Wedding photos quote\" (4 days).\n2 changes to approve.\n" + demoBriefOutlook(now) + "\nDue this week: Fido $62.50 in 2 days (Chequing •••• 0377); Netflix $20.99 in 4 days (Visa •••• 4821).\nSpending: Larger purchases fit best after your pay." }],
-    briefPrefs: { morning: { on: true, time: "07:30" }, weekly: { on: true, day: 0, time: "18:00" } },
+    briefPrefs: { morning: { on: true, time: "07:30" }, evening: { on: false, time: "20:30" }, weekly: { on: true, day: 0, time: "18:00" }, monthly: { on: true, time: "09:00" } },
     calendar: { connected: false, host: null, synced: null, error: null },
     capture: { set: false, lastAt: null },
     files: [],
@@ -105,8 +116,8 @@ export function demoState(): State {
     backup: { lastAt: null, count: 0, folder: "data/backups" },
     security: { passwordSet: false, sessions: 0, lastLoginAt: null, encryption: "key-file" },
     jaded: defaults as unknown as JadedSettings,
-    subscriptions: audit.subscriptions as Sub[],
-    approvals: (audit.approvals as Partial<Approval>[]).map((a) => ({ status: "pending", ...a })) as Approval[],
+    subscriptions: (audit.subscriptions as Sub[]).map((x) => ({ ...x, nextCharge: upcoming(x.nextCharge, x.cycle) })),
+    approvals: (audit.approvals as Partial<Approval>[]).map((a) => ({ status: "pending", ...a, createdAt: h(26) })) as Approval[],
     notifications: {
       unread: 3, devices: 0, telegram: false,
       rules: [{ key: "starbucks", label: "Starbucks", level: "never" }],
@@ -127,9 +138,10 @@ export function demoState(): State {
       { id: 6, ts: h(2), kind: "draft", job: "draft", summary: "Drafted a reply to Priya Nair (wedding enquiry)" },
       { id: 5, ts: h(7), kind: "draft", job: "draft", summary: "Drafted a reply to Sam Okafor" },
       { id: 4, ts: h(26), kind: "subs", job: "subs", summary: "Weekly scan found 13 subscriptions, 3 worth a look" },
-      { id: 3, ts: h(26), kind: "system", job: "seed", summary: `Loaded the ${audit.generatedAt} inbox audit` },
+      { id: 3, ts: h(26), kind: "system", job: "seed", summary: "Loaded your first inbox audit" },
     ],
-  };
+  } satisfies Omit<State, "attention" | "timeline" | "trajectory" | "rules" | "notesPaused">;
+  return { ...base, attention: demoAttention(base, now), timeline: demoTimeline(outlook, now), trajectory: demoTrajectory(outlook, now), rules: demoRules(now), notesPaused: [] };
 }
 
 /** Sample card spending for the preview. Clearly labelled as sample in the UI. */
@@ -206,3 +218,6 @@ function demoWork(now: Date): Work {
     }],
   };
 }
+
+export { demoLate } from "./demoLife";
+export { demoSimulate } from "./demoOutlook";

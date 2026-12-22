@@ -1,59 +1,66 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Contract, Draft, JadedSettings, State } from "./types";
-import { act, ApiError, bankLinkToken, load, makeTrackerKey, openPdf, req, saveToken, simulatePurchase } from "./api";
+import { act, ApiError, bankLinkToken, load, makeTrackerKey, openPdf, req, simulateLatePay, simulatePurchase } from "./api";
 import type { OutlookActions } from "./components/FinancialOutlook";
-import { demoSimulate } from "./demoOutlook";
+import { Approvals, Ask, Boundary, Budget, Clients, DraftDrawer, NotificationCentre, Settings, warmPages } from "./pages";
 import { forgetLink, openPlaid, rememberLink, savedLink } from "./plaid";
-import { Clients, type ClientActions, type Edit } from "./views/Clients";
+import type { ClientActions, Edit } from "./views/Clients";
 import { SignIn } from "./components/SignIn";
 import { Icon } from "./components/Icons";
 import { Today } from "./views/Today";
-import { Subscriptions } from "./views/Subscriptions";
-import { Approvals } from "./views/Approvals";
-import { Activity } from "./views/Activity";
-import { Ask } from "./views/Ask";
+import type { SettingsView } from "./views/Settings";
 import type { WorkActions } from "./views/Work";
-import { Budget, type BudgetActions } from "./views/Budget";
+import type { BudgetActions, MoneyView } from "./views/Budget";
 import type { MoneyActions } from "./views/Spending";
 import { Palette, type Command } from "./components/Palette";
-import { DraftDrawer } from "./components/Drawer";
 import { OMark } from "./components/OMark";
 import { InstallTip } from "./components/InstallTip";
-import { NotificationCentre, type NoteActions } from "./components/NotificationCentre";
+import type { NoteActions } from "./components/NotificationCentre";
 import { disablePush, enablePush, resync } from "./push";
 import { useScrollLock } from "./scrollLock";
 import { useKeyboard } from "./keyboard";
 import { DEMO_BUILD, EMBED } from "./mode";
 import { Boot } from "./components/Boot";
-import { calcTotals, money } from "./format";
+import { ago, calcTotals, money } from "./format";
 
 type Theme = "system" | "light" | "dark";
 const readTheme = (): Theme => { try { const t = localStorage.getItem("aide-theme"); return t === "light" || t === "dark" || t === "system" ? t : "dark"; } catch { return "dark"; } };
 // The opening animation plays on every load, and again after you sign in.
+/** The sample data. Only a copy with no agent ever downloads it. */
+const sample = () => import("./demo");
 const shouldBoot = () => !EMBED;
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 
-type Tab = "today" | "clients" | "ask" | "budget" | "subs" | "approvals" | "activity";
+type Tab = "today" | "ask" | "budget" | "clients" | "approvals" | "activity";
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "today", label: "Today", icon: "today" },
-  { id: "clients", label: "Clients", icon: "clients" },
   { id: "ask", label: "Ask", icon: "ask" },
-  { id: "budget", label: "Budget", icon: "wallet" },
-  { id: "subs", label: "Subscriptions", icon: "subs" },
+  { id: "budget", label: "Money", icon: "wallet" },
+  { id: "clients", label: "Clients", icon: "clients" },
   { id: "approvals", label: "Approvals", icon: "approve" },
-  { id: "activity", label: "Activity", icon: "activity" },
+  { id: "activity", label: "Settings", icon: "settings" },
 ];
-
-/** Seven tabs do not fit under a thumb, so the phone bar shows four and tucks the rest under "More". */
-const PRIMARY: Tab[] = ["today", "ask", "clients", "approvals"];
+/** The four you use most sit under the thumb. The rest are under More. */
+const PRIMARY: Tab[] = ["today", "ask", "budget", "clients"];
+/** Older links and notifications say "subs". It is a view of Money now. */
+const place = (t: string | null): { tab: Tab; money?: MoneyView } => (t === "subs" ? { tab: "budget", money: "subs" } : { tab: TABS.some((x) => x.id === t) ? (t as Tab) : "today" });
 
 /** Home-screen shortcuts open a page directly: /?tab=ask */
-const startTab = (): Tab => { const t = new URLSearchParams(location.search).get("tab"); return TABS.some((x) => x.id === t) ? (t as Tab) : "today"; };
+const start = place(new URLSearchParams(location.search).get("tab"));
 
 export default function App() {
   const [s, setS] = useState<State | null>(null);
   const [needAuth, setNeedAuth] = useState(false);
   const [settingUp, setSettingUp] = useState(false);
-  const [tab, setTab] = useState<Tab>(startTab);
+  const [tab, setTab] = useState<Tab>(start.tab);
+  const [moneyView, setMoneyView] = useState<MoneyView>(start.money ?? "outlook");
+  const [setView, setSetView] = useState<SettingsView>("automations");
+  const [clientId, setClientId] = useState<number | null>(null);
+  const [testAmount, setTestAmount] = useState<string | undefined>();
+  // The agent stopped answering. What is on screen stays, marked with when it was last right.
+  const [offline, setOffline] = useState(false);
+  /** Goes anywhere by name, including the older "subs". */
+  const go = useCallback((t: string) => { const p = place(t); setTab(p.tab); if (p.tab === "budget") { setMoneyView(p.money ?? "outlook"); setTestAmount(undefined); } if (p.tab === "clients") setClientId(null); setMore(false); }, []);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   const [theme, setTheme] = useState<Theme>(readTheme);
@@ -85,27 +92,6 @@ export default function App() {
   }, [theme]);
   const cycleTheme = () => setTheme((t) => (t === "system" ? "dark" : t === "dark" ? "light" : "system"));
 
-  // Gold light that follows the pointer along panel borders. At most once per frame, passive, and not while the page is scrolling
-  // (the pointer is not really moving then, and measuring layout mid-scroll is what makes it stutter).
-  useEffect(() => {
-    let raf = 0, ev: PointerEvent | null = null, scrolledAt = 0;
-    const onScroll = () => { scrolledAt = performance.now(); };
-    const apply = () => {
-      raf = 0;
-      const e = ev; ev = null;
-      if (!e || performance.now() - scrolledAt < 120) return;
-      const p = (e.target as HTMLElement).closest?.(".panel") as HTMLElement | null;
-      if (!p) return;
-      const r = p.getBoundingClientRect();
-      p.style.setProperty("--mx", `${e.clientX - r.left}px`);
-      p.style.setProperty("--my", `${e.clientY - r.top}px`);
-    };
-    const f = (e: PointerEvent) => { ev = e; if (!raf) raf = requestAnimationFrame(apply); };
-    window.addEventListener("pointermove", f, { passive: true });
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => { if (raf) cancelAnimationFrame(raf); window.removeEventListener("pointermove", f); window.removeEventListener("scroll", onScroll); };
-  }, []);
-
   // A focused number box eats the mouse wheel (it changes the number instead of scrolling), which feels like the page froze.
   useEffect(() => {
     const f = (e: WheelEvent) => {
@@ -116,14 +102,14 @@ export default function App() {
     return () => window.removeEventListener("wheel", f);
   }, []);
 
-  // Keyboard: Ctrl/Cmd+K opens the palette. 1-6 switch pages when you are not typing.
+  // Keyboard: Ctrl/Cmd+K opens the palette. 1 to 6 switch pages when you are not typing.
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); return; }
       const el = e.target as HTMLElement;
-      if (el.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (el.closest("input, textarea, select, [role=slider], [role=dialog]") || e.metaKey || e.ctrlKey || e.altKey) return;
       const n = Number(e.key);
-      if (n >= 1 && n <= TABS.length) setTab(TABS[n - 1]!.id);
+      if (n >= 1 && n <= TABS.length) go(TABS[n - 1]!.id);
       if (e.key === "/") { e.preventDefault(); setPalette(true); }
     };
     window.addEventListener("keydown", f);
@@ -132,13 +118,21 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     const r = await load();
-    setNeedAuth(r.error === "auth");
+    if ("problem" in r) {
+      setNeedAuth(r.problem === "auth");
+      setOffline(r.problem === "offline");
+      if (r.problem === "preview") { const d = (await sample()).demoState(); setS((prev) => prev ?? d); }
+      return;
+    }
+    setNeedAuth(false); setOffline(false);
     setS((prev) => (prev && prev.mode === "demo" && r.state.mode === "demo" ? prev : r.state));
   }, []);
+  useEffect(warmPages, []);
 
   useEffect(() => {
     refresh();
-    const t = setInterval(refresh, 30_000);
+    // Nobody is looking at a hidden page, so it does not ask. It catches up the moment it is shown again (below).
+    const t = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 30_000);
     return () => clearInterval(t);
   }, [refresh]);
 
@@ -155,12 +149,12 @@ export default function App() {
     if (!("serviceWorker" in navigator)) return;
     const f = (e: MessageEvent) => {
       if (e.data?.type !== "opus-open-tab") return;
-      if (TABS.some((x) => x.id === e.data.tab)) setTab(e.data.tab as Tab);
+      if (typeof e.data.tab === "string") go(e.data.tab);
       void refresh();
     };
     navigator.serviceWorker.addEventListener("message", f);
     return () => navigator.serviceWorker.removeEventListener("message", f);
-  }, [refresh]);
+  }, [refresh, go]);
 
   // The number on the home-screen icon. Cleared when everything is read.
   const unread = s?.notifications?.unread ?? 0;
@@ -233,7 +227,7 @@ export default function App() {
     setResumed(true);
     if (!new URLSearchParams(window.location.search).has("oauth_state_id")) return;
     const saved = savedLink();
-    setTab("budget");
+    setTab("budget"); setMoneyView("spending");
     if (!saved) { say("That bank sign-in expired. Press Link again."); return; }
     const here = window.location.href;
     window.history.replaceState(null, "", window.location.pathname);
@@ -241,17 +235,19 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s, needAuth, resumed]);
 
-  if (!s) return <div className="boot"><div className="spinner" /></div>;
-
   if (needAuth) return <SignIn onDone={refresh} />;
+  if (!s) return offline
+    ? <div className="boot"><div className="stuck"><OMark bold size={56} /><h1>Can't reach Opus</h1><p>Your phone or computer can't get to the server. Check that Tailscale is on and the server is running. This page keeps trying.</p><button className="btn primary" onClick={() => void refresh()}>Try again</button></div></div>
+    : <div className="boot"><div className="spinner" /></div>;
   if (settingUp) return <SignIn onDone={() => { setSettingUp(false); refresh(); }} onCancel={() => setSettingUp(false)} />;
 
   const pending = s.approvals.filter((a) => a.status === "pending").length;
-  const openClients = s.clients.filter((c) => c.stage === "new" || c.stage === "replied" || c.stage === "contract").length;
+  const needsYou = s.attention.items.filter((i) => i.lane === "act").length;
+  const badges: Partial<Record<Tab, number>> = { today: needsYou, approvals: pending };
 
   const decide = (id: string, action: "approve" | "dismiss") =>
     run(id, `approvals/${id}/${action}`, (p) => ({
-      ...p,
+      ...p, attention: { ...p.attention, items: p.attention.items.filter((i) => i.ref?.id !== id) },
       approvals: p.approvals.map((a) => a.id === id ? { ...a, status: action === "approve" ? "approved" : "dismissed", result: action === "approve" ? "Prepared. (Demo)" : null } : a),
     }), action === "approve" ? "Preparing it now" : "Dismissed");
 
@@ -275,8 +271,19 @@ export default function App() {
       return { ...p, approvals: [{ id: `ap-${id}-${Date.now()}`, kind: "cancel", title: `Prepare cancellation: ${sub?.name}`, reason: "You asked for this.", subscriptionId: id, createdAt: p.now, status: "pending" }, ...p.approvals] };
     }, "Added to your approval queue");
 
-  const dismissAlert = (id: string) =>
-    run(id, `alerts/${id}/dismiss`, (p) => ({ ...p, alerts: p.alerts.filter((a) => a.id !== id) }), "Dismissed");
+  const dismissInsight = (id: string) =>
+    exec(id, () => req("POST", "attention/dismiss", { id }), (p) => {
+      const i = p.attention.items.find((x) => x.id === id);
+      return i ? { ...p, attention: { ...p.attention, items: p.attention.items.filter((x) => x.id !== id), dismissed: [{ id, title: i.title, lane: i.lane, at: p.now }, ...p.attention.dismissed] } } : p;
+    }, "Dismissed. It comes back only if something about it changes.");
+  const restoreInsight = async (id: string) => {
+    const back = s.mode === "demo" ? (await sample()).demoState().attention.items.find((x) => x.id === id) : undefined;
+    return exec(id, () => req("POST", "attention/restore", { id }), (p) => {
+      return { ...p, attention: { ...p.attention, items: back ? [...p.attention.items, back] : p.attention.items, dismissed: p.attention.dismissed.filter((x) => x.id !== id) } };
+    }, "Back on your list");
+  };
+  const openClient = (id: number) => { setTab("clients"); setClientId(id); };
+  const testPurchase = (amount?: string) => { setTab("budget"); setMoneyView("outlook"); setTestAmount(amount ?? ""); };
 
   const runTriage = () => run("triage", "run/triage", (p) => p, "Inbox sorted");
 
@@ -302,6 +309,7 @@ export default function App() {
     saveSettings: (next: JadedSettings) => exec("settings", () => req("PUT", "settings/jaded", next), (p) => ({ ...p, jaded: next }), "Pricing and terms saved"),
     remove: (inquiryId) =>
       exec(`del${inquiryId}`, () => req("POST", `inquiries/${inquiryId}/delete`, { confirmed: true }), (p) => ({ ...p, clients: p.clients.filter((c) => c.id !== inquiryId) }), "Client deleted"),
+    progress: (inquiryId, b) => { void exec(`prog${inquiryId}`, () => req("PUT", `inquiries/${inquiryId}/progress`, b), (p) => ({ ...p, clients: p.clients.map((c) => (c.id === inquiryId ? { ...c, ...b } : c)) }), "Saved"); },
     pdf: (id) => { if (s.mode === "demo") say("PDF preview needs the live agent."); else openPdf(id).catch(() => say("Could not build the PDF.")); },
   };
 
@@ -326,9 +334,14 @@ export default function App() {
 
   const outlookActions: OutlookActions = {
     simulate: async (b) => {
-      if (s.mode === "demo") return s.outlook?.available ? demoSimulate(s.outlook, b) : null;
+      if (s.mode === "demo") return s.outlook?.available ? (await sample()).demoSimulate(s.outlook, b) : null;
       try { return await simulatePurchase(b); }
       catch (e) { say(e instanceof Error ? e.message : "Could not test that purchase."); return null; }
+    },
+    simulateLate: async (days) => {
+      if (s.mode === "demo") return s.outlook ? (await sample()).demoLate(s.outlook, days) : null;
+      try { return await simulateLatePay(days); }
+      catch (e) { say(e instanceof Error ? e.message : "Could not work that out."); return null; }
     },
     saveSettings: (b) => fin("outlook", "outlook/settings", "PUT", b, "Saved. The outlook uses it now."),
   };
@@ -361,6 +374,7 @@ export default function App() {
     busy,
     ask: (q) => { setTab("ask"); setSeed(q); },
   };
+  const attentionActions = { openDraft: (id: number) => setDraft({ id }), openClient, go, decide, dismiss: (id: string) => { void dismissInsight(id); }, restore: (id: string) => { void restoreInsight(id); }, busy };
   const askOpus = (q: string) => { setTab("ask"); setSeed(q); };
   const noteActions: NoteActions = {
     busy,
@@ -378,17 +392,37 @@ export default function App() {
     removeRule: (key) => { void exec("notes", () => req("POST", "notifications/rules/remove", { key }), (p) => ({ ...p, notifications: { ...p.notifications, rules: p.notifications.rules.filter((r) => r.key !== key) } }), "Removed"); },
     test: () => { void exec("test", () => req("POST", "push/test"), (p) => p, "Test sent. It should arrive in a few seconds."); },
   };
+  const brief = (kind: "morning" | "evening" | "weekly" | "monthly") => { go("today"); void exec("brief", () => req("POST", "briefs/make", { kind }), demoNote, needsLive || "Written. It is on Today."); };
+  const settings = (v: SettingsView) => () => { setTab("activity"); setSetView(v); setMore(false); };
   const commands: Command[] = [
-    { id: "bell", label: `Notifications${unread ? ` (${unread} unread)` : ""}`, group: "Pages", icon: "bell", run: () => setBell(true) },
-    ...TABS.map((t, i) => ({ id: `go-${t.id}`, label: `Go to ${t.label}`, group: "Pages", icon: t.icon, hint: String(i + 1), run: () => setTab(t.id) })),
-    { id: "scan", label: "Scan for client inquiries", group: "Actions", icon: "refresh", run: () => { setTab("clients"); clientActions.scan(); } },
-    ...s.clients.map((c) => ({ id: `cl-${c.id}`, label: c.name || c.email, group: "Clients", icon: "clients", run: () => setTab("clients") })),
-    { id: "triage", label: "Sort inbox now", group: "Actions", icon: "refresh", run: runTriage },
-    { id: "theme", label: `Theme: ${theme === "system" ? "match system (switch to dark)" : theme === "dark" ? "dark (switch to light)" : "light (switch to system)"}`, group: "Actions", icon: theme === "light" ? "sun" : "moon", run: cycleTheme },
-    ...s.subscriptions.map((x) => ({ id: `sub-${x.id}`, label: x.name, group: "Subscriptions", icon: "subs", hint: x.amount != null ? money(x.amount) : undefined, run: () => { setQuery(x.name); setTab("subs"); } })),
-    ...s.drafts.map((d) => ({ id: `dr-${d.id}`, label: d.subject || "Draft", group: "Drafts", icon: "draft", run: () => { setTab("today"); setDraft({ id: d.id }); } })),
+    ...TABS.map((t, i) => ({ id: `go-${t.id}`, label: t.label, group: "Go to", icon: t.icon, hint: String(i + 1), run: () => go(t.id) })),
+    ...([["spending", "Spending"], ["plan", "Budget plan and goals"], ["pay", "Pay and hours"], ["subs", "Subscriptions"]] as const).map(([v, label]) => ({ id: `m-${v}`, label, group: "Go to", icon: "wallet", run: () => { setTab("budget"); setMoneyView(v); } })),
+    { id: "bell", label: `Notifications${unread ? ` (${unread} unread)` : ""}`, group: "Go to", icon: "bell", run: () => setBell(true) },
+    { id: "s-auto", label: "Automations and briefs", group: "Go to", icon: "settings", run: settings("automations") },
+    { id: "s-conn", label: "Connections and quick capture", group: "Go to", icon: "settings", run: settings("connections") },
+    { id: "s-sys", label: "System health, models and backups", group: "Go to", icon: "settings", run: settings("system") },
+    { id: "s-log", label: "Activity log", group: "Go to", icon: "activity", run: settings("log") },
+    ...(s.outlook?.available ? [{ id: "test", label: "Test a purchase", group: "Do", icon: "wallet", run: () => testPurchase() }] : []),
+    { id: "triage", label: "Sort new mail now", group: "Do", icon: "mail", run: runTriage },
+    { id: "scan", label: "Look for client inquiries", group: "Do", icon: "clients", run: () => { go("clients"); clientActions.scan(); } },
+    { id: "b-m", label: "Write the morning brief now", group: "Do", icon: "draft", run: () => brief("morning") },
+    { id: "b-e", label: "Write the evening brief now", group: "Do", icon: "draft", run: () => brief("evening") },
+    { id: "backup", label: "Back up now", group: "Do", icon: "shield", run: () => { void exec("backup", () => req("POST", "backup"), demoNote, needsLive || "Backed up"); } },
+    { id: "theme", label: `Theme: ${theme === "system" ? "match the device (switch to dark)" : theme === "dark" ? "dark (switch to light)" : "light (switch to match the device)"}`, group: "Do", icon: theme === "light" ? "sun" : "moon", run: cycleTheme },
+    ...s.attention.items.map((i) => ({ id: `in-${i.id}`, label: i.title, group: "On your list", icon: "alert", run: () => (i.ref?.type === "draft" ? setDraft({ id: Number(i.ref.id) }) : i.ref?.type === "client" ? openClient(Number(i.ref.id)) : go(i.tab)) })),
+    ...s.clients.map((c) => ({ id: `cl-${c.id}`, label: c.name || c.email, group: "Clients", icon: "clients", run: () => openClient(c.id) })),
+    ...s.subscriptions.map((x) => ({ id: `sub-${x.id}`, label: x.name, group: "Subscriptions", icon: "subs", hint: x.amount != null ? money(x.amount) : undefined, run: () => { setQuery(x.name); go("subs"); } })),
+    ...s.drafts.map((d) => ({ id: `dr-${d.id}`, label: d.subject || "Draft", group: "Drafts", icon: "draft", run: () => setDraft({ id: d.id }) })),
   ];
+  /** Plain requests the page answers from its own numbers, straight away and for free. */
+  const understand = (q: string): Command[] => {
+    if (!s.outlook?.available) return [];
+    const buy = /^(?:test|try|buy|afford|spend|can i (?:afford|spend|buy))\b[^\d]*\$?\s*(\d[\d,]*(?:\.\d{1,2})?)/i.exec(q) ?? /^\$\s*(\d[\d,]*(?:\.\d{1,2})?)$/.exec(q);
+    if (buy) { const n = buy[1]!.replace(/,/g, ""); return [{ id: "own-buy", label: `Test a ${money(Number(n), n.includes(".") ? 2 : 0)} purchase against your outlook`, group: "Answer now", icon: "wallet", run: () => testPurchase(n) }]; }
+    return [];
+  };
 
+  const status = s.mode === "demo" ? "Sample data" : offline ? `Not reachable since ${ago(s.now, new Date().toISOString())}` : "Connected";
   return (
     <div className="shell">
       {boot && <Boot onDone={() => setBoot(false)} />}
@@ -396,32 +430,27 @@ export default function App() {
         <div className="brand"><OMark bold size={36} />Opus</div>
         <nav>
           {TABS.map((t) => (
-            <button key={t.id} className={tab === t.id ? "nav-item on" : "nav-item"} onClick={() => setTab(t.id)}>
+            <button key={t.id} className={tab === t.id ? "nav-item on" : "nav-item"} aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>
               <Icon name={t.icon} />
               <span>{t.label}</span>
-              {t.id === "approvals" && pending > 0 && <b className="badge">{pending}</b>}
-              {t.id === "clients" && openClients > 0 && <b className="badge">{openClients}</b>}
+              {!!badges[t.id] && <b className="badge">{badges[t.id]}<span className="sr-only"> waiting</span></b>}
             </button>
           ))}
         </nav>
-        <div className="side-spend">
-          <div className="ss-row"><span>API spend</span><b>{money(s.spend.monthUsd)}<small> of {money(s.spend.targetUsd, 0)}</small></b></div>
-          <div className="ss-bar"><i style={{ width: `${Math.min(100, (s.spend.monthUsd / s.spend.targetUsd) * 100)}%` }} /></div>
-        </div>
         <div className="side-tools">
           <button onClick={() => setBell(true)} className="kbtn" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}><Icon name="bell" size={15} />Notifications{unread > 0 && <b className="badge">{unread}</b>}</button>
-          <button onClick={() => setPalette(true)} className="kbtn"><Icon name="search" size={15} />Search or jump <kbd>Ctrl K</kbd></button>
+          <button onClick={() => setPalette(true)} className="kbtn"><Icon name="search" size={15} />Search <kbd>{MAC ? "⌘K" : "Ctrl K"}</kbd></button>
           <button onClick={cycleTheme} className="kbtn" aria-label="Change theme"><Icon name={theme === "light" ? "sun" : "moon"} size={15} />Theme: {theme}</button>
         </div>
         <div className={`mode ${s.mode}`}>
-          <i />{s.mode === "live" ? "Connected to your agent" : "Preview with sample data"}
+          <i />{status}
         </div>
       </aside>
 
       <main>
         <div className="topbar">
           <div className="brand"><OMark bold size={36} />Opus</div>
-          <div><button className="icon-btn bell-btn" onClick={() => setBell(true)} aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}><Icon name="bell" />{unread > 0 && <b className="badge">{unread}</b>}</button><button className="icon-btn" onClick={() => { void refresh(); say("Refreshed"); }} aria-label="Refresh"><Icon name="refresh" /></button><button className="icon-btn" onClick={() => setPalette(true)} aria-label="Search"><Icon name="search" /></button><button className="icon-btn" onClick={cycleTheme} aria-label="Change theme"><Icon name={theme === "light" ? "sun" : "moon"} /></button></div>
+          <div><button className="icon-btn" onClick={() => setPalette(true)} aria-label="Search"><Icon name="search" /></button><button className="icon-btn bell-btn" onClick={() => setBell(true)} aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}><Icon name="bell" />{unread > 0 && <b className="badge">{unread}</b>}</button></div>
         </div>
         {!EMBED && tab === "today" && <InstallTip />}
         {s.mode === "live" && !s.security.passwordSet && (
@@ -430,31 +459,37 @@ export default function App() {
             <button className="btn small" onClick={() => setSettingUp(true)}>Set a password</button>
           </div>
         )}
+        {offline && s.mode === "live" && (
+          <div className="banner offline" role="status"><span>Opus isn't answering. This is what it knew {ago(s.now, new Date().toISOString())}, and changes won't save.</span><button className="btn small" onClick={() => void refresh()}>Try again</button></div>
+        )}
         {s.mode === "demo" && (
           DEMO_BUILD
             ? <div className="banner demo-banner">Demo with sample data. Nothing here is real, and nothing you do is saved or sent.</div>
-            : <div className="banner">Preview mode. Your subscriptions and alerts are real (from your inbox audit). Drafts, activity, spend and the weekly chart are samples.</div>
+            : <div className="banner">Sample data. This copy isn't connected to your agent, so nothing here is real, saved or sent.</div>
         )}
-        {tab === "today" && <Today s={s} o={outlookActions} go={(t) => setTab(t)} dismissAlert={dismissAlert} runTriage={runTriage} busy={busy === "triage"} openDraft={(d) => setDraft({ id: d.id })} cancelReminder={(id) => run(`rem${id}`, `reminders/${id}/cancel`, (p) => ({ ...p, reminders: p.reminders.filter((x) => x.id !== id) }), "Reminder cancelled")} />}
-        {tab === "clients" && <Clients s={s} a={clientActions} openDraft={(id) => setDraft({ id })} />}
-        {tab === "ask" && <Ask s={s} onState={setS} seed={seed} clearSeed={() => setSeed("")} openDraft={(id) => setDraft({ id })} />}
-        {tab === "budget" && <Budget s={s} o={outlookActions} a={budgetActions} m={moneyActions} w={workActions} start={s.money.accounts.length > 0 || s.money.configured ? "spending" : "plan"} />}
-        {tab === "subs" && <Subscriptions s={s} keep={keep} prepare={prepare} query={query} setQuery={setQuery} />}
-        {tab === "approvals" && <Approvals s={s} decide={decide} undo={undo} revert={revert} busy={busy} />}
-        {tab === "activity" && <Activity s={s} onState={setS} onSignedOut={refresh} />}
+        <Boundary at={tab}>
+          <Suspense fallback={<div className="page-wait" aria-label="Loading"><div className="spinner" /></div>}>
+            {tab === "today" && <Today s={s} a={attentionActions} testPurchase={() => testPurchase()} runTriage={runTriage} sorting={busy === "triage"} cancelReminder={(id) => run(`rem${id}`, `reminders/${id}/cancel`, (p) => ({ ...p, reminders: p.reminders.filter((x) => x.id !== id), timeline: p.timeline.filter((x) => x.id !== `reminder:${id}`) }), "Reminder cancelled")} />}
+            {tab === "clients" && <Clients s={s} a={clientActions} openDraft={(id) => setDraft({ id })} openId={clientId} setOpenId={setClientId} />}
+            {tab === "ask" && <Ask s={s} onState={setS} seed={seed} clearSeed={() => setSeed("")} openDraft={(id) => setDraft({ id })} />}
+            {tab === "budget" && <Budget key={testAmount === undefined ? "money" : `test${testAmount}`} s={s} o={outlookActions} a={budgetActions} m={moneyActions} w={workActions} view={moneyView} setView={setMoneyView} amount={testAmount}
+              subs={{ keep, prepare, query, setQuery, busy, setAccount: (id, accountId) => { void fin(`acct${id}`, `subscriptions/${encodeURIComponent(id)}/account`, "PUT", { accountId }, "Saved. The outlook uses it now."); } }} />}
+            {tab === "approvals" && <Approvals s={s} decide={decide} undo={undo} revert={revert} busy={busy} />}
+            {tab === "activity" && <Settings s={s} onState={setS} onSignedOut={refresh} view={setView} setView={setSetView} theme={theme} setTheme={setTheme} />}
+          </Suspense>
+        </Boundary>
       </main>
 
       <nav className="tabbar" aria-label="Main">
         {TABS.filter((t) => PRIMARY.includes(t.id)).map((t) => (
-          <button key={t.id} className={tab === t.id ? "on" : ""} onClick={() => { setTab(t.id); setMore(false); }}>
+          <button key={t.id} className={tab === t.id ? "on" : ""} aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>
             <Icon name={t.icon} size={24} />
             <span>{t.label}</span>
-            {t.id === "approvals" && pending > 0 && <b className="badge">{pending}</b>}
-            {t.id === "clients" && openClients > 0 && <b className="badge">{openClients}</b>}
+            {!!badges[t.id] && <b className="badge">{badges[t.id]}<span className="sr-only"> waiting</span></b>}
           </button>
         ))}
         <button className={!PRIMARY.includes(tab) || more ? "on" : ""} onClick={() => setMore((m) => !m)} aria-expanded={more} aria-haspopup="menu">
-          <Icon name="plus" size={24} />
+          <Icon name="more" size={24} />
           <span>More</span>
         </button>
       </nav>
@@ -463,23 +498,25 @@ export default function App() {
         <div className="sheet-scrim" onClick={() => setMore(false)}>
           <div className="sheet" role="menu" aria-label="More" onClick={(e) => e.stopPropagation()}>
             {TABS.filter((t) => !PRIMARY.includes(t.id)).map((t) => (
-              <button key={t.id} role="menuitem" className={tab === t.id ? "sheet-item on" : "sheet-item"} onClick={() => { setTab(t.id); setMore(false); }}>
-                <Icon name={t.icon} size={22} /><span>{t.label}</span>
+              <button key={t.id} role="menuitem" className={tab === t.id ? "sheet-item on" : "sheet-item"} onClick={() => go(t.id)}>
+                <Icon name={t.icon} size={22} /><span>{t.label}</span>{!!badges[t.id] && <b className="badge">{badges[t.id]}</b>}
               </button>
             ))}
             <div className="sheet-sep" />
             <button role="menuitem" className="sheet-item" onClick={() => { setMore(false); setBell(true); }}><Icon name="bell" size={22} /><span>Notifications</span>{unread > 0 && <b className="badge">{unread}</b>}</button>
-            <button role="menuitem" className="sheet-item" onClick={() => { setMore(false); setPalette(true); }}><Icon name="search" size={22} /><span>Search or jump</span></button>
+            <button role="menuitem" className="sheet-item" onClick={() => { setMore(false); setPalette(true); }}><Icon name="search" size={22} /><span>Search</span></button>
             <button role="menuitem" className="sheet-item" onClick={() => { void refresh(); setMore(false); }}><Icon name="refresh" size={22} /><span>Refresh</span></button>
             <button role="menuitem" className="sheet-item" onClick={cycleTheme}><Icon name={theme === "light" ? "sun" : "moon"} size={22} /><span>Theme: {theme}</span></button>
-            <div className={`sheet-mode ${s.mode}`}><i />{s.mode === "live" ? "Connected to your agent" : "Preview with sample data"}</div>
+            <div className={`sheet-mode ${s.mode}`}><i />{status}</div>
           </div>
         </div>
       )}
 
-      {bell && <NotificationCentre s={s} a={noteActions} go={(t) => { if (TABS.some((x) => x.id === t)) setTab(t as Tab); }} onClose={() => setBell(false)} />}
-      {palette && <Palette commands={commands} onClose={() => setPalette(false)} onAsk={askOpus} />}
-      {openDraft && <DraftDrawer draft={openDraft} now={s.now} demo={s.mode === "demo"} onClose={() => setDraft(null)} onState={setS} refresh={refresh} />}
+      <Suspense fallback={null}>
+        {bell && <NotificationCentre s={s} a={noteActions} go={go} onClose={() => setBell(false)} />}
+        {openDraft && <DraftDrawer draft={openDraft} now={s.now} demo={s.mode === "demo"} onClose={() => setDraft(null)} onState={setS} refresh={refresh} />}
+      </Suspense>
+      {palette && <Palette commands={commands} understand={understand} onClose={() => setPalette(false)} onAsk={askOpus} />}
 
       <div className={toast ? "toast show" : "toast"} role="status">{toast}</div>
     </div>

@@ -3,37 +3,23 @@ import type { State } from "../types";
 import { ago } from "../format";
 import { makeCaptureKey, req } from "../api";
 
-const AUTO: { k: keyof State["autoApply"]; label: string; hint: string }[] = [
-  { k: "reminder", label: "Reminders", hint: "Set when you ask. Undo cancels it." },
-  { k: "calendar_event", label: "Calendar events", hint: "Added to Google Calendar when you ask. Undo removes it." },
-  { k: "budget_move", label: "Moving money between budget lines", hint: "Changes your plan, so it asks first unless you turn this on." },
-  { k: "budget_set", label: "Changing a budget line", hint: "Changes your plan, so it asks first unless you turn this on." },
-  { k: "budget_add", label: "Adding a budget line", hint: "Changes your plan, so it asks first unless you turn this on." },
-];
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
-/** Briefs, the calendar feed and quick capture from the phone. Lives on the Activity page next to Security. */
+/** What Opus is connected to, the calendar feed, and quick capture from the phone. */
 export function Connections({ s, onState }: { s: State; onState: (st: State) => void }) {
   const [url, setUrl] = useState("");
-  const [busy, setBusy] = useState("");
-  const [err, setErr] = useState("");
   const [key, setKey] = useState("");
   const [setup, setSetup] = useState(false);
-  const p = s.briefPrefs;
   const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
   const live = s.mode === "live";
-
   const go = async (name: string, fn: () => Promise<void>) => {
     setBusy(name); setErr("");
     try { await fn(); } catch (e) { setErr(e instanceof Error ? e.message : "That didn't work. Try again."); }
     setBusy("");
   };
-  const savePrefs = (next: State["briefPrefs"]) => go("prefs", async () => onState(await req("PUT", "briefs/prefs", next)));
 
   return (
-    <section className="panel connections" aria-label="Briefs, calendar and capture">
-      <div className="panel-head"><h2>Briefs, calendar and quick capture</h2>{!live && <span className="sample">Needs the live agent</span>}</div>
-
+    <section className="panel connections" aria-label="Connections">
       <div className="conn-block integrations" aria-label="Integrations">
         <strong>Integrations</strong>
         {s.integrations && (
@@ -50,38 +36,6 @@ export function Connections({ s, onState }: { s: State; onState: (st: State) => 
             <span><b>{it.institution}</b><small className="soft"> {it.error ? "Needs you to sign in again" : "Connected"}{it.lastSync ? ` · synced ${ago(it.lastSync, s.now)}` : ""}</small></span>
           </div>
         ))}
-      </div>
-
-      <div className="conn-block">
-        <strong>Do it straight away</strong>
-        <p className="hint">When you ask Opus for something in your own words, these happen at once and show an Undo button. Anything else waits in Approvals. If Opus read an email, a file, the web, your shop names or your calendar while answering, everything waits for your tap, whatever you pick here. Opus can never send email, pay or delete.</p>
-        {AUTO.map((a) => (
-          <label className="conn-row switchrow" key={a.k}>
-            <input type="checkbox" checked={s.autoApply[a.k]} disabled={!live || busy === "auto"} onChange={(e) => go("auto", async () => onState(await req("PUT", "auto-apply", { ...s.autoApply, [a.k]: e.target.checked })))} />
-            <span><b>{a.label}</b><small className="soft"> {a.hint}</small></span>
-          </label>
-        ))}
-      </div>
-
-      <div className="conn-block">
-        <strong>Briefs</strong>
-        <p className="hint">Written by Opus from your own numbers at the time you pick. Plain code, no model, so they cost nothing and cannot make things up.</p>
-        <label className="conn-row">
-          <input type="checkbox" checked={p.morning.on} disabled={!live || busy === "prefs"} onChange={(e) => savePrefs({ ...p, morning: { ...p.morning, on: e.target.checked } })} />
-          <span>Morning brief at</span>
-          <input type="time" value={p.morning.time} disabled={!live} onChange={(e) => e.target.value && savePrefs({ ...p, morning: { ...p.morning, time: e.target.value } })} />
-        </label>
-        <label className="conn-row">
-          <input type="checkbox" checked={p.weekly.on} disabled={!live || busy === "prefs"} onChange={(e) => savePrefs({ ...p, weekly: { ...p.weekly, on: e.target.checked } })} />
-          <span>Weekly money review on</span>
-          <select value={p.weekly.day} disabled={!live} onChange={(e) => savePrefs({ ...p, weekly: { ...p.weekly, day: Number(e.target.value) } })}>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
-          <span>at</span>
-          <input type="time" value={p.weekly.time} disabled={!live} onChange={(e) => e.target.value && savePrefs({ ...p, weekly: { ...p.weekly, time: e.target.value } })} />
-        </label>
-        <div className="conn-row">
-          <button className="btn small" disabled={!live || busy === "mk-morning"} onClick={() => go("mk-morning", async () => onState(await req("POST", "briefs/make", { kind: "morning" })))}>Write today's brief now</button>
-          <button className="btn small" disabled={!live || busy === "mk-weekly"} onClick={() => go("mk-weekly", async () => onState(await req("POST", "briefs/make", { kind: "weekly" })))}>Write the money review now</button>
-        </div>
       </div>
 
       <div className="conn-block">

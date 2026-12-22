@@ -54,7 +54,10 @@ export interface Client {
   message: string; summary: string; stage: Stage; createdAt: string; threadUrl: string | null;
   draft: { id: number; subject: string; body: string; viewUrl: string | null } | null;
   contract: Contract | null;
+  /** Once booked: how far along the work is, and when you promised it. */
+  phase?: Phase | null; deliverBy?: string | null;
 }
+export type Phase = "planning" | "production" | "editing" | "review" | "delivered" | "done";
 export interface Pkg { id: string; name: string; price: number; description: string }
 export interface JadedSettings {
   business: { name: string; email: string; phone: string; location: string; signer: string };
@@ -72,7 +75,7 @@ export interface Goal {
 }
 export interface Upcoming { id: string; name: string; amount: number; date: string; days: number }
 export type NoteKindName = "fact" | "preference" | "rule";
-export interface Note { id: number; text: string; source: "you" | "chat"; kind: NoteKindName; createdAt: string }
+export interface Note { id: number; text: string; source: "you" | "chat"; kind: NoteKindName; createdAt: string; /** The last day it counts, if it has one. */ until?: string | null; over?: boolean }
 export interface FixedItem { id: string; name: string; monthly: number; removable: boolean }
 export interface Charge { id: number; name: string; amount: number; charged: string | null; posted: string | null; subscriptionId: string | null; note: string }
 export interface Finance {
@@ -116,6 +119,7 @@ export interface OutlookData {
   confidence: "high" | "medium" | "low"; confidenceWhy: string[]; lastSync: string | null;
   cashNow: number; minBalance: number; minBalanceSet: boolean; safeToday: number;
   nextPay: { date: string; amount: number | null; balanceAfter: number; capacityAfter: number } | null;
+  paydays?: { date: string; amount: number | null; accountLabel: string | null }[];
   low: { date: string; balance: number; belowMin: boolean };
   window: { start: string; end: string; capacity: number; why: string; now: boolean } | null;
   obligations: OutlookFlow[]; beforeNextPay: number; horizons: OutlookHorizon[]; accounts: OutlookAccount[];
@@ -129,6 +133,47 @@ export interface Simulation {
   before: { status: OutlookStatus; low: number; lowDate: string; safe: number };
   after: { status: OutlookStatus; low: number; lowDate: string; safe: number };
   staysAboveMin: boolean; creditNote: string | null; betterDate: string | null; verdict: string; caveat: string;
+  /** How it compares with what you set aside for goals. */
+  goalNote?: string | null;
+}
+/** "What if my next pay is late?" */
+export interface LatePay {
+  ok: true; days: number; payDate: string; newDate: string;
+  before: { status: OutlookStatus; low: number; lowDate: string }; after: { status: OutlookStatus; low: number; lowDate: string };
+  atRisk: { date: string; name: string; amount: number }[]; staysAboveMin: boolean; verdict: string;
+}
+interface Paths { date: string; careful: number; expected: number; hopeful: number; saved: number }
+export interface Trajectory { months: (Paths & { month: string })[]; marks: (Paths & { months: 3 | 6 | 12 })[]; basis: string; monthly: number }
+
+// ---- what matters now, and what is coming (built once by the agent, used by the page, briefs, Ask and alerts) ---------------
+export type Lane = "act" | "know" | "waiting";
+export type Area = "money" | "calendar" | "mail" | "clients" | "work" | "system";
+export interface Insight {
+  id: string; lane: Lane; area: Area; title: string; detail: string; why: string; sources: string[];
+  basis: "confirmed" | "estimated"; when: string | null; score: number; tab: string;
+  ref: { type: "draft" | "approval" | "client" | "link"; id: string } | null; dismissable: boolean;
+}
+export interface PastInsight { id: string; title: string; lane: Lane; at: string }
+export interface Attention { items: Insight[]; resolved: PastInsight[]; dismissed: PastInsight[] }
+export type MomentKind = "event" | "payment" | "income" | "savings" | "reminder" | "client" | "deadline";
+export interface Moment { id: string; date: string; time: string | null; end: string | null; kind: MomentKind; title: string; detail: string; amount: number | null; basis: "confirmed" | "estimated"; tab: string }
+
+export type BriefKind = "morning" | "evening" | "weekly" | "monthly";
+export interface BriefPrefs { morning: { on: boolean; time: string }; evening: { on: boolean; time: string }; weekly: { on: boolean; day: number; time: string }; monthly: { on: boolean; time: string } }
+export type Trigger =
+  | { type: "time"; every: "day" | "week" | "month"; at: string; day?: number }
+  | { type: "payday" } | { type: "charge"; shop?: string; over?: number } | { type: "balance"; below: number }
+  | { type: "mail"; from?: string; subject?: string } | { type: "event"; title: string; hoursBefore: number };
+export type RuleAction = { type: "notify"; text: string } | { type: "brief"; kind: BriefKind };
+export interface Rule { id: number; name: string; text: string; trigger: Trigger; action: RuleAction; enabled: boolean; lastFired: string | null; fired: number; next: string | null; error: string | null }
+
+/** How the server is doing (GET /api/system). Asked for only while that page is open. */
+export interface SystemHealth {
+  at: string; uptimeSec: number; memory: { opusMb: number; heapMb: number; serverFreeMb: number; serverTotalMb: number }; load: number; lagMs: number;
+  api: { answers: number; medianMs: number | null; slowMs: number | null };
+  disk: { databaseMb: number; backupsMb: number; filesMb: number; freeMb: number | null; totalMb: number | null };
+  rows: { transactions: number; mail: number; activity: number; notifications: number };
+  jobs: { name: string; label: string; everyMin: number; running: boolean; runs: number; failures: number; failing: number; lastStart: string | null; lastOk: string | null; lastMs: number | null; lastError: string | null; next: string | null }[];
 }
 export type GoogleStatus = "not-set-up" | "connected" | "unavailable" | "reconnect" | "missing-scope";
 export interface Integrations { google: { status: GoogleStatus; label: string; detail: string; since: string | null; lastOk: string | null } }
@@ -151,14 +196,21 @@ export interface State {
   pay: Pay;
   work: Work;
   reminders: { id: number; text: string; dueAt: string }[];
-  autoApply: Record<"reminder" | "calendar_event" | "budget_move" | "budget_set" | "budget_add", boolean>;
+  autoApply: Record<"reminder" | "calendar_event" | "budget_move" | "budget_set" | "budget_add" | "automation", boolean>;
   /** Where your money is heading. Missing on an agent older than this dashboard. */
   outlook?: Outlook;
   outlookSettings?: OutlookSettings;
   integrations?: Integrations;
   models: { fast: string; strong: string; totalUsd: number; jobs: { job: string; label: string; tier: "fast" | "strong"; model: string; changed: boolean; calls: number; avgMs: number | null; slowestMs: number | null; inTokens: number; outTokens: number; costUsd: number }[] };
-  briefs: { id: number; kind: "morning" | "weekly"; ts: string; title: string; text: string }[];
-  briefPrefs: { morning: { on: boolean; time: string }; weekly: { on: boolean; day: number; time: string } };
+  briefs: { id: number; kind: BriefKind; ts: string; title: string; text: string }[];
+  briefPrefs: BriefPrefs;
+  /** One list of what needs you, what is worth knowing and what you are waiting for. */
+  attention: Attention;
+  /** Appointments, payments, pay, savings, reminders and deadlines for the next 30 days, in order. */
+  timeline: Moment[];
+  trajectory: Trajectory | null;
+  rules: Rule[];
+  notesPaused: NoteKindName[];
   calendar: { connected: boolean; host: string | null; synced: string | null; error: string | null };
   capture: { set: boolean; lastAt: string | null };
   files: FileItem[];

@@ -59,3 +59,19 @@ export const longDate = (d: string | null) => (d ? new Date(d + "T12:00:00").toL
 const MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-10" -> "Oct 2026" */
 export const monthName = (key: string) => `${MN[Number(key.slice(5, 7)) - 1] ?? ""} ${key.slice(0, 4)}`;
+
+/** A date in your own time zone as YYYY-MM-DD. */
+export const ymd = (iso: string | Date) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+export const plusDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** "Today", "Tomorrow", or "Wed, Dec 23". */
+export function dayName(d: string, now: string) {
+  const t = ymd(now);
+  return d === t ? "Today" : d === plusDays(t, 1) ? "Tomorrow" : new Date(`${d}T12:00:00`).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" });
+}
+/** "14:30" -> "2:30 p.m." */
+export const clock = (hm: string) => new Date(`2000-01-01T${hm}:00`).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
+/** Whole cents as dollars. */
+export const cents = (c: number, whole = false) => {
+  const v = Math.abs(c) / 100;
+  return `${c < 0 ? "-" : ""}$${(whole ? Math.floor(v) : v).toLocaleString("en-CA", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 })}`;
+};

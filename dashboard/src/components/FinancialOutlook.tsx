@@ -1,23 +1,19 @@
-import { useState } from "react";
-import type { OutlookData, OutlookFlow, OutlookSettings, Simulation, State } from "../types";
-import { ago } from "../format";
-import { Icon } from "./Icons";
+import { useEffect, useState } from "react";
+import type { LatePay, OutlookData, OutlookFlow, OutlookSettings, Simulation, State } from "../types";
+import { ago, cents } from "../format";
+import { ProjectionChart, YearChart } from "./OutlookChart";
 
 /**
- * The financial outlook: one card that says how things look, what is free to spend, what is due and from which account,
- * and when a bigger purchase fits. Every figure comes from the agent's calculation (outlook.ts); this file only shows it.
- * Details, settings and the purchase test open on demand so the card stays short.
+ * The financial outlook: how things look, what is free to spend, the shape of the months ahead, and what a purchase or a
+ * late pay would do to it. Every figure comes from the agent's calculation (outlook.ts); this file only shows it.
  */
 
 export interface OutlookActions {
   simulate: (b: { amount: number; date: string; accountId: string }) => Promise<Simulation | null>;
+  simulateLate: (days: number) => Promise<LatePay | null>;
   saveSettings: (b: Record<string, unknown>) => Promise<boolean>;
 }
 
-const cents = (c: number, whole = false) => {
-  const v = Math.abs(c) / 100;
-  return `${c < 0 ? "-" : ""}$${(whole ? Math.floor(v) : v).toLocaleString("en-CA", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 })}`;
-};
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" });
 const short = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
 
@@ -30,69 +26,94 @@ export function accountLine(f: Pick<OutlookFlow, "kind" | "accountLabel" | "basi
   return `${verb} ${f.accountLabel}${sure}`;
 }
 
-export function FinancialOutlook({ s, a, compact, onOpen }: { s: State; a: OutlookActions; compact?: boolean; onOpen?: () => void }) {
-  const o = s.outlook;
-  const [open, setOpen] = useState<"" | "details" | "test" | "settings">("");
+type Range = "30" | "90" | "year";
+export function FinancialOutlook({ s, a, amount }: { s: State; a: OutlookActions; /** Opens the purchase test with this filled in. */ amount?: string }) {
+  const o = s.outlook, t = s.trajectory;
+  const [range, setRange] = useState<Range>("30");
   if (!o) return null;
-  if (!o.available) {
-    if (compact) return null;
-    return (
-      <section className="panel outlook" aria-label="Financial outlook">
-        <div className="panel-head"><h2>Financial outlook</h2></div>
-        <p className="hint">{o.reason}</p>
-      </section>
-    );
-  }
-  const demo = s.mode === "demo";
-  const soon = o.obligations.filter((f) => f.kind !== "savings" && f.date <= plusDays(o.today, 13)).slice(0, compact ? 4 : 6);
-  const toggle = (k: typeof open) => setOpen(open === k ? "" : k);
+  if (!o.available) return (
+    <section className="panel" aria-label="Financial outlook">
+      <div className="panel-head"><h2>Outlook</h2></div>
+      <p className="hint">{o.reason}</p>
+    </section>
+  );
+  const soon = o.obligations.filter((f) => f.kind !== "savings" && f.date <= plusDays(o.today, 13)).slice(0, 8);
+  const calm = o.status === "comfortable" || o.status === "stable";
+  const days = Number(range);
+  const low = range === "year" ? null : o.series.slice(0, days).reduce((m, p) => (p.expected < m.expected ? p : m));
 
   return (
-    <section className={`panel outlook st-${o.status}`} aria-label="Financial outlook">
-      <div className="panel-head">
-        <h2>Financial outlook</h2>
-        <span className="ohead-right">
-          {demo && <span className="sample">Sample</span>}
-          <span className={`opill st-${o.status}`}>{o.label}</span>
-        </span>
+    <div className={`outlook st-${o.status}`}>
+      <section className="ol-top" aria-label="Financial outlook">
+        <div className="ol-lead">
+          <span className={`state st-${o.status}`}>{o.label}</span>
+          <h1>{cents(o.safeToday, true)} <span>free to spend today</span></h1>
+          <p className="lede">{o.impact ?? o.headline.replace(/^You have room\. /, "")}{!calm || !o.window || o.window.now ? ` ${o.recommendation}` : ""}</p>
+        </div>
+        <dl className="facts">
+          <div><dt>After next pay</dt><dd>{o.nextPay ? cents(o.nextPay.capacityAfter, true) : "—"}<small>{o.nextPay ? `from ${short(o.nextPay.date)}` : "pay not known yet"}</small></dd></div>
+          <div className={o.low.belowMin ? "bad" : undefined}><dt>Lowest in 30 days</dt><dd>{cents(o.low.balance, true)}<small>{day(o.low.date)}</small></dd></div>
+          <div><dt>Best time for a bigger buy</dt><dd>{!o.window ? "—" : o.window.now ? "Now" : `${short(o.window.start)} to ${short(o.window.end)}`}<small>{o.window ? `about ${cents(o.window.capacity, true)} of room` : "no clear window"}</small></dd></div>
+        </dl>
+      </section>
+
+      <section className="panel" aria-label="Projection">
+        <div className="sec-head">
+          <h2>{range === "year" ? "The next year" : "Chequing ahead"}</h2>
+          <div className="seg" role="group" aria-label="How far ahead">
+            {(["30", "90", ...(t ? ["year"] : [])] as Range[]).map((r) => <button key={r} aria-pressed={range === r} className={range === r ? "on" : ""} onClick={() => setRange(r)}>{r === "year" ? "1 year" : `${r} days`}</button>)}
+          </div>
+        </div>
+        {range === "year" && t ? (
+          <>
+            <YearChart t={t} start={o.cashNow} today={o.today} />
+            <table className="paths">
+              <thead><tr><th>In</th><th>Careful</th><th>Expected</th><th>Hopeful</th><th>Set aside</th></tr></thead>
+              <tbody>{t.marks.map((m) => <tr key={m.months}><th>{m.months} months</th><td>{cents(m.careful, true)}</td><td><b>{cents(m.expected, true)}</b></td><td>{cents(m.hopeful, true)}</td><td>{cents(m.saved, true)}</td></tr>)}</tbody>
+            </table>
+            <p className="hint">{t.basis}</p>
+          </>
+        ) : (
+          <>
+            <ProjectionChart o={o} days={days} />
+            <p className="chart-key"><span><i className="ck-line" />Projected balance</span>{(o.paydays?.length ?? 0) > 0 && <span><i className="ck-pay" />Payday</span>}<span>Lowest {cents(low!.expected, true)} on {short(low!.date)}</span></p>
+          </>
+        )}
+        <details className="more">
+          <summary>How Opus worked this out</summary>
+          <Details o={o} />
+        </details>
+      </section>
+
+      <div className="ol-pair">
+        <WhatIf s={s} o={o} a={a} amount={amount} />
+        <section className="panel" aria-label="Due soon">
+          <div className="panel-head"><h2>Due in the next two weeks</h2>{o.beforeNextPay > 0 && o.nextPay && <small className="soft">{cents(o.beforeNextPay)} before payday</small>}</div>
+          {soon.length === 0 && <p className="empty">Nothing due.</p>}
+          <div className="rows tight">
+            {soon.map((f, k) => (
+              <div className="brow" key={`${f.date}${f.name}${k}`}>
+                <span className="bname">{f.name}<small className="soft"> {short(f.date)} · {accountLine(f)}</small></span>
+                <span className="bamt">{cents(f.amount)}</span>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
-      <p className="olead">{o.headline}</p>
-      {o.impact && <p className="oimpact"><Icon name="alert" size={16} /> <span>{o.impact}</span></p>}
 
-      <div className="mstats ostats">
-        <div className="mstat"><span>Free to spend today</span><b>{cents(o.safeToday, true)}</b><small>{o.minBalanceSet ? `keeps ${cents(o.minBalance, true)} in chequing` : "keeps chequing above $0"}</small></div>
-        <div className="mstat"><span>After next pay</span><b>{o.nextPay ? cents(o.nextPay.capacityAfter, true) : "—"}</b><small>{o.nextPay ? `free from ${short(o.nextPay.date)}` : "pay not known yet"}</small></div>
-        <div className={`mstat${o.low.belowMin ? " over" : ""}`}><span>Lowest ahead</span><b>{cents(o.low.balance, true)}</b><small>{day(o.low.date)}</small></div>
-      </div>
-
-      {/* When things are calm and a better window exists, the window line says it all: no second sentence repeating it. */}
-      {!((o.status === "comfortable" || o.status === "stable") && o.window && !o.window.now) && <p className="orec">{o.recommendation}</p>}
-      {o.window && !o.window.now && <p className="owin"><b>Best window for bigger purchases:</b> {short(o.window.start)} to {short(o.window.end)}, about {cents(o.window.capacity, true)} of room.</p>}
-
-      {soon.length > 0 && (
-        <div className="rows tight obl" aria-label="Due in the next two weeks">
-          <div className="olabel">Due in the next two weeks{o.beforeNextPay > 0 && o.nextPay ? ` · ${cents(o.beforeNextPay)} before payday` : ""}</div>
-          {soon.map((f, k) => (
-            <div className="brow" key={`${f.date}${f.name}${k}`}>
-              <span className="bname">{f.name}<small className="soft"> {short(f.date)} · {accountLine(f)}</small></span>
-              <span className="bamt">{cents(f.amount)}</span>
+      <section className="panel" aria-label="Accounts">
+        <div className="panel-head"><h2>Accounts</h2><small className="soft">Updated {o.lastSync ? ago(o.lastSync, s.now) : "never"}</small></div>
+        <div className="rows tight">
+          {o.accounts.map((x) => (
+            <div className="brow" key={x.id}>
+              <span className="bname">{x.label}<small className="soft"> {x.kind === "credit" ? `owed${x.availableCredit !== null ? ` · ${cents(x.availableCredit, true)} credit left (not spending money)` : ""}` : x.kind === "savings" ? "savings · set aside" : x.projectedLow !== null && x.projectedLow < 0 ? `would reach ${cents(x.projectedLow)} on ${short(x.projectedLowDate!)}` : "spending money"}</small></span>
+              <span className="bamt">{x.balance === null ? "—" : cents(x.balance)}</span>
             </div>
           ))}
         </div>
-      )}
-
-      <div className="ofoot">
-        <small className="soft">Updated {o.lastSync ? ago(o.lastSync, s.now) : "never"} · {o.confidence} confidence</small>
-        <span className="ofoot-btns">
-          <button className="btn small" aria-expanded={open === "test"} onClick={() => toggle("test")}>Test a purchase</button>
-          <button className="textbtn" aria-expanded={open === "details"} onClick={() => toggle("details")}>{open === "details" ? "Hide details" : "Details"}</button>
-          {compact && onOpen && <button className="textbtn" onClick={onOpen}>Open Budget</button>}
-        </span>
-      </div>
-
-      {open === "test" && <Simulator s={s} o={o} a={a} />}
-      {open === "details" && <Details s={s} o={o} a={a} />}
-    </section>
+        <details className="more"><summary>Minimum balance and card settings</summary><Settings s={s} o={o} a={a} /></details>
+      </section>
+    </div>
   );
 }
 
@@ -101,38 +122,17 @@ function plusDays(d: string, n: number) {
   return new Date(t).toISOString().slice(0, 10);
 }
 
-function Details({ s, o, a }: { s: State; o: OutlookData; a: OutlookActions }) {
-  const [settings, setSettings] = useState(false);
+function Details({ o }: { o: OutlookData }) {
   return (
     <div className="odetails">
-      <div>
-        <div className="olabel">Why</div>
-        <ul className="oreasons">{o.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-      </div>
-      <div className="otable" role="table" aria-label="Horizons">
-        <div role="row" className="orow ohead"><span role="columnheader">Period</span><span role="columnheader">Payments</span><span role="columnheader">Lowest</span></div>
-        {o.horizons.map((h) => (
-          <div role="row" className="orow" key={h.key}>
-            <span role="cell">{h.label}</span>
-            <span role="cell">{cents(h.obligations, true)}</span>
-            <span role="cell" className={h.lowest < o.minBalance ? "bad" : undefined}>{cents(h.lowest, true)} <small className="soft">{short(h.lowestDate)}</small></span>
-          </div>
-        ))}
-      </div>
-      <div>
-        <div className="olabel">Accounts</div>
-        {o.accounts.map((x) => (
-          <div className="brow" key={x.id}>
-            <span className="bname">{x.label}<small className="soft"> {x.kind === "credit" ? `owed${x.availableCredit !== null ? ` · ${cents(x.availableCredit, true)} credit left (not spending money)` : ""}` : x.kind === "savings" ? "savings · set aside" : x.projectedLow !== null && x.projectedLow < 0 ? `would reach ${cents(x.projectedLow)} on ${short(x.projectedLowDate!)}` : "spending money"}</small></span>
-            <span className="bamt">{x.balance === null ? "—" : cents(x.balance)}</span>
-          </div>
-        ))}
-      </div>
+      <ul className="oreasons">{o.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+      <table className="paths">
+        <thead><tr><th>Period</th><th>Coming in</th><th>Payments</th><th>Lowest</th></tr></thead>
+        <tbody>{o.horizons.map((h) => <tr key={h.key}><th>{h.label}</th><td>{cents(h.income, true)}</td><td>{cents(h.obligations, true)}</td><td className={h.lowest < o.minBalance ? "bad" : undefined}>{cents(h.lowest, true)} <small>{short(h.lowestDate)}</small></td></tr>)}</tbody>
+      </table>
       <p className="hint">
         Confidence is {o.confidence}{o.confidenceWhy.length ? `: ${o.confidenceWhy.join(" ")}` : "."} Opus counts card purchases when they happen and card balances when they are due, so nothing is counted twice. It assumes your usual everyday spending of about {cents(o.dailySpend * 7, true)} a week. It never moves money.
       </p>
-      <button className="textbtn" aria-expanded={settings} onClick={() => setSettings(!settings)}>{settings ? "Close settings" : "Minimum balance and card settings"}</button>
-      {settings && <Settings s={s} o={o} a={a} />}
     </div>
   );
 }
@@ -179,13 +179,49 @@ function CardSettings({ card, cash, cur, a }: { card: OutlookData["accounts"][nu
   );
 }
 
-function Simulator({ s, o, a }: { s: State; o: OutlookData; a: OutlookActions }) {
+/** Two questions, answered from the same projection: can I buy this, and what if my pay is late? Nothing is saved. */
+function WhatIf({ s, o, a, amount }: { s: State; o: OutlookData; a: OutlookActions; amount?: string }) {
+  const canLate = o.nextPay?.amount != null;
+  const [which, setWhich] = useState<"buy" | "late">("buy");
+  return (
+    <section className="panel" id="what-if" aria-label="What if">
+      <div className="sec-head">
+        <h2>What if</h2>
+        {canLate && <div className="seg" role="group" aria-label="Question"><button aria-pressed={which === "buy"} className={which === "buy" ? "on" : ""} onClick={() => setWhich("buy")}>I buy something</button><button aria-pressed={which === "late"} className={which === "late" ? "on" : ""} onClick={() => setWhich("late")}>My pay is late</button></div>}
+      </div>
+      {which === "buy" ? <Simulator s={s} o={o} a={a} start={amount} /> : <Late o={o} a={a} />}
+    </section>
+  );
+}
+
+function Late({ o, a }: { o: OutlookData; a: OutlookActions }) {
+  const [days, setDays] = useState(7);
+  const [res, setRes] = useState<LatePay | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ask = async (n: number) => { setDays(n); setBusy(true); setRes(await a.simulateLate(n)); setBusy(false); };
+  return (
+    <div className="osim">
+      <p className="hint">Your next pay is expected {day(o.nextPay!.date)}. How late?</p>
+      <div className="choices">{[2, 7, 14].map((n) => <button key={n} className="btn small" aria-pressed={res !== null && days === n} disabled={busy} onClick={() => void ask(n)}>{n === 7 ? "A week" : n === 14 ? "Two weeks" : `${n} days`}</button>)}</div>
+      {res && (
+        <div className={`osim-res${res.staysAboveMin ? " good" : " warn"}`} role="status">
+          <p>{res.verdict}</p>
+          {res.atRisk.length > 0 && <p className="soft">Due while you wait: {res.atRisk.map((x) => `${x.name} ${cents(x.amount)} (${short(x.date)})`).join(", ")}.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Simulator({ s, o, a, start }: { s: State; o: OutlookData; a: OutlookActions; start?: string }) {
   const usable = o.accounts.filter((x) => x.kind === "chequing" || x.kind === "credit");
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(start ?? "");
   const [account, setAccount] = useState(usable.find((x) => x.kind === "chequing")?.id ?? usable[0]?.id ?? "");
   const [date, setDate] = useState(o.today);
   const [res, setRes] = useState<Simulation | null>(null);
   const [busy, setBusy] = useState(false);
+  // Arriving with an amount ("test a $250 purchase" from search) answers straight away.
+  useEffect(() => { if (start) void run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const run = async () => {
     const n = Number(amount.replace(/[$,\s]/g, ""));
     if (!Number.isFinite(n) || n <= 0) return;
@@ -195,7 +231,6 @@ function Simulator({ s, o, a }: { s: State; o: OutlookData; a: OutlookActions })
   };
   return (
     <form className="osim" onSubmit={(e) => { e.preventDefault(); void run(); }}>
-      <div className="olabel">Test a purchase{s.mode === "demo" ? " (sample figures)" : ""}</div>
       <div className="osim-grid">
         <label className="field"><span>Amount</span><input className="inp" inputMode="decimal" placeholder="$0" value={amount} onChange={(e) => { setAmount(e.target.value); setRes(null); }} aria-label="Purchase amount" /></label>
         <label className="field"><span>Account</span>
@@ -210,6 +245,8 @@ function Simulator({ s, o, a }: { s: State; o: OutlookData; a: OutlookActions })
         <div className={`osim-res${res.staysAboveMin ? " good" : " warn"}`} role="status">
           <p>{res.verdict}</p>
           {res.creditNote && <p className="soft">{res.creditNote}</p>}
+          {res.goalNote && <p className="soft">{res.goalNote}</p>}
+          {res.betterDate && <button type="button" className="textbtn" onClick={() => { setDate(res.betterDate!); setRes(null); }}>Try {short(res.betterDate)} instead</button>}
           <p className="soft">Lowest point {cents(res.before.low)} → {cents(res.after.low)}. {res.caveat}</p>
         </div>
       )}

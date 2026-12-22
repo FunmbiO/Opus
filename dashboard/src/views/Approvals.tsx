@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import type { State } from "../types";
-import { ago } from "../format";
+import { ago, money } from "../format";
 import { Icon } from "../components/Icons";
 import { ApprovalDrawer } from "../components/ApprovalDrawer";
 import { ApprovalCard } from "../components/ApprovalCard";
 import { SafetyTiers } from "../components/SafetyTiers";
-import { ApprovalSummary } from "../components/ApprovalSummary";
-import { decidedOf, filterApprovals, pendingOf, sortApprovals, type KindFilter, type SortKey } from "../approvals";
+import { decidedOf, filterApprovals, pendingOf, sortApprovals, totalSaving, type KindFilter, type SortKey } from "../approvals";
 
 interface Props { s: State; decide: (id: string, action: "approve" | "dismiss") => void; undo: (id: string) => unknown; revert: (id: string) => unknown; busy: string | null }
 
@@ -15,6 +14,7 @@ export function Approvals({ s, decide, undo, revert, busy }: Props) {
   const [sort, setSort] = useState<SortKey>("newest");
   const [openId, setOpenId] = useState<string | null>(null);
   const all = pendingOf(s.approvals);
+  const saving = totalSaving(pendingOf(s.approvals), s.subscriptions);
   const pending = sortApprovals(filterApprovals(all, filter), sort, s);
   const done = decidedOf(s.approvals);
   const [selId, setSelId] = useState<string | null>(null);
@@ -58,15 +58,12 @@ export function Approvals({ s, decide, undo, revert, busy }: Props) {
     <div className="view">
       <header className="hero slim">
         <div>
-          <div className="eyebrow">Approval queue</div>
-          <h1>{all.length ? `${all.length} waiting on you` : "All clear"}</h1>
-          <p className="lede">Opus only suggests. Approving here makes it write the steps or a draft email. It never cancels or sends for you.</p>
+          <h1>{all.length ? `${all.length} waiting on you` : "Nothing to decide"}</h1>
+          <p className="lede">{all.length === 0 ? "When Opus wants to change something, it asks here first." : `Nothing happens until you say so.${saving > 0 ? ` Going ahead with ${all.length === 1 ? "it" : "all of these"} would free up about ${money(saving)} a month.` : ""}`}</p>
         </div>
       </header>
 
-      <ApprovalSummary approvals={s.approvals} subs={s.subscriptions} />
-
-      {all.length > 0 && (
+      {all.length > 2 && (
         <div className="toolbar">
           <div className="chips" role="group" aria-label="Filter by kind">
             {([["all", "All"], ["cancel", "Cancel"], ["other", "Other"]] as const).map(([k, l]) => (
@@ -81,12 +78,6 @@ export function Approvals({ s, decide, undo, revert, busy }: Props) {
         </div>
       )}
 
-      {all.length === 0 && (
-        <div className="aq-empty">
-          <p className="aq-prompt">$ opus queue --pending</p>
-          <p><b>0 items.</b> Nothing to decide right now. When Opus spots something worth your attention, it lands here.</p>
-        </div>
-      )}
       {all.length > 0 && pending.length === 0 && <p className="empty">Nothing of that kind is waiting.</p>}
       {last && (
         <div className="aq-undobar" role="status">
