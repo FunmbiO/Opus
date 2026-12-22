@@ -11,6 +11,7 @@
     "build:demo": "tsc --noEmit && node scripts/check-css.mjs && node scripts/check-colour.mjs && vite build --mode demo",
     "check:demo": "npm run build:demo && node scripts/demo-check.mjs",
     "check:logo": "node scripts/check-logo.mjs",
+    "check:opening": "npm run build:demo && node scripts/opening-check.mjs",
     "check:colour": "node scripts/check-colour.mjs",
     "check:css": "node scripts/check-css.mjs",
     "check:sw": "node scripts/sw-check.mjs",
