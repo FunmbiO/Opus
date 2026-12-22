@@ -184,13 +184,17 @@ function demoPay(now: Date): Pay {
   const month = ymd(now).slice(0, 7);
   const next = at(9), last = at(-5), mid = at(23);
   const mine = (d: string) => d.startsWith(month);
-  const dates = [last, next, mid].filter(mine).map((date) => ({ date, passed: date <= ymd(now), received: date === last ? 1200 : null }));
+  const dates = [at(-19), last, next, mid].filter(mine).map((date) => ({ date, passed: date <= ymd(now), received: date <= last ? 1200 : null }));
   return {
     configured: true, schedule: { anchor: last, everyDays: 14, source: "you" }, amount: 1200, amountFixed: false,
     next: { date: next, days: 9, today: false }, last,
     month: { key: month, count: dates.length, dates, expected: dates.length * 1200, received: dates.reduce((n, d) => n + (d.received ?? 0), 0), extra: dates.length >= 3, stillToCome: dates.filter((d) => !d.passed).length },
     late: null,
-    outlook: [0, 1, 2, 3].map((i) => { const d = new Date(now.getFullYear(), now.getMonth() + i, 1); const m = ymd(d).slice(0, 7); return { month: m, paydays: [`${m}-05`, `${m}-19`], count: 2, total: 2400, extra: false }; }),
+    outlook: [0, 1, 2, 3].map((i) => {
+      const m = ymd(new Date(now.getFullYear(), now.getMonth() + i, 1)).slice(0, 7);
+      const paydays = Array.from({ length: 14 }, (_, k) => at(-33 + k * 14)).filter((d) => d.startsWith(m));
+      return { month: m, paydays, count: paydays.length, total: paydays.length * 1200, extra: paydays.length >= 3 };
+    }),
     extraMonth: null, until: null, monthEnd: null,
   };
 }
@@ -199,7 +203,7 @@ function demoPay(now: Date): Pay {
 function demoWork(now: Date): Work {
   const day = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n).toISOString().slice(0, 10);
   return {
-    place: "Work", rate: 22, rateSource: "you", otAfter: 40, otMult: 1.5, lagDays: 6, lagSource: "you", roundMin: 0, stubFrom: "",
+    place: "Work", rate: 19, rateSource: "you", otAfter: 40, otMult: 1.5, lagDays: 6, lagSource: "you", roundMin: 0, stubFrom: "",
     tracker: { set: true, user: "opus", lastEventAt: new Date(now.getTime() - 3 * 3_600_000).toISOString() }, stubPassword: true, lastScan: new Date(now.getTime() - 2 * 3_600_000).toISOString(),
     open: null,
     pending: [{ id: 91, date: day(-1), from: "08:58", to: "17:34", hours: 8.6, edited: false, source: "phone", forgotten: false }],
@@ -208,13 +212,13 @@ function demoWork(now: Date): Work {
       { id: 89, date: day(-3), from: "08:55", to: "17:05", hours: 8.17, edited: false, source: "phone" },
       { id: 88, date: day(-4), from: "09:00", to: "17:00", hours: 8, edited: true, source: "you" },
     ],
-    current: { period: { start: day(-5), end: day(8), payday: day(14) }, expected: { hours: 24.65, regular: 24.65, overtime: 0, gross: 542.3, shifts: 3, pendingHours: 8.6, pendingShifts: 1 }, estimatedNet: 440.6 },
+    current: { period: { start: day(-5), end: day(8), payday: day(9) }, expected: { hours: 24.65, regular: 24.65, overtime: 0, gross: 468.35, shifts: 3, pendingHours: 8.6, pendingShifts: 1 }, estimatedNet: 379.2 },
     netShare: 0.8125,
     stubs: [{
-      id: "demo:1", payDate: day(-5), period: { start: day(-19), end: day(-11), payday: day(-5) }, hours: 78, gross: 1716, net: 1394,
-      expectedHours: 80, expectedGross: 1760, verdict: "under",
-      summary: "Paystub for the last pay period is $44.00 less than your hours come to. It pays $1,716.00 gross; 80h should be about $1,760.00.",
-      reasons: ["The paystub pays 78h; you confirmed 80h (2h fewer)."], deposit: { amount: 1394, date: day(-4) }, depositDiff: 0,
+      id: "demo:1", payDate: day(-5), period: { start: day(-19), end: day(-6), payday: day(-5) }, hours: 78, gross: 1482, net: 1200,
+      expectedHours: 80, expectedGross: 1520, verdict: "under",
+      summary: "Paystub for the last pay period is $38.00 less than your hours come to. It pays $1,482.00 gross; 80h should be about $1,520.00.",
+      reasons: ["The paystub pays 78h; you confirmed 80h (2h fewer)."], deposit: { amount: 1200, date: day(-5) }, depositDiff: 0,
     }],
   };
 }

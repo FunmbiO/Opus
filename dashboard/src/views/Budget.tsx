@@ -52,6 +52,7 @@ function Plan({ s, a }: { s: State; a: BudgetActions }) {
   const f = s.finance;
   const spentOn = new Map(s.money.lines.map((l) => [l.id, l.spent]));
   const total = Math.max(f.income, f.fixed + f.planned + f.saving, 1);
+  const parts = f.income > 0 || [f.fixed, f.planned, f.saving].filter((x) => x > 0).length > 1; // one colour on its own says nothing
   const seg = (n: number) => `${Math.max(0, (n / total) * 100)}%`;
   const overspent = f.hasIncome && f.left < 0;
 
@@ -77,7 +78,7 @@ function Plan({ s, a }: { s: State; a: BudgetActions }) {
         </div>
       </header>
 
-      {(f.income > 0 || f.fixed > 0) && (
+      {parts && (
         <div className="bbar" role="img" aria-label="How your monthly income is used">
           <i className="b-fixed" style={{ width: seg(f.fixed) }} title={`Subscriptions and bills ${money(f.fixed)}`} />
           <i className="b-plan" style={{ width: seg(f.planned) }} title={`Planned spending ${money(f.planned)}`} />
@@ -85,7 +86,7 @@ function Plan({ s, a }: { s: State; a: BudgetActions }) {
           {f.hasIncome && !overspent && <i className="b-left" style={{ width: seg(f.left) }} title={`Left over ${money(f.left)}`} />}
         </div>
       )}
-      <div className="costkey"><span><i className="k-fixed" />Subscriptions and bills</span><span><i className="k-plan" />Planned spending</span><span><i className="k-save" />Saving</span>{f.hasIncome && <span><i className="k-left" />Left over</span>}</div>
+      {parts && <div className="costkey"><span><i className="k-fixed" />Subscriptions and bills</span><span><i className="k-plan" />Planned spending</span><span><i className="k-save" />Saving</span>{f.hasIncome && <span><i className="k-left" />Left over</span>}</div>}
 
       <div className="grid-2 bgrid">
         <div className="bstack">
@@ -106,23 +107,11 @@ function Plan({ s, a }: { s: State; a: BudgetActions }) {
             <AddBill a={a} />
           </section>
           <LinePanel title="Planned spending" hint="Rent, groceries, gas, anything else you plan to spend each month. Lines named like a spending category (Groceries, Gas, Dining) show what you have spent so far." kind="expense" lines={f.lines} a={a} placeholder="Rent" spent={spentOn} />
-          <LinePanel title="Saving each month" hint="Money you set aside on a regular basis, apart from the goals on the right." kind="saving" lines={f.lines} a={a} placeholder="Emergency fund" />
+          <LinePanel title="Saving each month" hint="Money you set aside on a regular basis, apart from your goals." kind="saving" lines={f.lines} a={a} placeholder="Emergency fund" />
         </div>
 
         <div className="bstack">
           <GoalsPanel goals={f.goals} verdict={f.goalsVerdict} a={a} />
-          <section className="panel">
-            <div className="panel-head"><h2>Coming up (30 days)</h2><strong>{money(f.upcomingTotal)}</strong></div>
-            <div className="rows tight">
-              {f.upcoming.map((u) => (
-                <div className="brow" key={`${u.id}${u.date}`}>
-                  <span className="bname">{u.name}<small className="soft"> {u.days === 0 ? "today" : u.days === 1 ? "tomorrow" : `in ${u.days} days`} · {longDate(u.date)}</small></span>
-                  <span className="bamt">{money(u.amount)}</span>
-                </div>
-              ))}
-              {f.upcoming.length === 0 && <p className="empty">No priced charges in the next 30 days.</p>}
-            </div>
-          </section>
           <section className="panel">
             <div className="panel-head"><h2>Recent charges</h2></div>
             <div className="rows tight">

@@ -156,7 +156,7 @@ function Detail({ c, s, a, back, openDraft }: { c: Client; s: State; a: ClientAc
         {c.draft ? (
           <>
             <pre className="preview big-preview">{c.draft.body}</pre>
-            {openDraft && s.drafts.some((x) => x.id === c.draft!.id) && <button className="btn primary" onClick={() => openDraft(c.draft!.id)}>Review and send</button>}
+            {openDraft && s.drafts.some((x) => x.id === c.draft!.id) && <button className="btn primary reply-send" onClick={() => openDraft(c.draft!.id)}>Review and send</button>}
             <p className="drawer-note">Fill in the [CONFIRM] parts, edit anything, then press Send. It is also in your Gmail Drafts.</p>
           </>
         ) : <p className="empty">No reply drafted yet.</p>}

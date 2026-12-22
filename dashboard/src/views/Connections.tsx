@@ -54,7 +54,7 @@ export function Connections({ s, onState }: { s: State; onState: (st: State) => 
         ) : (
           <form className="conn-row stack" onSubmit={(e) => { e.preventDefault(); go("cal", async () => { onState(await req("PUT", "calendar", { url })); setUrl(""); }); }}>
             <p className="hint">Paste the private subscribe address from your calendar app (in Google Calendar: Settings, your calendar, "Secret address in iCal format"). Anyone with that address can read your calendar, so Opus keeps it locked and only fetches public https addresses.</p>
-            <input type="url" placeholder="https://… .ics" value={url} onChange={(e) => setUrl(e.target.value)} autoComplete="off" spellCheck={false} disabled={!live} aria-label="Calendar address" />
+            <input className="inp" type="url" placeholder="https://… .ics" value={url} onChange={(e) => setUrl(e.target.value)} autoComplete="off" spellCheck={false} disabled={!live} aria-label="Calendar address" />
             <button className="btn small primary" disabled={!live || !url.trim() || busy === "cal"}>{busy === "cal" ? "Reading…" : "Connect"}</button>
           </form>
         )}
