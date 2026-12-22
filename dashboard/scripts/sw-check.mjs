@@ -33,4 +33,5 @@ for (let k = 0; k < 120; k++) await get(`/assets/file-${k}.js`);
 const kept = [...stored.keys()].map((u) => new URL(u).pathname);
 assert.ok(kept.includes("/"), "the page itself is kept"); assert.equal(kept.filter((p) => p.startsWith("/assets/")).length, 48); assert.ok(kept.includes("/assets/file-119.js") && !kept.includes("/assets/file-0.js"), "the newest are the ones kept");
 assert.equal(await get("/api/state"), false, "your data never goes through the cache");
-console.log("service worker: pushes shown and sanitised, badge set, taps routed, files kept but never without limit, no data cached (11 checks ok)");
+let kept2 = false; handlers.fetch({ request: { method: "GET", cache: "no-store", url: "https://opus.example.ts.net/index.html" }, respondWith: () => { kept2 = true; }, waitUntil() {} }); assert.equal(kept2, false, "asking for the current version must reach the server");
+console.log("service worker: pushes shown and sanitised, badge set, taps routed, files kept but never without limit, no data cached (12 checks ok)");

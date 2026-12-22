@@ -23,6 +23,8 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
+  // The page asking "is there a newer version?" must get the server's answer, never a kept one.
+  if (req.cache === "no-store") return;
 
   // Pages: network first, so a new version shows up; fall back to the last one when offline.
   if (req.mode === "navigate") {
