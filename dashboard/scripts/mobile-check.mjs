@@ -15,12 +15,13 @@ const SIZES = { 440: { width: 440, height: 956 }, 375: { width: 375, height: 667
 const width = process.env.SIZE ?? "440";
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ ...devices["iPhone 14 Pro Max"], viewport: SIZES[width], screen: SIZES[width] });
+await ctx.addInitScript(() => localStorage.setItem("opus-opening", "seen")); // the short opening
 const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(url);
 await page.waitForSelector(".tabbar", { timeout: 15000 });
-await page.waitForTimeout(4200); // boot animation
+await page.waitForFunction(() => !document.querySelector(".opening")); // the opening has handed over
 
 const primary = new Set(["Today", "Ask", "Money", "Clients"]);
 /** Every page, and every view inside it. */

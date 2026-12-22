@@ -22,8 +22,9 @@ const url = `http://127.0.0.1:${server.address().port}/`, b = await chromium.lau
 const open = async () => {
   version = "old";
   const p = await (await b.newContext({ viewport: { width: 440, height: 956 }, hasTouch: true, isMobile: true })).newPage(); p.setDefaultTimeout(8000);
+  await p.addInitScript(() => localStorage.setItem("opus-opening", "seen")); // the short opening
   p.loads = 0; p.on("load", () => p.loads++);
-  await p.goto(url); await p.waitForSelector(".tabbar"); await p.waitForFunction(() => navigator.serviceWorker.controller); await p.waitForTimeout(2600);
+  await p.goto(url); await p.waitForSelector(".tabbar"); await p.waitForFunction(() => navigator.serviceWorker.controller); await p.waitForFunction(() => !document.querySelector(".opening"));
   return p;
 };
 const back = (p) => p.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); });

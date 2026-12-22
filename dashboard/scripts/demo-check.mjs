@@ -83,8 +83,10 @@ try {
     page.on("request", (r) => requests.push(r.url()));
     page.on("console", (m) => { if (/content security policy|refused to/i.test(m.text())) violations.push(m.text().slice(0, 160)); });
     page.on("pageerror", (e) => errors.push(String(e)));
+    await page.addInitScript(() => localStorage.setItem("opus-opening", "seen")); // the short opening
     await page.goto(base + "/");
-    await page.waitForTimeout(4500);
+    await page.locator(".banner").first().waitFor();
+    await page.waitForFunction(() => !document.querySelector(".opening"));
     assert.match(await page.locator(".banner").first().innerText(), /Demo with sample data/);
     for (const n of ["Clients", "Ask", "Money", "Approvals", "Settings", "Today"]) {
       await page.locator(".nav-item", { hasText: n }).click(); await page.waitForTimeout(250);
@@ -108,7 +110,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 420, height: 760 } });
     await page.goto(base + "/?embed=1");
     await page.waitForTimeout(900);
-    assert.equal(await page.locator(".boot-screen").count(), 0, "embed mode skips the opening animation");
+    assert.equal(await page.locator(".opening").count(), 0, "embed mode skips the opening animation");
     assert.equal(await page.locator(".install-tip").count(), 0, "embed mode has no install tip");
     assert.ok((await page.locator(".tabbar").count()) > 0);
     ok("?embed=1 skips the opening animation and the install tip");

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 interface Loc { click(): Promise<void>; fill(v: string): Promise<void>; first(): Loc; count(): Promise<number>; nth(k: number): Loc; innerText(): Promise<string>; inputValue(): Promise<string>; isChecked(): Promise<boolean>; selectOption(v: string | { label: string }): Promise<unknown>; waitFor(o?: { state?: string }): Promise<void>; locator(s: string, o?: { hasText?: string | RegExp }): Loc; evaluate<T>(f: (e: HTMLInputElement) => T): Promise<T> }
-interface Page extends Pick<Loc, never> { goto(u: string): Promise<unknown>; reload(): Promise<unknown>; locator(s: string, o?: { hasText?: string | RegExp }): Loc; waitForTimeout(ms: number): Promise<void>; screenshot(o: object): Promise<unknown>; on(e: string, f: (x: never) => void): void; setDefaultTimeout(ms: number): void; keyboard: { press(k: string): Promise<void> } }
+interface Page extends Pick<Loc, never> { goto(u: string): Promise<unknown>; reload(): Promise<unknown>; locator(s: string, o?: { hasText?: string | RegExp }): Loc; waitForTimeout(ms: number): Promise<void>; screenshot(o: object): Promise<unknown>; addInitScript(f: () => void): Promise<unknown>; on(e: string, f: (x: never) => void): void; setDefaultTimeout(ms: number): void; keyboard: { press(k: string): Promise<void> } }
 const { chromium } = createRequire(import.meta.url)("playwright") as { chromium: { launch(): Promise<{ newContext(o: object): Promise<{ newPage(): Promise<Page> }>; close(): Promise<void> }> } };
 const shots = process.argv[2];
 
@@ -52,6 +52,7 @@ const browser = await chromium.launch();
 try {
   const ctx = await browser.newContext({ viewport: { width: 440, height: 956 }, hasTouch: true, isMobile: true, colorScheme: "dark", timezoneId: "America/Halifax" });
   const page = await ctx.newPage(); page.setDefaultTimeout(6000);
+  await page.addInitScript(() => localStorage.setItem("opus-opening", "seen")); // the short opening
   const errors: string[] = []; page.on("pageerror", (e: never) => errors.push(String(e)));
   const shot = (name: string) => (shots ? page.screenshot({ path: `${shots}/live-${name}.png`, fullPage: true }) : null);
   const open = async (tab: string, view?: string) => { await page.goto(`${url}?tab=${tab}`); await page.locator("main .view, main .ask").first().waitFor(); if (view) await page.locator(".subnav button", { hasText: view }).click(); };
