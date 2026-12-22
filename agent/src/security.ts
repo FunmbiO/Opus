@@ -115,8 +115,8 @@ export function hostAllowed(hostHeader: string | undefined, extra: string[] = []
 export const CSP = [
   "default-src 'self'",
   "script-src 'self' https://cdn.plaid.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // React sets style attributes
-  "font-src 'self' https://fonts.gstatic.com data:",
+  "style-src 'self' 'unsafe-inline'", // React sets style attributes
+  "font-src 'self' data:",
   "img-src 'self' data: blob:",
   "connect-src 'self' https://*.plaid.com",
   "frame-src https://cdn.plaid.com https://*.plaid.com",

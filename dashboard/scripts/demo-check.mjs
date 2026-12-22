@@ -97,7 +97,7 @@ try {
     await page.locator(".composer textarea").fill("hello"); await page.keyboard.press("Enter"); await page.waitForTimeout(800);
     const calls = requests.filter((u) => /\/api\//.test(u));
     assert.deepEqual(calls, [], `the demo called the API: ${calls.join(", ")}`);
-    const foreign = requests.filter((u) => !u.startsWith(base) && !/fonts\.(googleapis|gstatic)\.com|^data:|^blob:/.test(u));
+    const foreign = requests.filter((u) => !u.startsWith(base) && !/^data:|^blob:/.test(u));
     assert.deepEqual(foreign, [], `requests to other sites: ${foreign.join(", ")}`);
     assert.deepEqual(violations, [], `CSP violations: ${violations.join(" | ")}`);
     assert.deepEqual(errors, [], `page errors: ${errors.join(" | ")}`);
