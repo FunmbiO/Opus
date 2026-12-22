@@ -325,6 +325,8 @@ html { overscroll-behavior-y: none; }
 .aq-undobar b { font-weight: 700; }
 .aq-undobar kbd { margin-left: 6px; }
 .omark { display: block; flex: none; overflow: visible; --mark-knock: var(--paper); }
+.omark-ring { fill: var(--mark-ring); }
+.omark-body { fill: var(--mark-car); }
 .omark-halo { fill: var(--paper); stroke: var(--paper); }
 .boot-o { filter: drop-shadow(0 0 24px rgba(255,165,61,.22)); animation: o-in 1s cubic-bezier(.2,.8,.2,1) both; }
 .boot-o .omark-car { animation: o-swash 1.2s .35s cubic-bezier(.3,.7,.2,1) both; }

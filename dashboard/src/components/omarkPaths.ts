@@ -10,6 +10,3 @@ export const CAR_BOLD = "M27.5 64.4L30.3 62.2L32 61L34 59.8L36.9 58.4L39.5 57.4L
 export const HALO = {"full":1.2,"bold":1.6} as const;
 /** Left of this x, the ring is drawn again over the car, so the car passes behind the thick left stroke. */
 export const CLIP_X = 33;
-/** Colour stops: [position 0..1, colour]. Gradients run in absolute drawing coordinates, so all parts match. */
-export const STOPS = {"ring":[[0,"#a9772f"],[0.13,"#f8ecc6"],[0.3,"#d9b877"],[0.62,"#c88a45"],[1,"#b8692f"]],"car":[[0,"#ff7a45"],[0.42,"#e0aa5c"],[1,"#f1d79a"]]} as const;
-export const GRAD = {"ring":{"x1":10,"y1":22,"x2":92,"y2":84},"car":{"x1":2,"y1":0,"x2":98,"y2":0}} as const;

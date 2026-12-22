@@ -32,7 +32,7 @@ for (const [, name, d] of paths) {
   assert.ok(nums.length > 100 && nums.length % 2 === 0, `${name} has an odd number of coordinates`);
   assert.ok(nums.every((x) => Number.isFinite(x) && x >= -1 && x <= 101), `${name} has a coordinate outside the drawing box`);
 }
-assert.ok(/export const CLIP_X = \d+;/.test(ts) && /export const HALO = /.test(ts) && /export const STOPS = /.test(ts), "omarkPaths.ts is missing CLIP_X, HALO or STOPS");
+assert.ok(/export const CLIP_X = \d+;/.test(ts) && /export const HALO = /.test(ts), "omarkPaths.ts is missing CLIP_X or HALO");
 for (const f of ["public/logo.svg", "public/favicon.svg"]) {
   const svg = readFileSync(join(root, f), "utf8");
   assert.ok(svg.includes('id="o"') && svg.includes('id="v"') && svg.includes('href="#o"') && svg.includes('href="#v"'), `${f} is missing the ring or the car`);
@@ -48,7 +48,7 @@ const size = (f) => {
   return [b.readUInt32BE(16), b.readUInt32BE(20)];
 };
 const want = { "icon-512.png": [512, 512], "icon-192.png": [192, 192], "icon-maskable-512.png": [512, 512], "apple-touch-icon.png": [180, 180],
-  "splash/1290x2796.png": [1290, 2796], "splash/1179x2556.png": [1179, 2556], "splash/1170x2532.png": [1170, 2532],
+  "splash/1320x2868.png": [1320, 2868], "splash/1206x2622.png": [1206, 2622], "splash/1290x2796.png": [1290, 2796], "splash/1179x2556.png": [1179, 2556], "splash/1170x2532.png": [1170, 2532],
   "splash/1125x2436.png": [1125, 2436], "splash/828x1792.png": [828, 1792], "splash/750x1334.png": [750, 1334] };
 for (const [f, [w, h]] of Object.entries(want)) assert.deepEqual(size(f), [w, h], `${f} should be ${w}x${h}`);
 ok(`${Object.keys(want).length} icons and launch screens are the right size`);

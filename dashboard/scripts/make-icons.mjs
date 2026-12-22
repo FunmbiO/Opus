@@ -1,7 +1,8 @@
 // Regenerates the app icons and the iPhone launch screens from public/logo.svg. Needs Playwright installed (it is a dev tool, not a dependency).
 //   node scripts/make-icons.mjs
 import { mkdirSync, readFileSync } from "node:fs";
-import { chromium } from "playwright";
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright");
 
 const inner = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url), "utf8").replace(/<svg[^>]*>|<\/svg>|<rect[^>]*\/>/g, "");
 const mark = inner("logo.svg");
@@ -18,8 +19,8 @@ const browser = await chromium.launch();
 for (const j of jobs) {
   const page = await browser.newPage({ viewport: { width: j.size, height: j.size } });
   await page.setContent(
-    `<body style="margin:0;background:#0a0a0a"><svg viewBox="0 0 100 100" width="${j.size}" height="${j.size}">` +
-    `<rect width="100" height="100" fill="#0a0a0a"/><g transform="translate(${j.at} ${j.at}) scale(${j.scale})">${mark}</g></svg></body>`,
+    `<body style="margin:0;background:#140608"><svg viewBox="0 0 100 100" width="${j.size}" height="${j.size}">` +
+    `<rect width="100" height="100" fill="#140608"/><g transform="translate(${j.at} ${j.at}) scale(${j.scale})">${mark}</g></svg></body>`,
   );
   await page.screenshot({ path: new URL(`../public/${j.out}`, import.meta.url).pathname });
   await page.close();
@@ -29,6 +30,8 @@ await browser.close();
 
 // iPhone launch screens: shown while the home-screen app starts. One per common screen size (CSS px, pixel ratio).
 const phones = [
+  { w: 440, h: 956, r: 3 }, // 16 Pro Max, 17 Pro Max
+  { w: 402, h: 874, r: 3 }, // 16 Pro, 17, 17 Pro
   { w: 430, h: 932, r: 3 }, // 14 Pro Max, 15 Plus, 15 Pro Max
   { w: 393, h: 852, r: 3 }, // 14 Pro, 15, 15 Pro
   { w: 390, h: 844, r: 3 }, // 12, 13, 14
@@ -42,7 +45,7 @@ for (const d of phones) {
   const page = await b2.newPage({ viewport: { width: d.w, height: d.h }, deviceScaleFactor: d.r });
   const m = Math.round(Math.min(d.w, d.h) * 0.46);
   await page.setContent(
-    `<body style="margin:0;background:#0a0a0a;width:${d.w}px;height:${d.h}px;display:grid;place-items:center;` +
+    `<body style="margin:0;background:#140608;width:${d.w}px;height:${d.h}px;display:grid;place-items:center;` +
     `">` +
     `<svg viewBox="0 0 100 100" width="${m}" height="${m}" style="margin-top:-4vh">${mark}</svg></body>`,
   );
