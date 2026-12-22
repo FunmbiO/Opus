@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased
+### One reading of your life, a calmer app, a lighter server
+- **What needs you, and why.** Today opens on one list built from mail, money, calendar, clients and work, each item with its reason, its source and whether it is a fact or an estimate. Dismiss lasts until the facts change. The briefs, Ask and notifications read the same list. `docs/ATTENTION.md`.
+- **One timeline** for appointments, payments, pay, reminders and client dates, with filters.
+- **It notices** overlapping appointments, two clients on one date, follow-ups you promised, contracts gone quiet, late deliveries, yearly renewals, charges after something ended and possible double charges.
+- **Rules you make:** a time, payday, a charge, a low balance, an email or an event can send you a message or write a brief. Nothing else is possible.
+- **Money:** late pay, a 90-day and one-year view, the effect on savings goals, and which account pays each subscription, which you can correct.
+- **Briefs** for the evening and the month. **Clients** have stages and a promised date. **Notes** can end on a date.
+- **The app is redrawn.** Six places instead of eight, Money in five parts, notifications as a plain list, and a search that answers "can I afford 600" on the spot. If Opus can't be reached it keeps your last real numbers and says so; it never shows sample ones.
+- **Lighter:** idle memory 256 to 46 MB and dashboard data 192 to 20 ms on a development machine. `docs/PERFORMANCE.md` has the method and the limits.
+- **Safer to run:** memory and log limits, a clean stop, one heavy job at a time, slower retries after failures, and a System page. Activity log lines older than 180 days are now removed.
+- **Fixed:** the saved copy of the app in the browser grew without limit; mail could be sorted twice at once; two approvals could share an id; fonts were fetched from Google.
+- Removed: the orbit, meter and old timeline pieces, and the full `googleapis` package (two small ones replace it).
 ### Financial outlook: Opus looks ahead
 - **One outlook card** on Today and Budget replaces the Payday, Spending, Saving and 30-day charges cards: a status (Comfortable, Stable, Tightening, Tight, At risk) with reasons, what is free to spend today and after your next pay, the lowest balance ahead, one recommendation, the best window for bigger purchases, and the next two weeks of payments with the account each comes from. Details, settings and a purchase test open on demand. `docs/OUTLOOK.md`.
 - **Accounts everywhere.** Balances are kept from each sync, and accounts are named the short way (Visa •••• 4821). Subscriptions say which account pays them and how Opus knows (confirmed, last charge, predicted), or that it is not known yet. Savings and available credit are never counted as spending money.

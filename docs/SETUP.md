@@ -107,12 +107,12 @@ Open a client and choose **Delete this client** at the bottom. It removes Opus's
 (what is still missing at the start of the month, divided by the months left), checks it against your income minus bills, planned
 spending and goals due sooner, and says whether you can afford it. Tick the box when you've set the money aside and it counts toward the goal.
 If you only managed part, choose "I set aside a different amount"; the shortfall is spread over the months left. Undo removes the entry.
-A goal with no date plans half of your free money. Enter your income on the Budget page or Opus can't judge affordability.
+A goal with no date plans half of your free money. Enter your income under Money, Plan or Opus can't judge affordability.
 
 **What Opus knows about you.** Short notes in the Ask tab. Opus adds one when you tell it something lasting in chat; you can add or delete any.
 Notes with numbers that look like secrets (passwords, PINs, card numbers) are refused.
 
-**Backups.** The database is copied daily to `data/backups` (newest 14 kept). Activity tab has "Back up now".
+**Backups.** The database is copied daily to `data/backups` (newest 14 kept). Settings, System has "Back up now".
 
 **Login throttle.** 10 wrong tokens in a minute from one address locks that address out for up to a minute.
 

@@ -87,6 +87,18 @@ docker compose logs --tail 100 opus        # what happened
 docker compose restart opus
 ```
 
+**If an update misbehaves, go back.** Database changes are only ever additions, and an older version opens a newer database without trouble (tested both ways on made-up data). `git log --oneline -5` shows the versions:
+```bash
+git checkout <version> && docker compose up -d --build
+```
+`git checkout main` returns you to the latest.
+
+**If a build is killed for lack of memory** (2 GB servers), add 2 GB of swap once:
+```bash
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+What Opus is allowed to use, and how to measure it: [PERFORMANCE.md](PERFORMANCE.md).
+
 ## Backups
 Opus already keeps 14 daily copies of its database inside the data volume. For a copy that survives losing the server:
 ```bash

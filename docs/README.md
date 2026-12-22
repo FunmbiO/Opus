@@ -10,6 +10,8 @@
 | [ACTIONS.md](ACTIONS.md) | Ask can set reminders, change the budget and make calendar files, through your approval; memory |
 | [PROACTIVE.md](PROACTIVE.md) | Morning brief, weekly money review, reply nudges, read-only calendar, quick capture from your iPhone |
 | [EVALS.md](EVALS.md) | A small suite of anonymised cases that measures each change to a prompt or model |
+| [ATTENTION.md](ATTENTION.md) | What needs you, the timeline, rules you make, client stages, notes that end |
+| [PERFORMANCE.md](PERFORMANCE.md) | The memory and disk budget on a 2 GB server, what was measured, how to measure it |
 | [OUTLOOK.md](OUTLOOK.md) | The financial outlook: tight stretches ahead, what is free to spend, when a purchase fits, and how it is worked out |
 | [INBOX.md](INBOX.md) | Replies you edit and send, email from chat, sender learning, calendar events added directly |
 | [WORK.md](WORK.md) | Hours at work from your phone, what you should be paid, paystubs read from email and checked |

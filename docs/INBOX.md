@@ -11,7 +11,7 @@ Opus works out who needs a reply without being told:
 - you dismiss two reply drafts for a sender: learned as a list
 - you tap **No reply needed, and never draft one for this sender**: final, Opus never overrules it
 
-Everything it learned is listed on Activity, under "Who Opus won't write replies to", with a button to put any of them back. Writing to someone flips them back to a person.
+Everything it learned is listed in Settings, Connections, under "Who Opus won't write replies to", with a button to put any of them back. Writing to someone flips them back to a person.
 
 ## Emailing from chat
 Say "email bla@example.com about my admission fee and how it isn't what I was told". Opus writes the draft with what you told it (and looks up an address from your mail if you gave only a name). Anything it does not know becomes a `[CONFIRM: ...]` note, which blocks Send until you replace it. If it read your mail or the web while writing, the draft says so, so you check the recipient and every line.

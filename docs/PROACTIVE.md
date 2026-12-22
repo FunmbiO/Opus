@@ -1,8 +1,8 @@
 # Opus that speaks first
 
-Three things you do not have to ask for, plus two ways to get things in without opening the app.
+Things you do not have to ask for, plus two ways to get things in without opening the app.
 
-## Morning brief and weekly money review
+## Briefs
 
 Written by plain code from your own numbers (no model, so free, instant and unable to make things up). Each is saved on Today
 and sent as one short notification.
@@ -10,10 +10,12 @@ and sent as one short notification.
 - **Morning brief** (default 7:30): your calendar today, threads waiting on your reply, approvals and drafts waiting, today's
   reminders, bills due in the next three days, safe to spend per day, payday, and shifts to confirm. If nothing needs you it
   says so.
+- **Evening brief** (off until you turn it on, 8:30pm): what tomorrow holds, so nothing starts as a surprise.
 - **Weekly money review** (default Sunday 6pm): this week's card spending against last week's (transfers left out), the three
   biggest categories, budget lines near or over their limit this month, free money left, goals behind plan, hours worked.
+- **The month behind you** (the 1st, 9am): what came in, what went out, what changed.
 - Each is made once a day at or after its time. If the server was off all morning, no stale "good morning" appears at 2pm.
-- Change the times or switch either off under Activity, **Briefs, calendar and quick capture**. "Write it now" replaces
+- Change the times or switch either off under Settings, **Automations**. "Write now" replaces
   today's brief.
 
 ## "You haven't replied to X"
@@ -31,7 +33,7 @@ address is protected.
 
 ## Quick capture from your iPhone
 
-Make a key under Activity, then build a Shortcut. Opus shows the steps with your own address filled in. In short:
+Make a key under Settings, Connections, then build a Shortcut. Opus shows the steps with your own address filled in. In short:
 
 1. Dictate Text, then Get Contents of URL: `POST https://your-opus/api/capture`, header `Authorization: Bearer <key>`,
    header `Content-Type: application/json`, JSON body `{"text": <Dictated Text>}`.

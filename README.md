@@ -1,12 +1,12 @@
 # Opus
 
-A personal assistant for your inbox and subscriptions, powered by Claude.
+A personal assistant for your mail, money, calendar and clients, powered by Claude.
 
-**What it does (v1):** sorts your Gmail (business / school / bills / personal / junk), flags what needs a reply, writes draft replies into Gmail Drafts, tracks subscriptions, and suggests what to cancel. A dashboard shows all of it.
+**What it does:** opens on what needs you and why. It sorts your Gmail and drafts replies, looks ahead at your bank balance, puts appointments, payments and deadlines on one timeline, tracks subscriptions and clients, and tells you when a rule you made comes true. See [docs/ATTENTION.md](docs/ATTENTION.md).
 
-An **Ask** page lets you chat with it: search your inbox or the web, or have it draft a reply.
+An **Ask** page lets you chat with it: search your inbox or the web, or have it draft a reply. `Ctrl K` (or the search button) jumps anywhere and answers "can I afford 600" without a model.
 
-**What it can never do:** send, delete, trash, label or cancel anything. There is no code path for it. `npm run safety` checks this.
+**What it can never do:** delete or trash mail, pay, move money or cancel anything. An email goes out only when you press Send on it, with 10 seconds to undo. `npm run safety` checks this.
 
 ## Try it in 2 minutes (no keys)
 ```
@@ -23,7 +23,7 @@ See `docs/SETUP.md`. In short: Anthropic API key (set a Console spend limit), Go
 The live app stays private. For a portfolio, deploy the sample-data demo: [docs/EMBED.md](docs/EMBED.md). Security notes: [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Run it on a server
-`docker compose up -d --build` runs Opus behind Tailscale, with no port open to the internet. `npm run check:deploy` enforces that. See [docs/DEPLOY.md](docs/DEPLOY.md), which also lists what has and has not been tested.
+`docker compose up -d --build` runs Opus behind Tailscale, with no port open to the internet. `npm run check:deploy` enforces that. See [docs/DEPLOY.md](docs/DEPLOY.md), which also lists what has and has not been tested. It is built for one 2 GB server: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ## Approval queue
 Opus also looks ahead with your money: it works out when a tight stretch is coming, what is free to spend, and when a bigger purchase fits, from your real balances and bills. See [docs/OUTLOOK.md](docs/OUTLOOK.md).
@@ -38,7 +38,7 @@ Anything with consequences waits in the queue for you. Approving only makes Opus
 Target low $20s a month; alert at $100 (Telegram/console). Per-run cap $0.25, hard stop at $100. Triage uses Haiku, drafts use Sonnet, bulk senders are sorted by rules for free.
 
 ## Design
-Opus keeps its original gold, black and paper palette, with a few pieces borrowed from the NitroDrp design: dot-grid ground, `$` terminal eyebrows, a marked headline phrase, mono labels and hard offset shadows. See [docs/design/opus-style.md](docs/design/opus-style.md).
+Black, paper and one gold. Flat pages, thin lines and clear type instead of cards; green and red only for money and safety; anything projected is drawn dotted. See [docs/design/opus-style.md](docs/design/opus-style.md).
 
 ![Opus dashboard](docs/design/screens/op-today.png)
 
@@ -51,9 +51,10 @@ Opus keeps its original gold, black and paper palette, with a few pieces borrowe
 
 ## Checks
 ```
-cd agent && npm run check          # typecheck, email-safety rules, deploy rules
-npm run test:security              # attacks a running server
-npm run test:undo && npm run test:reveal
+cd agent && npm run check          # types, email-safety rules, deploy rules
+npm test                           # all 20 test suites
+npm run build && npm run bench     # speed and memory, on made-up data
+npm run check:live                 # the real server and dashboard in a browser (needs Playwright)
 cd ../dashboard && npm run check:demo   # the public demo
 ```
 

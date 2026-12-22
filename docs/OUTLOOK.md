@@ -81,6 +81,12 @@ Ask has two read-only tools: `outlook_summary` (the figures above) and `simulate
 - `npm run outlook:demo`: prints the outlook for the demo bank.
 - `npm run check:outlook` (dashboard, with `npx vite --mode demo --port 5173` running): the card at 440px, 375px and desktop.
 
+## Late pay and the long view
+
+- **My pay is late** (Money, What if): what 2 days, a week or two weeks would do, and which payments fall in the gap.
+- **90 days and 1 year** on the chart. The further out, the rougher: past 90 days it is monthly pay, known bills and your average spending carried forward. Estimates are always drawn dotted.
+- A purchase check also compares the price with what you set aside for savings goals.
+
 ## Limits
 
 - No statement data: card due dates and amounts are estimates unless you set them.
