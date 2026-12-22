@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { authStatus, firstPassword, signIn } from "../api";
-import { CarMark } from "./CarMark";
+import { Word } from "./Mark";
 
 /** Sign in with your password. The first time, set one (proved with the old access token). */
 export function SignIn({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
@@ -29,8 +29,7 @@ export function SignIn({ onDone, onCancel }: { onDone: () => void; onCancel?: ()
   return (
     <div className="boot">
       <form className="auth" onSubmit={submit}>
-        <CarMark className="auth-car" />
-        <h1>Opus</h1>
+        <h1 className="auth-word"><Word /></h1>
         {first ? (
           <>
             <p>Set your password. Use 12 or more characters; a few random words works well.</p>

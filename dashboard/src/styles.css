@@ -60,12 +60,11 @@ html { margin: 0; }
   .cb { flex: 1 1 30%; min-height: 70px; }
 }
 .orbit { display: block; width: 100%; aspect-ratio: 1 / .9; }
-.boot-screen { position: fixed; inset: 0; z-index: 100; color-scheme: dark; background: var(--paper); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; color: var(--ink);
-  transition: clip-path .75s cubic-bezier(.77,0,.18,1); clip-path: inset(0 0 0 0); }
-.boot-screen.leave { clip-path: inset(0 0 100% 0); }
-.boot-word { display: flex; gap: .55em; font: 800 2.1rem/1 var(--display); letter-spacing: .1em; }
-.boot-word span { opacity: 0; transform: translateY(14px); filter: blur(8px); animation: letter .7s cubic-bezier(.2,.8,.2,1) forwards; }
-@keyframes letter { to { opacity: 1; transform: none; filter: blur(0); } }
+.opening { position: fixed; inset: 0; z-index: 100; background: var(--paper); touch-action: none; transition: opacity .6s ease; }
+.opening canvas { display: block; width: 100%; height: 100%; }
+.opening.leaving { opacity: 0; pointer-events: none; }
+.opening.waiting canvas { animation: opening-wait 2.8s 2.5s ease-in-out infinite; }
+@keyframes opening-wait { 50% { opacity: .45; } }
 .hero-actions { display: flex; gap: 8px; flex-wrap: wrap; flex: none; }
 .cl-row { border-color: var(--hair); display: flex; align-items: center; gap: 18px; justify-content: space-between; text-align: left; width: 100%; background: var(--paper); border: 0; border-top: 1px solid var(--hair); padding: 16px 0; transition: background .12s, padding .12s; }
 @media (hover: hover) {
@@ -216,8 +215,8 @@ html { overscroll-behavior-y: none; }
 @media (max-width: 880px) {
   .backup { flex-direction: column; align-items: flex-start; }
 }
-.carmark { display: block; height: auto; }
-.auth-car { width: min(320px, 80%); margin: 0 auto 8px; }
+.auth h1.auth-word { margin: 0 0 6px; }
+.auth-word .mark { width: min(300px, 86%); height: auto; margin: 0 auto; }
 .secure .sec-top { display: flex; gap: 18px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
 .sec-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .pwform { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
@@ -324,14 +323,10 @@ html { overscroll-behavior-y: none; }
 .aq-undobar { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 2px dashed var(--accent-ink); border-radius: var(--r); padding: 8px 12px; font-size: .86rem; background: var(--paper-2); }
 .aq-undobar b { font-weight: 700; }
 .aq-undobar kbd { margin-left: 6px; }
-.omark { display: block; flex: none; overflow: visible; --mark-knock: var(--paper); }
-.omark-ring { fill: var(--mark-ring); }
-.omark-body { fill: var(--mark-car); }
-.omark-halo { fill: var(--paper); stroke: var(--paper); }
-.boot-o { filter: drop-shadow(0 0 24px rgba(255,165,61,.22)); animation: o-in 1s cubic-bezier(.2,.8,.2,1) both; }
-.boot-o .omark-car { animation: o-swash 1.2s .35s cubic-bezier(.3,.7,.2,1) both; }
-@keyframes o-in { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: none; } }
-@keyframes o-swash { from { clip-path: inset(-4% 100% -4% 0); } to { clip-path: inset(-4% -4% -4% 0); } }
+.mark { display: block; flex: none; }
+.mark path { fill-rule: evenodd; }
+.mark-snake { fill: var(--mark-snake); }
+.mark-note { fill: var(--mark-note); }
 .catbar i { background: var(--accent); }
 .aq-undobar { border-color: var(--accent-ink); }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--paper); }

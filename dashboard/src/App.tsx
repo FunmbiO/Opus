@@ -13,7 +13,7 @@ import type { WorkActions } from "./views/Work";
 import type { BudgetActions, MoneyView } from "./views/Budget";
 import type { MoneyActions } from "./views/Spending";
 import { Palette, type Command } from "./components/Palette";
-import { OMark } from "./components/OMark";
+import { Mark } from "./components/Mark";
 import { InstallTip } from "./components/InstallTip";
 import type { NoteActions } from "./components/NotificationCentre";
 import { disablePush, enablePush, resync } from "./push";
@@ -21,7 +21,7 @@ import { useScrollLock } from "./scrollLock";
 import { useKeyboard } from "./keyboard";
 import { useUpdate } from "./update";
 import { DEMO_BUILD, EMBED } from "./mode";
-import { Boot } from "./components/Boot";
+import { Opening, OpeningLight } from "./opening/Opening";
 import { ago, calcTotals, money } from "./format";
 
 type Theme = "system" | "light" | "dark";
@@ -29,7 +29,7 @@ const readTheme = (): Theme => { try { const t = localStorage.getItem("aide-them
 // The opening animation plays on every load, and again after you sign in.
 /** The sample data. Only a copy with no agent ever downloads it. */
 const sample = () => import("./demo");
-const shouldBoot = () => !EMBED;
+const firstOpening = () => (EMBED ? null : "auto");
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 
 type Tab = "today" | "ask" | "budget" | "clients" | "approvals" | "activity";
@@ -72,7 +72,8 @@ export default function App() {
   const openDraft = draft ? s?.drafts.find((d) => d.id === draft.id) ?? null : null;
   const [query, setQuery] = useState("");
   const [seed, setSeed] = useState("");
-  const [boot, setBoot] = useState(shouldBoot);
+  /** The opening animation: "auto" picks the whole film or the short one, "replay" is asked for from search. */
+  const [opening, setOpening] = useState<"auto" | "replay" | null>(firstOpening);
   const [bell, setBell] = useState(false);
   useScrollLock(more);
   useKeyboard();
@@ -245,8 +246,8 @@ export default function App() {
 
   if (needAuth) return <SignIn onDone={refresh} />;
   if (!s) return offline
-    ? <div className="boot"><div className="stuck"><OMark bold size={56} /><h1>Can't reach Opus</h1><p>Your phone or computer can't get to the server. Check that Tailscale is on and the server is running. This page keeps trying.</p><button className="btn primary" onClick={() => void refresh()}>Try again</button></div></div>
-    : <div className="boot"><div className="spinner" /></div>;
+    ? <div className="boot"><div className="stuck"><Mark size={64} /><h1>Can't reach Opus</h1><p>Your phone or computer can't get to the server. Check that Tailscale is on and the server is running. This page keeps trying.</p><button className="btn primary" onClick={() => void refresh()}>Try again</button></div></div>
+    : opening ? <OpeningLight /> : <div className="boot"><div className="spinner" /></div>;
   if (settingUp) return <SignIn onDone={() => { setSettingUp(false); refresh(); }} onCancel={() => setSettingUp(false)} />;
 
   const pending = s.approvals.filter((a) => a.status === "pending").length;
@@ -415,6 +416,7 @@ export default function App() {
     { id: "scan", label: "Look for client inquiries", group: "Do", icon: "clients", run: () => { go("clients"); clientActions.scan(); } },
     { id: "b-m", label: "Write the morning brief now", group: "Do", icon: "draft", run: () => brief("morning") },
     { id: "b-e", label: "Write the evening brief now", group: "Do", icon: "draft", run: () => brief("evening") },
+    { id: "opening", label: "Play the opening again", group: "Do", icon: "sun", run: () => setOpening("replay") },
     { id: "backup", label: "Back up now", group: "Do", icon: "shield", run: () => { void exec("backup", () => req("POST", "backup"), demoNote, needsLive || "Backed up"); } },
     { id: "theme", label: `Theme: ${theme === "system" ? "match the device (switch to dark)" : theme === "dark" ? "dark (switch to light)" : "light (switch to match the device)"}`, group: "Do", icon: theme === "light" ? "sun" : "moon", run: cycleTheme },
     ...s.attention.items.map((i) => ({ id: `in-${i.id}`, label: i.title, group: "On your list", icon: "alert", run: () => (i.ref?.type === "draft" ? setDraft({ id: Number(i.ref.id) }) : i.ref?.type === "client" ? openClient(Number(i.ref.id)) : go(i.tab)) })),
@@ -433,9 +435,9 @@ export default function App() {
   const status = s.mode === "demo" ? "Sample data" : offline ? `Not reachable since ${ago(s.now, new Date().toISOString())}` : "Connected";
   return (
     <div className="shell">
-      {boot && <Boot onDone={() => setBoot(false)} />}
+      {opening && <Opening key={opening} replay={opening === "replay"} onDone={() => setOpening(null)} />}
       <aside className="nav">
-        <div className="brand"><OMark bold size={36} />Opus</div>
+        <div className="brand"><Mark size={36} />Opus</div>
         <nav>
           {TABS.map((t) => (
             <button key={t.id} className={tab === t.id ? "nav-item on" : "nav-item"} aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>
@@ -457,7 +459,7 @@ export default function App() {
 
       <main>
         <div className="topbar">
-          <div className="brand"><OMark bold size={36} />Opus</div>
+          <div className="brand"><Mark size={36} />Opus</div>
           <div><button className="icon-btn" onClick={() => setPalette(true)} aria-label="Search"><Icon name="search" /></button><button className="icon-btn bell-btn" onClick={() => setBell(true)} aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}><Icon name="bell" />{unread > 0 && <b className="badge">{unread}</b>}</button></div>
         </div>
         {!EMBED && tab === "today" && <InstallTip />}

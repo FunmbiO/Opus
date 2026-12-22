@@ -59,8 +59,9 @@
   --chart-low: light-dark(#0b4560, #ffe6e6);
 
   /* the logo */
-  --mark-ring: light-dark(#2b0a10, #ffe6e6);
-  --mark-car: light-dark(#a00a25, #ffa53d);
+  --mark-snake: light-dark(#2b0a10, #ffe6e6);
+  --mark-note: light-dark(#a00a25, #ffa53d);
+  --mark-moon: light-dark(#ffd0ca, #a00a25);
 
   /* kinds of email, in the activity charts */
   --c-jaded: light-dark(#a00a25, #ffa53d);
