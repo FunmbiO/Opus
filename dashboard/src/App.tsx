@@ -19,6 +19,7 @@ import type { NoteActions } from "./components/NotificationCentre";
 import { disablePush, enablePush, resync } from "./push";
 import { useScrollLock } from "./scrollLock";
 import { useKeyboard } from "./keyboard";
+import { useUpdate } from "./update";
 import { DEMO_BUILD, EMBED } from "./mode";
 import { Boot } from "./components/Boot";
 import { ago, calcTotals, money } from "./format";
@@ -75,6 +76,7 @@ export default function App() {
   const [bell, setBell] = useState(false);
   useScrollLock(more);
   useKeyboard();
+  const updated = useUpdate();
 
   // A new page starts at the top. Without this the window keeps the old page's scroll position: a short page opens
   // scrolled to nowhere, or a long one opens halfway down.
@@ -465,6 +467,7 @@ export default function App() {
             <button className="btn small" onClick={() => setSettingUp(true)}>Set a password</button>
           </div>
         )}
+        {updated && <div className="banner offline" role="status"><span>Opus was updated. Load the new version when you are ready.</span><button className="btn small" onClick={() => location.reload()}>Load it</button></div>}
         {offline && s.mode === "live" && (
           <div className="banner offline" role="status"><span>Opus isn't answering. This is what it knew {ago(s.now, new Date().toISOString())}, and changes won't save.</span><button className="btn small" onClick={() => void refresh()}>Try again</button></div>
         )}
