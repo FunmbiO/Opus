@@ -383,6 +383,10 @@ addColumn("notes", "updated_at", "TEXT");
 addColumn("activity", "ms", "INTEGER NOT NULL DEFAULT 0");   // how long a model call took, for the Models panel
 addColumn("drafts", "to_addr", "TEXT NOT NULL DEFAULT ''");
 addColumn("drafts", "kind", "TEXT NOT NULL DEFAULT 'reply'");       // reply | compose
+addColumn("drafts", "gmail_message_id", "TEXT");   // the Gmail copy as Opus last saw it: a different id means you changed it there
+addColumn("drafts", "gmail_thread_id", "TEXT");
+addColumn("drafts", "gmail_version", "TEXT");      // the version of this draft that Gmail holds. Empty: the first one
+addColumn("drafts", "gmail_files", "INTEGER NOT NULL DEFAULT 0");   // attachments or a Cc you added in Gmail
 addColumn("drafts", "tainted", "INTEGER NOT NULL DEFAULT 0");        // Opus read outside text while writing it: check every line
 addColumn("drafts", "updated_at", "TEXT");
 addColumn("drafts", "sent_at", "TEXT");

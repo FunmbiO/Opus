@@ -13,6 +13,7 @@ export interface DraftRow {
   id: number; thread_id: string; gmail_draft_id: string | null; subject: string; sender: string; category: string; body: string; view_url: string | null;
   status: DraftStatus; created_at: string; to_addr: string; kind: "reply" | "compose"; tainted: number; updated_at: string | null;
   sent_at: string | null; sent_message_id: string | null; send_at: string | null;
+  gmail_message_id: string | null; gmail_thread_id: string | null; gmail_version: string | null; gmail_files: number;
 }
 
 export const SEND_DELAY_MS = 10_000;
