@@ -1,5 +1,7 @@
 import { config } from "./config.js";
-import { cleanHeader, cleanRecipients, encodeHeader, safeCopied } from "./mailsafe.js";
+import { cleanRecipients, encodeHeader } from "./mailsafe.js";
+import { buildDraftRaw, threadRefs, wrap64 } from "./mailraw.js";
+import { alreadySent, recordSent } from "./gmailsync.js";
 import { buildPdf, getContract, getSettings, problems, type Contract } from "./contracts.js";
 import { get, logActivity, nowIso, run } from "./db.js";
 import { gmailClient } from "./gmail.js";
@@ -30,7 +32,7 @@ export class SendRefused extends Error {
 }
 
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64");
-const wrap = (s: string) => s.replace(/(.{76})/g, "$1\r\n");
+const wrap = wrap64;
 const safeName = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "Client";
 
 function fillCover(c: Contract) {
@@ -131,26 +133,6 @@ export async function sendContract(a: Approval): Promise<{ messageId: string }> 
 
 // ---- email drafts -------------------------------------------------------------------------------------------------------
 
-/** The message exactly as it goes out. Pure, so it can be checked without sending anything. */
-export function buildDraftRaw(d: { to: string; subject: string; body: string }, thread?: { inReplyTo?: string; references?: string }): string {
-  const to = cleanRecipients(d.to);
-  const biz = getSettings().business;
-  const from = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(biz.email) ? [`From: ${encodeHeader(biz.name)} <${biz.email}>`, `Reply-To: ${biz.email}`] : [];
-  const refs = thread?.inReplyTo ? [`In-Reply-To: ${thread.inReplyTo}`, `References: ${[thread.references, thread.inReplyTo].filter(Boolean).join(" ")}`] : [];
-  return [
-    ...from,
-    `To: ${to}`,
-    `Subject: ${encodeHeader(cleanHeader(d.subject, "Subject", 300))}`,
-    ...refs,
-    "MIME-Version: 1.0",
-    'Content-Type: text/plain; charset="UTF-8"',
-    "Content-Transfer-Encoding: base64",
-    "",
-    wrap(b64(d.body)),
-    "",
-  ].join("\r\n");
-}
-
 /**
  * Sends one draft, after its countdown. Checks everything again, because time has passed since you pressed Send.
  * Claims the draft first, so two timers or two taps can never send it twice.
@@ -173,18 +155,10 @@ export async function sendDraft(id: number, now = new Date()): Promise<{ message
       console.log(`[mock] Would send "${d.subject}" to ${to}. Nothing was sent.`);
     } else {
       const gmail = testGmail ?? gmailClient();
-      let thread: { inReplyTo?: string; references?: string } | undefined;
+      let thread: Awaited<ReturnType<typeof threadRefs>> | undefined;
       let threadId: string | undefined;
       if (d.thread_id) {
-        try {
-          const t = await gmail.users.threads.get({ userId: "me", id: d.thread_id, format: "metadata", metadataHeaders: ["Message-ID", "References"] });
-          const msgs = t.data.messages ?? [];
-          const last = msgs[msgs.length - 1];
-          const hdr = (n: string) => last?.payload?.headers?.find((h) => h.name?.toLowerCase() === n.toLowerCase())?.value ?? "";
-          const id2 = safeCopied(hdr("Message-ID"));
-          if (id2) thread = { inReplyTo: id2, references: safeCopied(hdr("References")) ?? "" };
-          threadId = d.thread_id;
-        } catch { /* a new conversation is better than no reply */ }
+        try { thread = await threadRefs(gmail, d.thread_id); threadId = d.thread_id; } catch { /* a new conversation is better than no reply */ }
       }
       const raw = Buffer.from(buildDraftRaw({ to, subject: d.subject, body: d.body }, thread)).toString("base64url");
       // Reuse the Gmail draft when there is one, so it leaves your Drafts folder instead of lingering after it is sent.
@@ -196,7 +170,10 @@ export async function sendDraft(id: number, now = new Date()): Promise<{ message
         } catch (e) {
           const code = (e as { code?: number })?.code;
           if (code !== 404) throw e;
-          const res = await gmail.users.messages.send({ userId: "me", requestBody: { raw, threadId } }); // the draft was deleted in Gmail
+          // The Gmail draft is gone. If that is because you sent it from Gmail, sending again would be the second time.
+          const sent = await alreadySent(gmail, d);
+          if (sent) { recordSent(d, sent); return { messageId: sent.id }; }
+          const res = await gmail.users.messages.send({ userId: "me", requestBody: { raw, threadId } }); // you deleted it there, then pressed Send here
           messageId = res.data.id ?? messageId;
         }
       } else {
