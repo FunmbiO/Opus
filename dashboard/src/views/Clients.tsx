@@ -1,3 +1,4 @@
+import { gmailApp, gmailLink } from "../gmail";
 import { useEffect, useMemo, useState } from "react";
 import type { Client, Contract, Item, JadedSettings, Phase, Stage, State } from "../types";
 import { ago, calcTotals, longDate, money } from "../format";
@@ -138,7 +139,7 @@ function Detail({ c, s, a, back, openDraft }: { c: Client; s: State; a: ClientAc
       )}
 
       <section className="panel">
-        <div className="panel-head"><h2>The inquiry</h2>{c.threadUrl && <a className="link" href={c.threadUrl} target="_blank" rel="noreferrer">Open in Gmail <Icon name="external" size={13} /></a>}</div>
+        <div className="panel-head"><h2>The inquiry</h2>{c.threadUrl && <a className="link" {...gmailLink(c.threadUrl)}>Open in Gmail <Icon name="external" size={13} /></a>}</div>
         <dl className="cl-facts">
           <div><dt>Email</dt><dd>{c.email || "—"}</dd></div>
           <div><dt>Phone</dt><dd>{c.phone || "—"}</dd></div>
@@ -152,7 +153,7 @@ function Detail({ c, s, a, back, openDraft }: { c: Client; s: State; a: ClientAc
       </section>
 
       <section className="panel">
-        <div className="panel-head"><h2>Reply draft</h2>{c.draft?.viewUrl && <a className="link" href={c.draft.viewUrl} target="_blank" rel="noreferrer">Open in Gmail <Icon name="external" size={13} /></a>}</div>
+        <div className="panel-head"><h2>Reply draft</h2>{c.draft?.viewUrl && !gmailApp() && <a className="link" href={c.draft.viewUrl} target="_blank" rel="noreferrer">Open in Gmail <Icon name="external" size={13} /></a>}</div>
         {c.draft ? (
           <>
             <pre className="preview big-preview">{c.draft.body}</pre>
