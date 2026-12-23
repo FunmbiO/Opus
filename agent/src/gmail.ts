@@ -213,7 +213,7 @@ class GmailMailbox implements Mailbox {
 
     if (threadId) {
       const t = await this.gmail.users.threads.get({ userId: "me", id: threadId, format: "metadata", metadataHeaders: ["From", "To", "Reply-To", "Subject", "Message-ID", "References"] });
-      const msgs = t.data.messages ?? [];
+      const msgs = (t.data.messages ?? []).filter((m) => !m.labelIds?.includes("DRAFT")); // answer the last real email, not an older draft
       const me = await this.myAddress();
       const lastFromOther = [...msgs].reverse().find((m) => !header(m, "From").toLowerCase().includes(me));
       const target = lastFromOther ?? msgs[msgs.length - 1];
