@@ -46,6 +46,7 @@
     "test:autoapply": "tsx scripts/autoapply-test.ts",
     "test:senders": "tsx scripts/senders-test.ts",
     "test:drafts": "tsx scripts/drafts-test.ts",
+    "test:gmailsync": "tsx scripts/gmailsync-test.ts",
     "test:google": "tsx scripts/google-health-test.ts",
     "test:attention": "tsx scripts/attention-test.ts",
     "test:automations": "tsx scripts/automations-test.ts",
