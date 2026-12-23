@@ -15,6 +15,9 @@ const files = [];
 // The single, human-triggered send path. Everything else stays forbidden.
 const SEND_FILE = "send.ts";
 const SENDER_ALLOWED_IMPORTERS = ["server.ts"];
+// Keeps your draft in Opus and its copy in Gmail the same. It may write that draft, never send or delete it, and no model tool may reach it.
+const SYNC_FILE = "gmailsync.ts";
+const SYNC_ALLOWED_IMPORTERS = ["server.ts", "send.ts", "state.ts", "cli.ts"];
 
 const rules = [
   { re: /gmail\.users\.\w+\.(send|delete|trash|untrash|modify|batchModify|batchDelete|import|insert)\b/, why: "Gmail call that can send, delete or change mail" },
@@ -40,6 +43,9 @@ for (const f of files) {
   if (/from\s+["']\.\/send\.js["']/.test(text) && !SENDER_ALLOWED_IMPORTERS.includes(name)) {
     fail(f, "Only server.ts may import send.ts (so the model can never reach it)", "import ./send.js");
   }
+  if (/from\s+["']\.\/gmailsync\.js["']/.test(text) && !SYNC_ALLOWED_IMPORTERS.includes(name)) {
+    fail(f, "Only the server, the scheduler and send.ts may import gmailsync.ts (so the model can never change a draft you have edited)", "import ./gmailsync.js");
+  }
   // send.ts may send a draft it was told to send, and update that same draft first. It may never delete one.
   if (name === SEND_FILE && /users\.drafts\.delete\b/.test(text)) fail(f, "send.ts may not delete drafts", "users.drafts.delete");
 
@@ -52,6 +58,10 @@ for (const f of files) {
     }
     if (name === SEND_FILE && re.source.startsWith("users\\.drafts")) {
       for (const hit of text.matchAll(/users\.drafts\.(send|delete|update)\b/g)) if (hit[1] === "delete") fail(f, why, hit[0]);
+      continue;
+    }
+    if (name === SYNC_FILE && re.source.startsWith("users\\.drafts")) {
+      for (const hit of text.matchAll(/users\.drafts\.(send|delete|update)\b/g)) if (hit[1] !== "update") fail(f, why, hit[0]);
       continue;
     }
     const m = re.exec(text);
