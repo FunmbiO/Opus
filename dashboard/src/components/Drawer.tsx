@@ -6,6 +6,7 @@ import { Cursor } from "./Code";
 import { Icon } from "./Icons";
 import { useScrollLock } from "../scrollLock";
 import { ApiError, req } from "../api";
+import { composeLink, draftLink, follow, gmailApp, tookToGmail } from "../gmail";
 
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 
@@ -22,7 +23,7 @@ function problemsOf(to: string, subject: string, body: string): string[] {
 }
 
 interface Props {
-  draft: Draft; now: string; demo: boolean;
+  draft: Draft; now: string; demo: boolean; say: (m: string) => void;
   onClose: () => void; onState: (s: State) => void; refresh: () => void;
 }
 
@@ -32,7 +33,7 @@ const COUNT = ["no", "one", "two", "three", "four", "five", "six"];
  * Finish and send an email Opus wrote. Each thing Opus did not know is a question at the top, and your answer appears in
  * the message as you give it. Sending starts a 10 second countdown you can cancel.
  */
-export function DraftDrawer({ draft, now, demo, onClose, onState, refresh }: Props) {
+export function DraftDrawer({ draft, now, demo, say, onClose, onState, refresh }: Props) {
   useScrollLock();
   const [to, setTo] = useState(draft.to);
   const [subject, setSubject] = useState(draft.subject);
@@ -46,16 +47,24 @@ export function DraftDrawer({ draft, now, demo, onClose, onState, refresh }: Pro
   const [err, setErr] = useState("");
   const [menu, setMenu] = useState(false);
   const [left, setLeft] = useState(0);
-  const version = useRef(draft.version);
+  /** The draft as it was when these fields were filled in, to tell your typing apart from a change made somewhere else. */
+  const base = useRef(draft);
   const sending = draft.status === "sending";
   const dirty = to !== draft.to || subject !== draft.subject || body !== draft.body;
   const problems = problemsOf(to, subject, body);
 
-  // When someone else changes the draft (another device), take their version unless you are in the middle of typing.
+  // When the draft changes somewhere else (in Gmail, or on another device), take that version unless you are in the middle of typing.
   useEffect(() => {
-    if (draft.version !== version.current && !dirty) { setTo(draft.to); setSubject(draft.subject); setBody(draft.body); }
-    version.current = draft.version;
+    const b = base.current, typed = to !== b.to || subject !== b.subject || body !== b.body;
+    if (draft.version !== b.version && !typed) { setTo(draft.to); setSubject(draft.subject); setBody(draft.body); }
+    base.current = draft;
   }, [draft.version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Gmail may hold a newer version, or you may have sent it from there. Ask once, each time this opens.
+  useEffect(() => {
+    if (demo || sending) return;
+    req("POST", `drafts/${draft.id}/check`).then((s) => { onState(s); if (!s.drafts.some((d) => d.id === draft.id)) say("You already sent this one from Gmail."); }).catch(() => undefined);
+  }, [draft.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The countdown. When it reaches zero, ask for the new state a couple of times: the draft leaves the list once it has gone.
   useEffect(() => {
@@ -72,7 +81,7 @@ export function DraftDrawer({ draft, now, demo, onClose, onState, refresh }: Pro
   const call = async (name: string, fn: () => Promise<State>, then?: () => void) => {
     setBusy(name); setErr("");
     try { onState(await fn()); then?.(); }
-    catch (e) { setErr(e instanceof ApiError && e.problems?.length ? `${e.message} ${e.problems.join(" ")}` : e instanceof Error ? e.message : "That didn't work. Try again."); }
+    catch (e) { setErr(e instanceof ApiError && e.problems?.length ? `${e.message} ${e.problems.join(" ")}` : e instanceof Error ? e.message : "That didn't work. Try again."); refresh(); }
     setBusy("");
   };
   // "Later" keeps what you typed and says so if it could not, unlike the X, which never keeps you waiting.
@@ -88,6 +97,24 @@ export function DraftDrawer({ draft, now, demo, onClose, onState, refresh }: Pro
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
   });
+
+  const [opened, setOpened] = useState(false);
+  const app = gmailApp(), extra = (draft.gmail?.files ?? 0) > 0;
+  /** Saves what is on the screen to the Gmail draft, then goes there. When nothing needs saving it is a plain link, which opens at once. */
+  const ready = !dirty && draft.gmail?.saved ? draftLink(draft, { to, subject, body }) : null;
+  const leave = () => { tookToGmail(draft.id); setOpened(true); };
+  const toGmail = async () => {
+    if (demo) { setErr("Opening Gmail is switched off in the demo."); return; }
+    const tab = app ? null : window.open("", "_blank"); // a browser only allows a new tab during the tap itself
+    setBusy("gmail"); setErr("");
+    try {
+      const s = await req("POST", `drafts/${draft.id}/gmail`, { to, subject, body }), d = s.drafts.find((x) => x.id === draft.id);
+      const href = d && draftLink(d, d);
+      if (href) { leave(); follow(href, tab); } else tab?.close();
+      onState(s);
+    } catch (e) { tab?.close(); setErr(e instanceof Error ? e.message : "That didn't work. Try again."); refresh(); }
+    setBusy("");
+  };
 
   const reply = draft.kind === "reply";
   const name = draft.sender.replace(/<.*>/, "").trim(), first = name.split(/\s+/)[0] ?? "";
@@ -142,16 +169,24 @@ export function DraftDrawer({ draft, now, demo, onClose, onState, refresh }: Pro
         <div className="draft-actions">
           {sending ? <button className="btn primary big" onClick={unsend} disabled={busy === "unsend"}>Undo</button> : (
             <>
-              <button className="btn primary big" onClick={send} disabled={busy !== "" || problems.length > 0}>{busy === "send" ? "Sending…" : "Send"}</button>
+              <button className="btn primary big" onClick={send} disabled={busy !== "" || problems.length > 0 || extra}>{busy === "send" ? "Sending…" : "Send"}</button>
               <button className="btn big" onClick={later} disabled={busy !== ""}>Later</button>
             </>
           )}
         </div>
+        {!sending && (
+          <div className="to-gmail">
+            {ready ? <a className="btn" href={ready} onClick={leave} {...(app ? {} : { target: "_blank", rel: "noreferrer" })}>Open in Gmail <Icon name="external" size={16} /></a>
+              : <button className="btn" onClick={() => void toGmail()} disabled={busy !== ""}>{busy === "gmail" ? "Saving to Gmail…" : <>Open in Gmail <Icon name="external" size={16} /></>}</button>}
+            {extra ? <p className="drawer-note">You added something in Gmail that Opus cannot send, such as an attachment or a Cc. Send this one from there.</p>
+              : opened && app && reply && draft.gmail?.thread ? <p className="drawer-note">Your draft is at the end of the conversation. Gmail opened somewhere else? <a className="link" href={composeLink({ to, subject, body })} onClick={leave}>Open it as a new email</a></p>
+              : opened && app ? <p className="drawer-note">Gmail opens a filled-in copy. Once you send it, Opus takes this off your list. The spare stays in your Gmail drafts.</p> : null}
+          </div>
+        )}
         <p className="drawer-note">Nothing is sent until you press Send. After that you have 10 seconds to undo.</p>
         {!sending && (
           <div className="draft-more">
             <button className="textbtn" onClick={() => setMenu((v) => !v)} aria-expanded={menu}>No reply needed</button>
-            {draft.viewUrl && <a className="link" href={draft.viewUrl} target="_blank" rel="noreferrer">Open in Gmail <Icon name="external" size={14} /></a>}
             <span className="soft">Written {ago(draft.createdAt, now)}</span>
           </div>
         )}

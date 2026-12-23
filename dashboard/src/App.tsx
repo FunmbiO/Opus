@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import type { Contract, Draft, JadedSettings, State } from "./types";
 import { act, ApiError, bankLinkToken, load, makeTrackerKey, openPdf, req, simulateLatePay, simulatePurchase } from "./api";
 import type { OutlookActions } from "./components/FinancialOutlook";
+import { rememberMailbox, useBackFromGmail } from "./gmail";
 import { Approvals, Ask, Boundary, Budget, Clients, DraftDrawer, NotificationCentre, Settings, warmPages } from "./pages";
 import { forgetLink, openPlaid, rememberLink, savedLink } from "./plaid";
 import type { ClientActions, Edit } from "./views/Clients";
@@ -178,6 +179,8 @@ export default function App() {
   useEffect(() => { if (live) void resync().then((n) => { if (n) setS(n); }).catch(() => {}); }, [live]);
 
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 3200); };
+  rememberMailbox(s?.mailbox);
+  useBackFromGmail(live, setS, say);
 
   /** Runs on the agent when live. In the demo it just updates what you see. */
   const run = async (key: string, path: string, local: (p: State) => State, msg: string) => {
@@ -525,7 +528,7 @@ export default function App() {
 
       <Suspense fallback={null}>
         {bell && <NotificationCentre s={s} a={noteActions} go={go} onClose={() => setBell(false)} />}
-        {openDraft && <DraftDrawer draft={openDraft} now={s.now} demo={s.mode === "demo"} onClose={() => setDraft(null)} onState={setS} refresh={refresh} />}
+        {openDraft && <DraftDrawer draft={openDraft} now={s.now} demo={s.mode === "demo"} say={say} onClose={() => setDraft(null)} onState={setS} refresh={refresh} />}
       </Suspense>
       {palette && <Palette commands={commands} understand={understand} onClose={() => setPalette(false)} onAsk={askOpus} />}
 
