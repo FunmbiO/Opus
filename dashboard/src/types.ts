@@ -38,6 +38,8 @@ export interface Draft {
   body: string; to: string; kind: "reply" | "compose"; tainted: boolean; status: "waiting" | "sending"; sendAt: string | null;
   /** The draft as you saw it. Sent back with Send, so a stale screen cannot send. */
   version: string; problems: string[];
+  /** Its copy in Gmail: the conversation it is in, whether it matches, and whether you added an attachment or a Cc there. */
+  gmail?: { thread: string | null; saved: boolean; files: number };
 }
 export interface LearnedSender { addr: string; source: "you" | "opus"; reason: string }
 export interface Activity { id: number; ts: string; kind: string; job: string; summary: string }
@@ -182,6 +184,8 @@ export interface State {
   now: string;
   mode: "live" | "demo";
   user: string;
+  /** The Gmail address Opus reads. Missing on an older agent. */
+  mailbox?: string | null;
   spend: { monthUsd: number; targetUsd: number; alertUsd: number; level: Level };
   today: Record<Category, number>;
   week: DayCounts[];
