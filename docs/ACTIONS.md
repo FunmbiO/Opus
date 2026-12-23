@@ -14,7 +14,7 @@ exactly what will happen, and only your tap makes it happen.
 | "Put the dentist on my calendar, Thursday 2pm" | Makes a calendar file (.ics) in Files. Open it on your phone and tap Add to Calendar. |
 
 It cannot send email by itself (you press Send on a draft), pay anything, delete anything or cancel anything. There is no kind of change for those, so no wording
-can make Ask do them. Email drafts are unchanged: Ask saves them in Gmail Drafts and you send them yourself.
+can make Ask do them. Email drafts are unchanged: Ask saves them in Gmail Drafts and you send them yourself, from Opus or from Gmail (`docs/INBOX.md`).
 
 ## Why this is safe
 

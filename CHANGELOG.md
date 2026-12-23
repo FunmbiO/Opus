@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+### Finish a draft in Gmail
+- **Open in Gmail** on every draft. On an iPhone it opens the Gmail app: a reply in its conversation, a new email filled in. Other email links open the app too. Google does not document these links, so there is a second way under the button. `docs/INBOX.md`.
+- **Opus and Gmail keep the same draft.** Before, changes you made in Opus stayed in Opus until you sent, and changes you made in Gmail never reached it.
+- **Fixed:** a draft you had already sent from Gmail stayed on the list, and pressing Send in Opus sent it a second time.
+- **Fixed:** a reply could point at its own draft instead of the email it answers.
+- **Fixed:** a draft that changed somewhere else while it was open kept showing the old words, and closing it saved them over the new ones.
+- No new permissions. Check: `test:gmailsync`; `check:live` now opens drafts as an iPhone and as a computer.
 ### A new mark, and an opening to match
 - **The mark is a snake closing on its own tail with a half note looped through it:** the o and the p of Opus. It replaces the car everywhere: header, sign-in, browser tab, phone icon and launch screens. Along its back: ORIGO, ΕΝ ΤΟ ΠΑΝ, FINIS.
 - **A new opening.** About ten seconds the first time on a device, about three and a half after that. Tap or press a key to skip. Search "Play the opening again" to see all of it. Still under "reduce motion".
