@@ -29,8 +29,11 @@ const tx = (t: number, acct: string, amount: number, who: string, cat: string) =
 for (let d = 120; d >= 1; d--) { tx(now - d * DAY, "visa", 9 + (d % 5) * 4, "Corner Grocer", "Groceries"); if (d % 14 === 4) tx(now - d * DAY, "chq", -1400, "Sample Employer Payroll", "Income"); }
 kvSet("pay", JSON.stringify({ anchor: ymd(now - 4 * DAY), everyDays: 14, amount: 1400, source: "you" })); kvSet("pay-seed-v1", "1");
 run("INSERT INTO subscriptions (id, name, amount, cycle, monthly_equivalent, next_charge, verdict, updated_at) VALUES ('film', 'Film Box', 16.99, 'monthly', 16.99, ?, 'keep', ?)", ymd(now + 5 * DAY), iso(now));
-run("INSERT INTO threads (id, subject, sender, received_at, category, needs_reply, triaged_at) VALUES ('m1', 'Dinner Sunday?', 'Sam Okafor <sam@example.com>', ?, 'personal', 1, ?)", iso(now - 3 * 3_600_000), iso(now));
-run("INSERT INTO drafts (thread_id, subject, sender, category, body, created_at) VALUES ('m1', 'Re: Dinner Sunday?', 'Sam Okafor', 'personal', 'Hi Sam, Sunday works.', ?)", iso(now - 2 * 3_600_000));
+run("INSERT INTO threads (id, subject, sender, received_at, category, needs_reply, triaged_at) VALUES ('18f0a1b2c3d4e5f6', 'Dinner Sunday?', 'Sam Okafor <sam@example.com>', ?, 'personal', 1, ?)", iso(now - 3 * 3_600_000), iso(now));
+const draftSql = "INSERT INTO drafts (thread_id, gmail_draft_id, view_url, subject, sender, category, body, created_at, to_addr, kind) VALUES (?, ?, ?, ?, ?, 'personal', ?, ?, ?, ?)";
+run(draftSql, "18f0a1b2c3d4e5f6", "r1", "https://mail.google.com/mail/u/0/#drafts?compose=18f0", "Re: Dinner Sunday?", "Sam Okafor", "Hi Sam, Sunday works.", iso(now - 2 * 3_600_000), "sam@example.com", "reply");
+run(draftSql, "", "r2", "https://mail.google.com/mail/u/0/#drafts?compose=18f1", "Admission fee & dates", "", "Hello,\n\nIs it $40?", iso(now - 3 * 3_600_000), "reg@example.com", "compose");
+kvSet("gmail:address", "alex@example.com");
 run("INSERT INTO inquiries (source, name, email, event_date, venue, message, summary, outcome, created_at) VALUES ('web', 'Chidi Eze', 'chidi@example.com', ?, 'Halifax', 'Hi', 'Video for a wedding', 'booked', ?)", ymd(now + 40 * DAY), iso(now - 9 * DAY));
 run("INSERT INTO reminders (text, due_at, created_at) VALUES ('Pick up the prints', ?, ?)", iso(now + 2 * DAY), iso(now));
 const slot = now + DAY - (now % 3_600_000);
@@ -120,6 +123,50 @@ try {
   await open("ask"); await page.locator(".filebox summary").click();
   await page.locator(".filebox .addrow input").first().fill("I shoot weddings on Saturdays"); await page.locator(".filebox .addrow button").first().click(); await page.locator(".filebox .brow", { hasText: "Saturdays" }).waitFor();
   ok("Ask: a note is saved");
+
+  // ---- Open in Gmail, on an iPhone and on a computer. The link is caught instead of followed: there is no Gmail app here.
+  for (const phone of [true, false]) {
+    const c2 = await browser.newContext({ viewport: phone ? { width: 440, height: 956 } : { width: 1280, height: 800 }, hasTouch: phone, isMobile: phone, colorScheme: "dark", ...(phone ? { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148" } : {}) });
+    const p2 = await c2.newPage() as unknown as Page & { evaluate<T>(f: () => T): Promise<T>; route(u: string, f: (r: never) => unknown): Promise<void> }; p2.setDefaultTimeout(6000); p2.on("pageerror", (e: never) => errors.push(String(e)));
+    await p2.addInitScript(() => {
+      localStorage.setItem("opus-opening", "seen");
+      document.addEventListener("click", (e) => { const a = (e.target as Element).closest?.("a[href]"); if (a && /gmail|google/.test(a.getAttribute("href")!)) { e.preventDefault(); (window as unknown as { went: string }).went = `${a.getAttribute("target") ?? "same"} ${a.getAttribute("href")}`; } });
+      window.open = (() => { const t = { location: { href: "" }, opener: null, close() {} }; (window as unknown as { tab: unknown }).tab = t; return t; }) as never;
+    });
+    const went = () => p2.evaluate(() => { const w = window as unknown as { went?: string; tab?: { location: { href: string } } }; return w.went ?? (w.tab ? `tab ${w.tab.location.href}` : ""); });
+    const openDraft = async (id: number) => {
+      await p2.goto(`${url}?tab=today`); await p2.locator(".t-head").waitFor(); await p2.waitForTimeout(400); await p2.locator(".opening").waitFor({ state: "detached" });
+      await p2.waitForTimeout(300);
+      await p2.evaluate(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true })); });
+      const words = id === 1 ? "Dinner Sunday" : "Admission fee"; await p2.locator(".palette input").fill(words); await p2.locator(".palette button, .palette [role=option]", { hasText: `${words}` }).first().click();
+      await p2.locator(".to-gmail .btn").waitFor(); await p2.waitForTimeout(400);
+    };
+    await openDraft(1); await p2.locator(".to-gmail .btn").click();
+    const reply = await went();
+    if (phone) {
+      assert.equal(reply, `same googlegmail://conversation/?conversationID=thread-f:${BigInt("0x18f0a1b2c3d4e5f6")}&account=alex@example.com`);
+      await p2.locator(".to-gmail .link").click(); assert.match(await went(), /^same googlegmail:\/\/\/co\?to=sam%40example\.com&subject=Re%3A%20Dinner%20Sunday%3F&body=Hi%20Sam%2C%20Sunday%20works\.$/);
+      if (shots) await p2.screenshot({ path: `${shots}/live-gmail.png` });
+    } else assert.equal(reply, "_blank https://mail.google.com/mail/u/0/#drafts?compose=18f0");
+    // words you just typed are saved before Gmail opens
+    await openDraft(2); await p2.locator(".letter .textbtn").click(); await p2.locator(".draft-editor textarea").fill(phone ? "Hello,\n\nIs it $45 & up?" : "Is it $50?"); await p2.evaluate(() => { delete (window as unknown as { went?: string }).went; });
+    await p2.locator(".to-gmail .btn").click(); await p2.waitForTimeout(700);
+    assert.equal(await went(), phone ? "same googlegmail:///co?to=reg%40example.com&subject=Admission%20fee%20%26%20dates&body=Hello%2C%0D%0A%0D%0AIs%20it%20%2445%20%26%20up%3F" : "tab https://mail.google.com/mail/u/0/#drafts?compose=18f1");
+    const kept = await (await fetch(`${url}api/state`)).json() as { drafts: { id: number; body: string }[] }; assert.match(kept.drafts.find((d) => d.id === 2)!.body, phone ? /\$45 & up/ : /\$50/);
+    if (phone) {
+      // Back from Gmail, where you sent it: Opus asks, takes it off the list and says so.
+      await p2.route("**/api/drafts/2/check", (async (r: { fetch(): Promise<{ json(): Promise<{ drafts: { id: number }[] }> }>; fulfill(o: object): Promise<void> }) => { const b = await (await r.fetch()).json(); await r.fulfill({ json: { ...b, drafts: b.drafts.filter((d) => d.id !== 2) } }); }) as never);
+      await p2.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); }); await p2.locator(".toast.show", { hasText: "Sent from Gmail" }).waitFor(); assert.equal(await p2.locator(".drawer").count(), 0);
+      // The draft changed in Gmail while its drawer was open: the new words show, and closing does not put the old ones back.
+      await openDraft(1);
+      await p2.route("**/api/drafts/1/check", (async (r: { fetch(): Promise<{ json(): Promise<{ drafts: { id: number; body: string; version: string }[] }> }>; fulfill(o: object): Promise<void> }) => { const b = await (await r.fetch()).json(); await r.fulfill({ json: { ...b, drafts: b.drafts.map((d) => (d.id === 1 ? { ...d, body: "Changed in Gmail.", version: "9" } : d)) } }); }) as never);
+      await p2.locator(".to-gmail .btn").click(); await p2.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); }); await p2.locator(".letter", { hasText: "Changed in Gmail." }).waitFor();
+      await p2.locator(".drawer-top .icon-btn").click(); await p2.waitForTimeout(400);
+      const after = await (await fetch(`${url}api/state`)).json() as { drafts: { id: number; version: string }[] }; assert.equal(after.drafts.find((d) => d.id === 1)!.version, iso(now - 2 * 3_600_000), "closing saved old words over the new ones");
+    }
+    await (c2 as unknown as { close(): Promise<void> }).close();
+  }
+  ok("Open in Gmail: the app on an iPhone, the website on a computer, typed words saved first; sent or changed there, Opus follows");
 
   // ---- the server goes away and comes back
   await open("today"); const code = await stop(server); assert.equal(code, 0, `a normal stop should end cleanly (exit ${code})`);
