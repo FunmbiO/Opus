@@ -7,6 +7,7 @@ import { pruneLogs } from "./health.js";
 import { savedZone } from "./notifications.js";
 import { addJob, stopJobs } from "./scheduler.js";
 import { makeMailbox } from "./gmail.js";
+import { checkWaiting } from "./gmailsync.js";
 import { runSubscriptionScan, runTriage, type Deps } from "./jobs.js";
 import { makeLLM } from "./llm.js";
 import { initGoogleHealth, reportIfAuthError } from "./reminders.js";
@@ -67,7 +68,7 @@ function schedule(d: Deps) {
   if (process.env.AUTORUN !== "1") return;
   const everyMin = Math.max(1, Number(process.env.TRIAGE_EVERY_MIN ?? 15) || 15);
   console.log(`Auto-run on: triage every ${everyMin} min, subscription scan Mondays.`);
-  addJob({ name: "mail", label: "Sort new mail", everyMs: everyMin * MIN, heavy: true, run: google(() => runTriage(d)) });
+  addJob({ name: "mail", label: "Sort new mail", everyMs: everyMin * MIN, heavy: true, run: google(async () => { await runTriage(d); await checkWaiting(); }) });
   addJob({ name: "subscriptions", label: "Scan receipts for subscriptions (Mondays)", everyMs: 60 * MIN, heavy: true, run: google(async () => {
     const now = new Date();
     const weekKey = `subs-ran:${now.getUTCFullYear()}-${Math.floor(now.getTime() / 604_800_000)}`;
