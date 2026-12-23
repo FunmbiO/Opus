@@ -1,3 +1,4 @@
+import { gmailSide, mailboxKnown } from "./gmailsync.js";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { config } from "./config.js";
@@ -101,13 +102,14 @@ export function buildState() {
     now: now.toISOString(),
     mode: "live" as const,
     user: profile().name,
+    mailbox: mailboxKnown(),
     spend: { monthUsd: spend, targetUsd: config.budget.targetUsd, alertUsd: config.budget.alertUsd, level: budgetLevel(spend) },
     today,
     week,
     drafts: waitingDrafts().map((d) => ({
       id: d.id, subject: d.subject, sender: d.sender, category: d.category as Category, preview: d.body.slice(0, 1500), viewUrl: d.view_url, createdAt: d.created_at,
       body: d.body, to: recipientOf(d), kind: d.kind, tainted: !!d.tainted, status: d.status === "waiting" ? "waiting" as const : "sending" as const,
-      sendAt: d.send_at, version: draftVersion(d), problems: draftProblems({ to: recipientOf(d), subject: d.subject, body: d.body }),
+      sendAt: d.send_at, version: draftVersion(d), problems: draftProblems({ to: recipientOf(d), subject: d.subject, body: d.body }), gmail: gmailSide(d),
     })),
     senders: listLearned().map((r) => ({ addr: r.addr, source: r.source, reason: r.reason })),
     subscriptions: all<SubRow>("SELECT * FROM subscriptions ORDER BY (next_charge IS NULL), next_charge").map((s) => {

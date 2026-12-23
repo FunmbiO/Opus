@@ -11,7 +11,8 @@ import { get, logActivity, nowIso, run } from "./db.js";
 import { getContract, saveSettings, updateContract, buildPdf, createContract } from "./contracts.js";
 import { decideApproval, revertApproval, runAsk, runTriage, runWebInquiry, undoApproval, type Deps } from "./jobs.js";
 import { sendContract, sendDraft, SendRefused } from "./send.js";
-import { cancelSend, DraftError, dismissDraft, editDraft, queueSend, releaseStuckSends, SEND_DELAY_MS } from "./drafts.js";
+import { cancelSend, DraftError, dismissDraft, editDraft, getDraft, queueSend, recipientOf, releaseStuckSends, SEND_DELAY_MS } from "./drafts.js";
+import { checkDraft, draftExists, mailboxAddress, pushDraft } from "./gmailsync.js";
 import { forget as forgetSender } from "./senders.js";
 import { unlockAttachment, UnlockError } from "./unlock.js";
 import { reportIfAuthError } from "./reminders.js";
@@ -58,6 +59,15 @@ function json(res: ServerResponse, status: number, body: unknown) {
   const out = zip ? gzipSync(text, { level: 5 }) : Buffer.from(text);
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "content-length": out.length, ...(zip ? { "content-encoding": "gzip", vary: "accept-encoding" } : {}) });
   res.end(out);
+}
+
+/** Anything that needs Gmail, with a plain sentence when Gmail does not answer. */
+async function fromGmail<T>(fn: () => Promise<T>, then = "Try again in a moment."): Promise<T> {
+  try { return await fn(); } catch (e) {
+    if (e instanceof DraftError) throw e;
+    await reportIfAuthError(e);
+    throw new DraftError(`Gmail did not answer. ${then}`);
+  }
 }
 
 /** The page's regular "anything new?" check. An unchanged answer is a 304 with no body. */
@@ -346,18 +356,38 @@ export function startServer(deps: Deps) {
           return json(res, 200, buildState());
         }
         // ---- email drafts: edit, send (after a 10 second countdown you can cancel), dismiss ----
-        if ((c = /^\/api\/drafts\/(\d+)(?:\/(send|unsend|dismiss))?$/.exec(path))) {
+        if ((c = /^\/api\/drafts\/(\d+)(?:\/(send|unsend|dismiss|gmail|check))?$/.exec(path))) {
           const id = Number(c[1]), act = c[2];
           try {
             if (req.method === "PUT" && !act) {
               const b = await body();
               editDraft(id, { to: typeof b.to === "string" ? b.to : undefined, subject: typeof b.subject === "string" ? b.subject : undefined, body: typeof b.body === "string" ? b.body : undefined });
+              void pushDraft(id, true).catch((e) => console.warn("[drafts] Gmail copy not updated:", e instanceof DraftError ? e.message : "Gmail did not answer"));
+              return json(res, 200, buildState());
+            }
+            if (req.method === "POST" && act === "check") {
+              await fromGmail(() => pushDraft(id, true));
+              return json(res, 200, buildState());
+            }
+            if (req.method === "POST" && act === "gmail") {
+              // "Open in Gmail": save what is on your screen and make the Gmail draft match it, so that is what you find there.
+              const b = await body();
+              if (typeof b.to !== "string" || typeof b.subject !== "string" || typeof b.body !== "string") return json(res, 400, { error: "The draft is missing." });
+              const had = getDraft(id), mine = !!had && (b.to !== recipientOf(had) || b.subject !== had.subject || b.body !== had.body);
+              if (mine && (await fromGmail(() => checkDraft(id))) === "changed") throw new DraftError("You also changed this one in Gmail. Close it and open it again to see that version first.");
+              if (draftExists(id)) {
+                if (mine) editDraft(id, { to: b.to, subject: b.subject, body: b.body });
+                await fromGmail(() => pushDraft(id));
+                await mailboxAddress().catch(() => "");
+              }
               return json(res, 200, buildState());
             }
             if (req.method === "POST" && act === "send") {
               // Your tap, with exactly what was on your screen. The countdown gives you a few seconds to change your mind.
               const b = await body();
               if (b.approved !== true || typeof b.to !== "string" || typeof b.subject !== "string" || typeof b.body !== "string" || typeof b.version !== "string") return json(res, 400, { error: "Approval is required." });
+              if ((await fromGmail(() => checkDraft(id), "Nothing was sent.")) === "sent") throw new DraftError("You already sent this one from Gmail, so Opus has not sent it again.");
+              if (getDraft(id)?.gmail_files) throw new DraftError("You added something to this one in Gmail that Opus cannot send, such as an attachment or a Cc. Send it from there, so nothing is left out.");
               queueSend(id, { to: b.to, subject: b.subject, body: b.body, version: b.version });
               clearTimeout(sendTimers.get(id));
               sendTimers.set(id, setTimeout(() => {
