@@ -471,8 +471,11 @@ export function run(sql: string, ...params: (string | number | null)[]) {
  * Lets a result be reused until the data behind it moves, with no list of "things to invalidate" to get wrong.
  */
 export function dbVersion(): string {
-  return `${get<{ n: number }>("SELECT total_changes() AS n")!.n}:${get<{ data_version: number }>("PRAGMA data_version")!.data_version}`;
+  return `${get<{ n: number }>("SELECT total_changes() AS n")!.n}:${get<{ data_version: number }>("PRAGMA data_version")!.data_version}:${rolledBack}`;
 }
+let rolledBack = 0;
+/** Call after a rollback: the counters above do not go back, so anything worked out in between has to be worked out again. */
+export const noteRollback = () => { rolledBack += 1; };
 const memos = new Map<string, { version: string; value: unknown }>();
 /** Reuses `make`'s result until the database changes. Only for results that depend on the database and nothing else. */
 export function memo<T>(name: string, make: () => T): T {
