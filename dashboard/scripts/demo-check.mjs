@@ -90,8 +90,10 @@ try {
     assert.match(await page.locator(".banner").first().innerText(), /Demo with sample data/);
     for (const n of ["Clients", "Ask", "Money", "Approvals", "Settings", "Today"]) {
       await page.locator(".nav-item", { hasText: n }).click(); await page.waitForTimeout(250);
+      // While a page's code loads, the one before it is still in the document, hidden. Wait until it is gone.
+      await page.waitForFunction(() => !document.querySelector(".page-wait") && document.querySelector("main .view")?.checkVisibility());
       // Every view inside the page too: each one is its own code path.
-      for (const v of await page.locator(".subnav button").all()) { await v.click(); await page.waitForTimeout(150); }
+      for (const v of await page.locator(".subnav button:visible").all()) { await v.click(); await page.waitForTimeout(150); }
     }
     await page.locator(".nav-item", { hasText: "Approvals" }).click();
     await page.keyboard.press("a"); await page.waitForTimeout(400);
