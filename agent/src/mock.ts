@@ -255,6 +255,11 @@ export function mockLLM(): LLM {
           if (turn === 0) return done([toolUse("make_change", { kind: "pay_day", details: { date: /yesterday/i.test(msg) ? "yesterday" : "today", multiplier: pay === "double time" ? 2 : pay === "normal pay" ? 1 : 1.5 }, reason: "You asked" })]);
           return done([text(/DONE/.test(JSON.stringify(req.messages.at(-1)?.content ?? "")) ? `Done. That day now pays ${pay === "normal pay" ? "your usual rate" : pay}.` : "That needs one tap from you, under this message.")], "end_turn");
         }
+        const look = /(light|dark) mode/i.exec(msg)?.[1]?.toLowerCase();
+        if (look) {
+          if (turn === 0) return done([toolUse("make_change", { kind: "appearance", details: { theme: look }, reason: "You asked" })]);
+          return done([text(`Done. Opus is ${look} now.`)], "end_turn");
+        }
         if (/^(undo|put (it|that) back)/i.test(msg)) {
           if (turn === 0) return done([toolUse("undo_change", {})]);
           return done([text("Done. I put it back.")], "end_turn");

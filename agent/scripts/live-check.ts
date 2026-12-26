@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-interface Loc { click(): Promise<void>; fill(v: string): Promise<void>; first(): Loc; count(): Promise<number>; nth(k: number): Loc; innerText(): Promise<string>; inputValue(): Promise<string>; isChecked(): Promise<boolean>; selectOption(v: string | { label: string }): Promise<unknown>; waitFor(o?: { state?: string }): Promise<void>; locator(s: string, o?: { hasText?: string | RegExp }): Loc; evaluate<T>(f: (e: HTMLInputElement) => T): Promise<T> }
+interface Loc { last(): Loc; getAttribute(n: string): Promise<string | null>; click(): Promise<void>; fill(v: string): Promise<void>; first(): Loc; count(): Promise<number>; nth(k: number): Loc; innerText(): Promise<string>; inputValue(): Promise<string>; isChecked(): Promise<boolean>; selectOption(v: string | { label: string }): Promise<unknown>; waitFor(o?: { state?: string }): Promise<void>; locator(s: string, o?: { hasText?: string | RegExp }): Loc; evaluate<T>(f: (e: HTMLInputElement) => T): Promise<T> }
 interface Page extends Pick<Loc, never> { goto(u: string): Promise<unknown>; reload(): Promise<unknown>; locator(s: string, o?: { hasText?: string | RegExp }): Loc; waitForTimeout(ms: number): Promise<void>; screenshot(o: object): Promise<unknown>; addInitScript(f: () => void): Promise<unknown>; on(e: string, f: (x: never) => void): void; setDefaultTimeout(ms: number): void; keyboard: { press(k: string): Promise<void> } }
 const { chromium } = createRequire(import.meta.url)("playwright") as { chromium: { launch(): Promise<{ newContext(o: object): Promise<{ newPage(): Promise<Page> }>; close(): Promise<void> }> } };
 const shots = process.argv[2];
@@ -28,6 +28,7 @@ let n = 0;
 const tx = (t: number, acct: string, amount: number, who: string, cat: string) => run("INSERT INTO transactions (id, account_id, date, amount, merchant, raw_name, category, category_source, pending, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'you', 0, ?, ?)", `t${n++}`, acct, ymd(t), amount, who, who, cat, iso(t), iso(t));
 for (let d = 120; d >= 1; d--) { tx(now - d * DAY, "visa", 9 + (d % 5) * 4, "Corner Grocer", "Groceries"); if (d % 14 === 4) tx(now - d * DAY, "chq", -1400, "Sample Employer Payroll", "Income"); }
 kvSet("pay", JSON.stringify({ anchor: ymd(now - 4 * DAY), everyDays: 14, amount: 1400, source: "you" })); kvSet("pay-seed-v1", "1");
+kvSet("work", JSON.stringify({ rate: 20 }));
 run("INSERT INTO subscriptions (id, name, amount, cycle, monthly_equivalent, next_charge, verdict, updated_at) VALUES ('film', 'Film Box', 16.99, 'monthly', 16.99, ?, 'keep', ?)", ymd(now + 5 * DAY), iso(now));
 run("INSERT INTO threads (id, subject, sender, received_at, category, needs_reply, triaged_at) VALUES ('18f0a1b2c3d4e5f6', 'Dinner Sunday?', 'Sam Okafor <sam@example.com>', ?, 'personal', 1, ?)", iso(now - 3 * 3_600_000), iso(now));
 const draftSql = "INSERT INTO drafts (thread_id, gmail_draft_id, view_url, subject, sender, category, body, created_at, to_addr, kind) VALUES (?, ?, ?, ?, ?, 'personal', ?, ?, ?, ?)";
@@ -123,6 +124,20 @@ try {
   await open("ask"); await page.locator(".filebox summary").click();
   await page.locator(".filebox .addrow input").first().fill("I shoot weddings on Saturdays"); await page.locator(".filebox .addrow button").first().click(); await page.locator(".filebox .brow", { hasText: "Saturdays" }).waitFor();
   ok("Ask: a note is saved");
+
+  // ---- Ask: change something, see it on its page, and take it back
+  const tell = async (t: string) => { await page.locator("form.composer textarea").first().fill(t); await page.locator("form.composer button[type=submit], form.composer .send").first().click(); await page.locator(".msg.assistant").last().locator(".made.change").first().waitFor(); };
+  await open("ask"); await tell("Change my pay for today to double time");
+  const card = page.locator(".msg.assistant").last().locator(".made.change");
+  assert.match(await card.innerText(), /Done[\s\S]*now pays double time \(\$40\.00 an hour\)[\s\S]*Undo/); await shot("ask-change");
+  await open("budget", "Pay"); await page.locator(".paydays li", { hasText: "double time" }).waitFor(); await shot("pay-day");
+  await page.locator(".paydays button", { hasText: "Back to normal" }).click(); await page.waitForTimeout(500);
+  await page.reload(); await page.locator(".view").first().waitFor(); await open("budget", "Pay"); await page.locator("#work").waitFor(); assert.equal(await page.locator(".paydays li").count(), 0);
+  await open("ask"); await tell("Switch to light mode");
+  await page.waitForTimeout(300); assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+  await page.locator(".msg.assistant").last().locator(".made.change button", { hasText: "Undo" }).click(); await page.waitForTimeout(500);
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "dark", "Undo brings the old look back");
+  ok("Ask: “Change my pay for today to double time” is done, shows on the Pay page and goes back; the look changes and Undo restores it");
 
   // ---- Open in Gmail, on an iPhone and on a computer. The link is caught instead of followed: there is no Gmail app here.
   for (const phone of [true, false]) {
