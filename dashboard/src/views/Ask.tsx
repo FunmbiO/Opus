@@ -32,10 +32,17 @@ function ideasFor(s: State): string[] {
   return out.slice(0, 5);
 }
 
-/** The invoices an answer made or changed, once each, if they are still there. */
-const invoicesIn = (changes: AskChange[] | undefined, s: State) => {
-  const said = (changes ?? []).filter((c) => /^invoice_(add|edit|paid)$/.test(c.kind) && c.state === "done" && s.approvals.find((a) => a.id === c.id)?.status !== "undone").map((c) => c.result ?? "").join("\n");
-  return said ? s.invoices.filter((v) => said.includes(v.number)) : [];
+/** The invoices an answer made, changed or named, once each, if they are still there. One you tapped "Do it" for counts too. */
+const invoicesIn = (t: Turn, s: State) => {
+  if (t.role !== "assistant") return [];
+  const made = (t.changes ?? []).filter((c) => /^invoice_(add|edit|paid)$/.test(c.kind)).map((c) => {
+    const now = s.approvals.find((a) => a.id === c.id);
+    return now ? (now.status === "approved" ? now.result : "") : c.state === "done" ? c.result : "";
+  }).join("\n");
+  const has = (text: string) => { const said: string[] = text.match(/[\p{L}\d][\p{L}\d-]*/gu) ?? []; return s.invoices.filter((v) => said.includes(v.number)); };
+  const changed = has(made), named = has(t.content);
+  // An answer that lists many is a list, not a request for each page.
+  return changed.length ? changed : named.length <= 2 ? named : [];
 };
 
 /**
@@ -182,7 +189,7 @@ export function Ask({ s, onState, seed, clearSeed, openDraft, openInvoice }: { s
                 <button className="btn small" onClick={() => downloadFile(d.id, d.name).catch(() => undefined)}>Download</button>
               </div>
             ))}
-            {invoicesIn(t.changes, s).map((v) => <InvoiceCard key={v.id} v={v} s={s} open={openInvoice} />)}
+            {invoicesIn(t, s).map((v) => <InvoiceCard key={v.id} v={v} s={s} open={openInvoice} />)}
             {t.changes && t.changes.length > 0 && <ChangeCards changes={t.changes} s={s} onState={onState} />}
             {t.drafts?.map((d, j) => (
               <div className="made change" key={j}>

@@ -551,6 +551,8 @@ const invoices = {
       if (invoiceTotals({ ...n, paid: 0 }).total <= 0) bad("The invoice adds up to nothing. Give at least one price.");
       return { invoice: n };
     },
+    // A new page you look at, that goes nowhere by itself and changes nothing you had: no need to wait for a tap first.
+    calm: () => true,
     preview: ({ invoice: n }) => { const t = invoiceTotals({ ...n, paid: 0 }); return `Make an invoice for ${n.clientName}${KIND_SAYS[n.kind] ? ` (${KIND_SAYS[n.kind]})` : ""}: ${n.items.map(lineSays).join(", ")}. ${usd(t.due)} due ${niceDay(n.dueDate)}. It is not sent.`; },
     touches: () => [{ table: "invoices" }],
     run: ({ invoice: n }) => {
