@@ -96,7 +96,7 @@ export async function buildInvoicePdf(v: Invoice, s: Settings = getSettings()): 
   y = Math.max(leftEnd, ry) + 26;
 
   // ---- the facts, in one row
-  const facts = [["Issued", longDate(v.issueDate)], ...(v.event ? [["For", v.event]] : []), ...(v.eventDate ? [[v.event ? "Event date" : "Date", longDate(v.eventDate)]] : []), ...(v.venue ? [["Venue", v.venue]] : [])] as [string, string][];
+  const facts = [["Issued", longDate(v.issueDate)], ...(v.event ? [["For", v.event]] : []), ...(v.eventDate ? [["Event date", longDate(v.eventDate)]] : []), ...(v.venue ? [["Venue", v.venue]] : [])] as [string, string][];
   if (facts.length) {
     let end = y;
     facts.forEach(([k, val], i) => { const ky = put(k, col(i), y, { size: 8.5, colour: MUTED, w: COL }); end = Math.max(end, put(val, col(i), ky + 1, { size: 9.5, w: i === facts.length - 1 ? R - col(i) : COL, gap: 1.5 })); });
