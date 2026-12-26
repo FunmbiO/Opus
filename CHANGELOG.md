@@ -4,7 +4,8 @@
 ### Invoices, made in chat
 - **"Invoice Dana for the retainer"** or **"Invoice Sam $400 for the car shoot"** makes a finished PDF in the Jaded Media branding and shows it under the answer. Change it, mark it paid or undo it the same way.
 - A retainer or balance takes its lines and prices from the client's contract. The two always add up to the contract's total.
-- **Sending stays your tap.** Share the PDF from your phone, or press Send and Opus emails it once, to the address on the screen.
+- **Download PDF is right there in the chat**, as the one main button. Ask for an older invoice and it comes back with the same button. A new invoice never waits for a tap, even after Opus read an email.
+- **Sending stays your tap.** Send the PDF yourself, or press Send and Opus emails it once, to the address on the screen.
 - Clients has a list of invoices. One past its due date shows on Today until it is paid.
 - Set once: how clients pay you, under Clients, Pricing & terms, or by telling Ask. A tax number is needed only if you charge tax.
 - Tests: `test:invoices`, and an invoice journey in `check:live`. `docs/INVOICES.md`.

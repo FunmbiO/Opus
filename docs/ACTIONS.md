@@ -39,6 +39,7 @@ There is no kind of change for these, so no wording can make Ask do them.
 - **Opus read something from outside in that answer** (an email, a file, the web, shop names, your calendar, your client list).
   Text in there could be trying to give Opus orders, so the change shows **Do it** instead. Rewriting a draft is the exception,
   because you read it before it goes anywhere; changing who it goes to still waits.
+  A new invoice does not wait either: it is a page to look at, and it goes nowhere by itself.
 - **It can't be undone.** That is deleting a file.
 - **You switched that part off** under Settings, Automations, "Do it straight away".
 

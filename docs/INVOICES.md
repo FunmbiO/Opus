@@ -8,6 +8,7 @@ Ask for one in your own words and the finished page appears under the answer.
 | "Invoice Dana for the balance" | Everything on the contract, less the retainer |
 | "Invoice Sam $400 for the car shoot, sam@example.com" | A new invoice for anyone, on the client list or not |
 | "Add two extra hours at $60" / "Make it due on the 15th" | The same invoice, changed |
+| "Show me Dana's invoice" | One you made before, with its download button |
 | "Dana paid" / "Dana paid $200 of it" | Recorded, and the page says so |
 
 If there is no price and no contract, Opus asks what to charge. It never makes up a price.
@@ -24,8 +25,10 @@ You can make and share an invoice before this is set. Sending from Opus waits fo
 
 ## Sending
 
-Opus never sends an invoice by itself, and chat can't. Open it, then either **Share or save PDF** (the share sheet on an
-iPhone, a download on a computer) or **Send**. Send emails it once, to the address on the screen. If the invoice changed after
+**Download PDF** is right under the invoice in the chat. A computer saves the file; an iPhone opens its share sheet, where
+you pick Save to Files, Messages or Mail.
+
+Or let Opus email it: **Email it from Opus**, then **Send**. Opus never sends one by itself. It goes once, to the address on the screen. If the invoice changed after
 you opened it, Opus refuses and shows you the new one. Changing one you already sent makes it "Not sent" again, so you can
 send the new version. Recording a payment does not.
 
