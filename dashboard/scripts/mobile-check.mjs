@@ -25,11 +25,12 @@ await page.waitForFunction(() => !document.querySelector(".opening")); // the op
 
 const primary = new Set(["Today", "Ask", "Money", "Clients"]);
 /** Every page, and every view inside it. */
-const tabs = ["Today", "Ask", "Clients", "Approvals", "Money", "Money/Spending", "Money/Plan", "Money/Pay", "Money/Subscriptions", "Settings", "Settings/Connections", "Settings/System", "Settings/Activity log"];
+const tabs = ["Today", "Ask", "Clients", "Clients/Invoice", "Approvals", "Money", "Money/Spending", "Money/Plan", "Money/Pay", "Money/Subscriptions", "Settings", "Settings/Connections", "Settings/System", "Settings/Activity log"];
 
 async function open(path) {
   const [name, view] = path.split("/");
-  if (view) await page.locator(".subnav button", { hasText: view }).click();
+  if (view === "Invoice") await page.locator(".inv-list .cl-row").first().click();
+  else if (view) await page.locator(".subnav button", { hasText: view }).click();
   else if (primary.has(name)) await page.locator(".tabbar button", { hasText: name }).first().click();
   else {
     await page.locator(".tabbar button", { hasText: "More" }).click();

@@ -125,6 +125,24 @@ try {
   await page.locator(".filebox .addrow input").first().fill("I shoot weddings on Saturdays"); await page.locator(".filebox .addrow button").first().click(); await page.locator(".filebox .brow", { hasText: "Saturdays" }).waitFor();
   ok("Ask: a note is saved");
 
+  // ---- Invoices: how clients pay, set once; then asked for in chat, seen there, sent and paid
+  await open("clients"); await page.locator("button", { hasText: "Pricing & terms" }).click();
+  await page.locator(".fld", { hasText: "Business name" }).locator("input").fill("Jaded Media");
+  await page.locator(".fld", { hasText: "How clients pay you" }).locator("textarea").fill("Interac e-transfer to pay@example.com");
+  await shot("invoice-settings");
+  await page.locator("button", { hasText: "Save pricing & terms" }).click(); await page.locator("button", { hasText: /^Saved$/ }).waitFor();
+  await open("ask"); await page.locator("form.composer textarea").first().fill("Invoice Chidi $400 for the highlight film"); await page.locator("form.composer button[type=submit], form.composer .send").first().click();
+  const sheet = page.locator(".msg.assistant").last().locator(".inv-page img"); await sheet.waitFor(); await page.waitForTimeout(600);
+  assert.equal(await sheet.evaluate((e) => (e as unknown as { naturalWidth: number }).naturalWidth > 1000), true, "the page itself is in the chat"); assert.match((await sheet.getAttribute("alt")) ?? "", /JM-\d{4}-001 for Chidi Eze: Highlight film\. \$400\.00 due/);
+  await shot("invoice-chat");
+  await page.locator(".inv-card button", { hasText: "Review and send" }).click(); await page.locator(".inv-view .inv-page img").waitFor(); await page.waitForTimeout(400); await shot("invoice-page");
+  assert.ok(await page.locator(".inv-actions button", { hasText: /Share or save PDF|Download PDF/ }).count());
+  await page.locator(".cl-send button", { hasText: "Send" }).click(); await page.locator("button", { hasText: "Yes, send it to chidi@example.com" }).click(); await page.locator(".cl-sent", { hasText: "Sent to chidi@example.com" }).waitFor();
+  await page.locator(".inv-actions button", { hasText: "Mark as paid" }).click(); await page.locator(".inv-lede", { hasText: "Paid" }).waitFor();
+  await page.reload(); await page.locator(".view").first().waitFor(); await open("clients"); await page.locator("button", { hasText: "Show 1 paid" }).click();
+  assert.match(await page.locator(".inv-list .cl-row").first().innerText(), /Chidi Eze[\s\S]*\$400\.00[\s\S]*Paid/); await shot("invoice-list");
+  ok("Invoices: asked for in chat, the finished page shows there, one Send, marked paid, kept after a reload");
+
   // ---- Ask: change something, see it on its page, and take it back
   const tell = async (t: string) => { await page.locator("form.composer textarea").first().fill(t); await page.locator("form.composer button[type=submit], form.composer .send").first().click(); await page.locator(".msg.assistant").last().locator(".made.change").first().waitFor(); };
   await open("ask"); await tell("Change my pay for today to double time");
