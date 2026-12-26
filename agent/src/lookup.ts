@@ -10,20 +10,21 @@ import { all } from "./db.js";
 import { recipientOf, waitingDrafts } from "./drafts.js";
 import { financeSummary } from "./finance.js";
 import { listFiles } from "./files.js";
+import { invoiceState, invoiceTotals, listInvoices } from "./invoices.js";
 import { listNotes, pausedKinds } from "./notes.js";
 import { getPrefs } from "./notifications.js";
 import { getOutlookSettings } from "./outlookdata.js";
 import { getPayConfig } from "./pay.js";
 import { JOBS, tierFor } from "./router.js";
-import { getWork } from "./work.js";
+import { getWork, localDate } from "./work.js";
 import { workSummary } from "./workstate.js";
 
 /** What is in Opus right now, for when a change needs a number, or you ask how something is set. Read only. */
 
-export const SECTIONS = ["hours", "budget", "reminders", "settings", "clients", "drafts", "files", "changes"] as const;
+export const SECTIONS = ["hours", "budget", "reminders", "settings", "clients", "invoices", "drafts", "files", "changes"] as const;
 export type Section = (typeof SECTIONS)[number];
 /** These hold names and subjects other people wrote, so reading them counts as reading something from outside. */
-export const OUTSIDE_SECTIONS: ReadonlySet<string> = new Set(["clients", "drafts", "files", "changes"]);
+export const OUTSIDE_SECTIONS: ReadonlySet<string> = new Set(["clients", "invoices", "drafts", "files", "changes"]);
 
 const lines = (title: string, rows: string[]) => `${title}:\n${rows.map((r) => `- ${r}`).join("\n") || "- none"}`;
 
@@ -50,11 +51,12 @@ const READ: Record<Section, () => string> = {
       `Look: ${themeChoice()?.theme ?? "set on each device"}.`,
       `Waits for a tap: ${Object.entries(getAuto()).filter(([, v]) => !v).map(([k]) => k).join(", ") || "nothing"}.`,
       lines("Packages", s.packages.map((x) => `${x.name}: ${usd(x.price)}${x.description ? ` (${x.description})` : ""}`)),
-      `Contracts: ${s.taxLabel} ${s.taxRate}%, deposit ${s.depositPct}%. Business: ${Object.entries(s.business).map(([k, v]) => `${k} ${v}`).join(", ")}.`,
+      `Contracts and invoices: ${s.taxLabel} ${s.taxRate}%${s.taxNumber ? `, number ${s.taxNumber}` : ""}, deposit ${s.depositPct}%, ${s.dueDays} days to pay. Clients pay by: ${s.howToPay || "not set yet"}. Business: ${Object.entries(s.business).map(([k, v]) => `${k} ${v}`).join(", ")}.`,
     ].join("\n");
   },
   clients: () => lines("Clients", all<{ id: number; name: string; email: string; outcome: string | null; phase: string | null; event_date: string | null; venue: string; service: string; deliver_by: string | null; contract: string | null }>("SELECT i.*, (SELECT status FROM contracts WHERE inquiry_id = i.id) AS contract FROM inquiries i ORDER BY id DESC LIMIT 40")
     .map((c) => `[#${c.id}] ${c.name || c.email}: ${c.outcome ?? "open"}${c.phase ? `, ${c.phase}` : ""}, event ${c.event_date ?? "unknown"}${c.venue ? ` at ${c.venue}` : ""}, package ${c.service || "none"}, contract ${c.contract ?? "none"}${c.deliver_by ? `, promised for ${c.deliver_by}` : ""}`)),
+  invoices: () => { const today = localDate(new Date(), getPrefs().tz); return lines("Invoices, newest first", listInvoices().slice(0, 40).map((v) => { const t = invoiceTotals(v); return `${v.number} ${v.clientName}: ${v.items.map((l) => `${l.label} ${l.qty} x ${usd(l.rate)}`).join(", ")}. Total ${usd(t.total)}, received ${usd(t.received)}, due ${usd(t.due)} on ${v.dueDate}. ${invoiceState(v, today)}`; })); },
   drafts: () => lines("Drafts waiting", waitingDrafts().filter((d) => d.status === "waiting").map((d) => `[#${d.id}] to ${recipientOf(d) || "nobody yet"}, "${d.subject}":\n${d.body.slice(0, 1500)}`)),
   files: () => lines("Files", listFiles(60).map((f) => `[#${f.id}] ${f.name}`)),
   changes: () => lines("Changes you can take back, newest first", all<{ id: string; preview: string }>("SELECT id, preview FROM approvals WHERE status = 'approved' AND undo IS NOT NULL AND payload IS NOT NULL ORDER BY decided_at DESC, rowid DESC LIMIT 15").map((a) => `[${a.id}] ${a.preview}`)),

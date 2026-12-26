@@ -7,6 +7,7 @@ import { shares, type buildFinance } from "./finance.js";
 import { getPrefs, hasOpenNotification, raise, resolveNotifications, type Tab } from "./notifications.js";
 import { dayDiff, fmt, fmt0, niceDate, plusDays, type OutlookResult } from "./outlook.js";
 import { fromAlert } from "./moneywatch.js";
+import { invoiceState, invoiceTotals, listInvoices } from "./invoices.js";
 
 /**
  * What deserves your attention, in one place. The Today page, the briefs, Ask and the notifications all read this list,
@@ -169,6 +170,11 @@ function calendarAndClients({ now, today, tz }: Ctx): Draft[] {
         detail: `${niceDate(date)}: ${other.slice(0, 2).map((e) => `${cleanForLog(e.title, 50)} at ${clock.format(new Date(e.start))}`).join(", ")}.`, why: "Their event date was checked against your calendar.", sources: ["Your clients", "Your calendar"], tab: "clients", ref: { type: "client", id: String(open[0]!.id) } });
     }
   }
+  for (const v of listInvoices()) if (invoiceState(v, today) === "overdue") {
+    const late = dayDiff(v.dueDate, today);
+    out.push({ id: `invoice:overdue:${v.id}:${v.dueDate}`, lane: "act", area: "clients", weight: late >= 14 ? 3 : 2, when: v.dueDate, title: `${cleanForLog(v.clientName, 40)} has not paid invoice ${v.number}`,
+      detail: `${usd(invoiceTotals(v).due)} was due ${niceDate(v.dueDate)}, ${late} day${late === 1 ? "" : "s"} ago.`, why: "The invoice was sent, its due date has passed, and no payment is recorded. If they did pay, say so in Ask.", sources: ["Your invoices"], tab: "clients", ref: v.inquiryId ? { type: "client", id: String(v.inquiryId) } : null });
+  }
   for (const c of clients) {
     const left = c.event_date ? dayDiff(today, c.event_date) : null;
     if (c.k === "draft" && c.outcome === null && left !== null && left >= 0 && left <= 45) out.push({ id: `contract:unsent:${c.id}`, lane: "act", area: "clients", weight: left <= 14 ? 3 : 2, when: c.event_date, title: `${who(c)}'s contract has not been sent`, detail: `Their event is ${inDays(left)}.`, why: "The contract is still a draft and the date is close.", sources: ["Your clients"], tab: "clients", ref: { type: "client", id: String(c.id) } });
@@ -308,7 +314,7 @@ export function restoreInsight(id: string) { run("UPDATE alerts SET dismissed = 
 /** At most this many insight buzzes a day. Urgent ones are not held back; the rest wait in the list. */
 export const DAILY_BUZZES = 3;
 /** Kinds nobody else tells you about. Drafts, approvals, the outlook, prices and sign-ins already have their own alerts. */
-const TELL = /^(clash|client-clash|account-short|resumed|twice|same|promise|deliver|contract:unsent):?/;
+const TELL = /^(clash|client-clash|account-short|resumed|twice|same|promise|deliver|contract:unsent|invoice:overdue):?/;
 
 /**
  * Runs in the background after each check. Remembers what was seen, marks what went away as resolved, and sends the few

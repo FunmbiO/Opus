@@ -254,7 +254,7 @@ export const TOOL_DEFS: Record<string, Tool> = {
   },
   make_change: {
     name: "make_change",
-    description: `Change something inside Opus for the user. This is how you do what they ask: their pay and hours, budget, bills, goals, purchases, reminders, rules, notes, calendar, clients, contracts, drafts and settings. Call it once per change, several times if they asked for several. It checks the details, does the change, and says DONE, or says it is waiting for a tap. If it says something is missing or unclear, fix it and call again, or ask the user one short question. Things can be named the way the user names them ("Groceries", "Dana"), so there is usually no need to look anything up first; [#numbers] also work.
+    description: `Change something inside Opus for the user. This is how you do what they ask: their pay and hours, budget, bills, goals, purchases, reminders, rules, notes, calendar, clients, contracts, invoices, drafts and settings. Call it once per change, several times if they asked for several. It checks the details, does the change, and says DONE, or says it is waiting for a tap. If it says something is missing or unclear, fix it and call again, or ask the user one short question. Things can be named the way the user names them ("Groceries", "Dana"), so there is usually no need to look anything up first; [#numbers] also work.
 Days are YYYY-MM-DD, or "today", "yesterday", "tomorrow". Moments (at, start, end) are ISO with a time zone offset. Money is a plain number. Only send the details that change.
 The kinds, and the details each takes (? means optional):
 ${kindsGuide()}`,
@@ -275,7 +275,7 @@ ${kindsGuide()}`,
   },
   look_up: {
     name: "look_up",
-    description: "Read what is in Opus now, with the [#numbers]: hours (shifts, day rates, pay settings), budget (lines, goals, bills, accounts), reminders (also rules and notes), settings (alerts, briefs, models, look, packages, contract defaults), clients, drafts, files, changes (what can be undone). Use it when the user asks how something is set, or a change needs a value you do not have. Reading clients, drafts, files or changes makes later changes in this answer wait for a tap, so make the change first when a name is enough.",
+    description: "Read what is in Opus now, with the [#numbers]: hours (shifts, day rates, pay settings), budget (lines, goals, bills, accounts), reminders (also rules and notes), settings (alerts, briefs, models, look, packages, contract and invoice defaults), clients, invoices, drafts, files, changes (what can be undone). Use it when the user asks how something is set, or a change needs a value you do not have. Reading clients, invoices, drafts, files or changes makes later changes in this answer wait for a tap, so make the change first when a name is enough.",
     input_schema: { type: "object", properties: { what: { type: "string", enum: [...SECTIONS] } }, required: ["what"] },
   },
   propose_action: {

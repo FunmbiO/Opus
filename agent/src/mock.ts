@@ -255,6 +255,11 @@ export function mockLLM(): LLM {
           if (turn === 0) return done([toolUse("make_change", { kind: "pay_day", details: { date: /yesterday/i.test(msg) ? "yesterday" : "today", multiplier: pay === "double time" ? 2 : pay === "normal pay" ? 1 : 1.5 }, reason: "You asked" })]);
           return done([text(/DONE/.test(JSON.stringify(req.messages.at(-1)?.content ?? "")) ? `Done. That day now pays ${pay === "normal pay" ? "your usual rate" : pay}.` : "That needs one tap from you, under this message.")], "end_turn");
         }
+        const bill = /^invoice (.+?) \$?([\d.]+) for (.+)$/i.exec(msg.trim());
+        if (bill) {
+          if (turn === 0) return done([toolUse("make_change", { kind: "invoice_add", details: { client: bill[1], items: [{ label: bill[3]![0]!.toUpperCase() + bill[3]!.slice(1), rate: Number(bill[2]) }] }, reason: "You asked" })]);
+          return done([text(/DONE/.test(JSON.stringify(req.messages.at(-1)?.content ?? "")) ? `Done. The invoice for ${bill[1]} is ready below.` : "That did not work.")], "end_turn");
+        }
         const look = /(light|dark) mode/i.exec(msg)?.[1]?.toLowerCase();
         if (look) {
           if (turn === 0) return done([toolUse("make_change", { kind: "appearance", details: { theme: look }, reason: "You asked" })]);

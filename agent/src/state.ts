@@ -17,6 +17,7 @@ import { calendarStatus } from "./calendar.js";
 import { captureSet, lastCapture } from "./capture.js";
 import { profile } from "./seedfile.js";
 import { budgetLevel, monthSpend } from "./cost.js";
+import { invoiceCover, invoiceProblems, invoiceState, invoiceTotals, listInvoices } from "./invoices.js";
 import { contractTotals, getSettings, problems, rowToContract } from "./contracts.js";
 import { CATEGORIES, all, dbVersion, get, type Category } from "./db.js";
 import { buildWork } from "./workstate.js";
@@ -30,6 +31,7 @@ import { backupStatus } from "./backups.js";
 import { securityInfo } from "./auth.js";
 import { keyMode } from "./crypto.js";
 import { getPrefs, listNotifications, unreadCount } from "./notifications.js";
+import { localDate } from "./work.js";
 import { deviceCount } from "./push.js";
 import { shopRules } from "./moneyalerts.js";
 
@@ -70,6 +72,14 @@ function buildClients() {
     };
   });
 }
+
+const buildInvoices = (now: Date) => {
+  const settings = getSettings(), today = localDate(now, getPrefs().tz);
+  return listInvoices().map((v) => ({
+    id: v.id, number: v.number, kind: v.kind, clientId: v.inquiryId, clientName: v.clientName, clientEmail: v.clientEmail, issueDate: v.issueDate, dueDate: v.dueDate, paidAt: v.paidAt, sentAt: v.sentAt, sentTo: v.sentTo, updatedAt: v.updatedAt,
+    items: v.items.map((l) => l.label), totals: invoiceTotals(v), state: invoiceState(v, today), sent: v.status === "sent", cover: invoiceCover(v, settings), problems: v.status === "sent" ? [] : invoiceProblems(v, settings),
+  }));
+};
 
 /** An extra that may be missing: a failure here must not take the page down. */
 function optional<T>(what: string, make: () => T): T | null { try { return make(); } catch (e) { console.warn(`[${what}]`, e instanceof Error ? e.message : e); return null; } }
@@ -134,6 +144,7 @@ export function buildState() {
     theme: themeChoice(),
     integrations: { google: googleStatus() },
     clients: buildClients(),
+    invoices: buildInvoices(now),
     finance,
     money,
     work: buildWork(now),
