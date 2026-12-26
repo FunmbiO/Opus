@@ -17,7 +17,8 @@ import { financeSummary, financeWhatIf } from "./finance.js";
 import { spendingSummary } from "./spending.js";
 import { workSummary } from "./workstate.js";
 import { agendaText } from "./calendar.js";
-import { ACTION_KINDS, ActionError, performUndoable, prepare } from "./actions.js";
+import { ACTION_KINDS, ActionError, isCalm, isFinal, kindsGuide, performUndoable, prepare, revertApproval } from "./actions.js";
+import { lastChange, lookUp, OUTSIDE_SECTIONS, SECTIONS, type Section } from "./lookup.js";
 import { isAuto } from "./autoapply.js";
 import { addNote, updateNote } from "./notes.js";
 
@@ -250,9 +251,12 @@ export const TOOL_DEFS: Record<string, Tool> = {
       required: ["inquiry_id", "package_id"],
     },
   },
-  propose_change: {
-    name: "propose_change",
-    description: "Ask the user to approve a change Opus can make for them: set a reminder, move money between two budget lines, change or add a budget line, add an event to the user's Google Calendar, or make a standing rule (whenever X, tell me Y). This does NOT do it. It puts it in the approval queue showing exactly what will happen, and only the user's tap makes it happen. Never tell the user it is done. Details by kind: reminder {text, at}; budget_move {fromId, toId, amount} (monthly dollars, ids from finance_summary); budget_set {id, amount}; budget_add {kind: expense|saving|income, name, amount}; calendar_event {title, start, end?, location?, notes?}; automation {name, trigger, action} where trigger is one of {type:\"time\", every:\"day\"|\"week\"|\"month\", at:\"HH:MM\", day? (0-6 from Sunday, or 1-31)}, {type:\"payday\"}, {type:\"charge\", shop?, over?}, {type:\"balance\", below}, {type:\"mail\", from?, subject?}, {type:\"event\", title, hoursBefore} and action is {type:\"notify\", text} or {type:\"brief\", kind: morning|evening|weekly|monthly}. A rule can do nothing else; if the user wants more, say so. Dates are ISO with a time zone offset.",
+  make_change: {
+    name: "make_change",
+    description: `Change something inside Opus for the user. This is how you do what they ask: their pay and hours, budget, bills, goals, purchases, reminders, rules, notes, calendar, clients, contracts, drafts and settings. Call it once per change, several times if they asked for several. It checks the details, does the change, and says DONE, or says it is waiting for a tap. If it says something is missing or unclear, fix it and call again, or ask the user one short question. Things can be named the way the user names them ("Groceries", "Dana"), so there is usually no need to look anything up first; [#numbers] also work.
+Days are YYYY-MM-DD, or "today", "yesterday", "tomorrow". Moments (at, start, end) are ISO with a time zone offset. Money is a plain number. Only send the details that change.
+The kinds, and the details each takes (? means optional):
+${kindsGuide()}`,
     input_schema: {
       type: "object",
       properties: {
@@ -260,8 +264,18 @@ export const TOOL_DEFS: Record<string, Tool> = {
         details: { type: "object", description: "The details for that kind." },
         reason: { type: "string", description: "One short sentence on why, for the user." },
       },
-      required: ["kind", "details", "reason"],
+      required: ["kind", "details"],
     },
+  },
+  undo_change: {
+    name: "undo_change",
+    description: "Take back a change you made: the latest one (\"undo that\"), or the one with this id from look_up changes. It refuses if the user has changed the same thing since.",
+    input_schema: { type: "object", properties: { id: { type: "string" } } },
+  },
+  look_up: {
+    name: "look_up",
+    description: "Read what is in Opus now, with the [#numbers]: hours (shifts, day rates, pay settings), budget (lines, goals, bills, accounts), reminders (also rules and notes), settings (alerts, briefs, models, look, packages, contract defaults), clients, drafts, files, changes (what can be undone). Use it when the user asks how something is set, or a change needs a value you do not have. Reading clients, drafts, files or changes makes later changes in this answer wait for a tap, so make the change first when a name is enough.",
+    input_schema: { type: "object", properties: { what: { type: "string", enum: [...SECTIONS] } }, required: ["what"] },
   },
   propose_action: {
     name: "propose_action",
@@ -606,9 +620,12 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
       `INSERT INTO subscriptions (id, name, plan, billing, amount, cycle, monthly_equivalent, next_charge, last_seen, status, verdict, reason, source, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'agent', ?)
        ON CONFLICT(id) DO UPDATE SET
-         plan = excluded.plan, billing = excluded.billing, amount = excluded.amount, cycle = excluded.cycle,
-         monthly_equivalent = excluded.monthly_equivalent, next_charge = excluded.next_charge,
-         last_seen = excluded.last_seen, status = excluded.status, updated_at = excluded.updated_at,
+         plan = excluded.plan, billing = excluded.billing, next_charge = excluded.next_charge,
+         amount = CASE WHEN subscriptions.fixed THEN subscriptions.amount ELSE excluded.amount END,
+         cycle = CASE WHEN subscriptions.fixed THEN subscriptions.cycle ELSE excluded.cycle END,
+         monthly_equivalent = CASE WHEN subscriptions.fixed THEN subscriptions.monthly_equivalent ELSE excluded.monthly_equivalent END,
+         status = CASE WHEN subscriptions.fixed THEN subscriptions.status ELSE excluded.status END,
+         last_seen = excluded.last_seen, updated_at = excluded.updated_at,
          verdict = CASE WHEN subscriptions.source = 'user' THEN subscriptions.verdict ELSE excluded.verdict END,
          reason  = CASE WHEN subscriptions.source = 'user' THEN subscriptions.reason  ELSE excluded.reason  END`,
       id, name, str(input.plan, 120), str(input.billing) || "unknown", amount, cycle, toMonthly(amount, cycle),
@@ -619,32 +636,53 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => Promise<ToolO
     return { output: `Saved as ${id}.` };
   },
 
-  async propose_change(ctx, input) {
-    // Only the chat the user types in can ask for changes, never a background job reading email or files.
-    if (ctx.job !== "ask" && ctx.job !== "capture") return { output: "Changes can only be proposed from a conversation with the user.", isError: true };
+  async make_change(ctx, input) {
+    // Only the chat the user types in can change anything, never a background job reading email or files.
+    if (ctx.job !== "ask" && ctx.job !== "capture") return { output: "Changes can only be made from a conversation with the user.", isError: true };
+    const refuse = (e: unknown, lead = ""): ToolOutput => {
+      if (!(e instanceof ActionError)) throw e;
+      if (e.outside && ctx.state) ctx.state.tainted = true; // the message lists names other people wrote
+      return { output: `${lead}${e.message}`, isError: true };
+    };
     let p;
-    try { p = prepare(str(input.kind), input.details); }
-    catch (e) { if (e instanceof ActionError) return { output: e.message, isError: true }; throw e; }
-    const payload = JSON.stringify(p.payload);
-    if (get("SELECT id FROM approvals WHERE status = 'pending' AND kind = ? AND payload = ?", p.kind, payload)) return { output: "That is already waiting in the approval queue." };
-    if ((get<{ n: number }>("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND payload IS NOT NULL")?.n ?? 0) >= 15) return { output: "There are already 15 changes waiting for the user. Ask them to go through those first.", isError: true };
-    const id = approvalId();
+    try { p = prepare(str(input.kind), input.details); } catch (e) { return refuse(e); }
+    const payload = JSON.stringify(p.payload), id = approvalId();
     // You asked for it in your own words, and Opus has read nothing from outside during this answer: do it now. Otherwise it waits for your tap.
     const wanted = isAuto(p.kind);
-    if (wanted && !ctx.state?.tainted) {
+    if (wanted && (!ctx.state?.tainted || isCalm(p))) {
       let done;
-      try { done = await performUndoable(p.kind, payload); }
-      catch (e) { if (e instanceof ActionError) return { output: `Not done: ${e.message}`, isError: true }; throw e; }
+      try { done = await performUndoable(p.kind, payload); } catch (e) { return refuse(e, "Not done: "); }
       run("INSERT INTO approvals (id, kind, title, reason, subscription_id, status, result, created_at, decided_at, payload, preview, undo, auto) VALUES (?, ?, ?, ?, NULL, 'approved', ?, ?, ?, ?, ?, ?, 1)",
         id, p.kind, p.preview.slice(0, 160), str(input.reason, 300), done.result, nowIso(), nowIso(), payload, p.preview, done.undo);
-      logActivity({ kind: "tool", job: ctx.job, tool: "propose_change", summary: `Done straight away: ${p.preview}` });
-      return { output: `DONE. ${done.result} It has been done already and the user can undo it. Say that it is done, not that it is waiting.` };
+      logActivity({ kind: "tool", job: ctx.job, tool: "make_change", summary: `Done straight away: ${p.preview}` });
+      return { output: `DONE. ${done.result}${done.undo ? " The user can undo it." : ""} Say that it is done, not that it is waiting.` };
     }
+    if (get("SELECT id FROM approvals WHERE status = 'pending' AND kind = ? AND payload = ?", p.kind, payload)) return { output: "That is already waiting in the approval queue. The user taps Approve." };
+    if ((get<{ n: number }>("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND payload IS NOT NULL")?.n ?? 0) >= 15) return { output: "There are already 15 changes waiting for the user. Ask them to go through those first.", isError: true };
     run("INSERT INTO approvals (id, kind, title, reason, subscription_id, status, created_at, payload, preview) VALUES (?, ?, ?, ?, NULL, 'pending', ?, ?, ?)",
       id, p.kind, p.preview.slice(0, 160), str(input.reason, 300), nowIso(), payload, p.preview);
-    logActivity({ kind: "tool", job: ctx.job, tool: "propose_change", summary: `Added to your approval queue: ${p.preview}` });
+    logActivity({ kind: "tool", job: ctx.job, tool: "make_change", summary: `Added to your approval queue: ${p.preview}` });
     await notify(`Needs your decision: ${p.preview}`, { kind: "approval", tab: "approvals" });
-    return { output: `Waiting in the user's approval queue: ${p.preview} It has NOT been done. Tell the user it needs their approval${wanted ? " (it would have been done straight away, but you read outside content in this answer, so it waits as a precaution)" : ""}.` };
+    const why = isFinal(p.kind) ? " (it can't be undone, so it always waits)" : wanted ? " (it would have been done straight away, but you read outside content in this answer, so it waits as a precaution)" : "";
+    return { output: `Waiting in the user's approval queue: ${p.preview} It has NOT been done. Tell the user it needs one tap from them${why}. The Approve button is right under your answer.` };
+  },
+
+  async undo_change(ctx, input) {
+    if (ctx.job !== "ask" && ctx.job !== "capture") return { output: "Changes can only be taken back from a conversation with the user.", isError: true };
+    if (ctx.state?.tainted) return { output: "Not undone. You read outside content in this answer, so the user takes it back themselves: Undo is next to the change under Approvals.", isError: true };
+    const want = str(input.id, 80), last = want ? get<{ id: string; preview: string }>("SELECT id, preview FROM approvals WHERE id = ? AND payload IS NOT NULL", want) : lastChange();
+    if (!last) return { output: want ? "There is no change with that id." : "There is nothing to undo.", isError: true };
+    const r = await revertApproval(last.id);
+    if (r.ok) logActivity({ kind: "tool", job: ctx.job, tool: "undo_change", summary: `Took back: ${last.preview}` });
+    return { output: r.ok ? `DONE. Took back: ${last.preview} ${r.message}` : `${r.message} (${last.preview})`, isError: !r.ok };
+  },
+
+  async look_up(ctx, input) {
+    const what = str(input.what, 20);
+    if (!(SECTIONS as readonly string[]).includes(what)) return { output: `Pick one of: ${SECTIONS.join(", ")}.`, isError: true };
+    if (ctx.state && OUTSIDE_SECTIONS.has(what)) ctx.state.tainted = true;
+    logActivity({ kind: "tool", job: ctx.job, tool: "look_up", summary: `Looked at your ${what}` });
+    return { output: lookUp(what as Section) };
   },
 
   async propose_action(ctx, input) {

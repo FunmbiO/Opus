@@ -181,7 +181,7 @@ const hours = {
 interface Line { id: number; kind: string; name: string; amount: number }
 interface Goal { id: number; name: string; target: number; saved: number; due: string | null }
 interface Bill { id: string; name: string; amount: number | null; cycle: string; next_charge: string | null; status: string; verdict: string; source: string }
-export const lineOf = (want: unknown): Line => pick(all<Line>("SELECT id, kind, name, amount FROM budget_lines ORDER BY id"), want, { what: "budget line", id: (l) => l.id, label: (l) => l.name });
+export const lineOf = (want: unknown): Line => pick(all<Line>("SELECT id, kind, name, amount FROM budget_lines ORDER BY id"), want, { what: "budget line", id: (l) => l.id, label: (l) => l.name, missing: `That budget line does not exist.${all("SELECT id FROM budget_lines LIMIT 1").length ? ` You have: ${all<Line>("SELECT name FROM budget_lines ORDER BY id LIMIT 30").map((l) => l.name).join("; ")}.` : ""}` });
 const goalOf = (i: In): Goal => pick(all<Goal>("SELECT id, name, target, saved, due FROM goals ORDER BY id"), i.id ?? i.goal, { what: "goal", id: (g) => g.id, label: (g) => g.name });
 const billOf = (i: In): Bill => pick(all<Bill>("SELECT * FROM subscriptions ORDER BY name"), i.id ?? i.bill, { what: "bill or subscription", id: (b) => b.id, label: (b) => b.name });
 const accountOf = (want: unknown) => pick(listAccounts(), want, { what: "account", id: (a) => a.id, label: (a) => a.label, also: (a) => `${a.name} ${a.institution} ${a.kind === "chequing" ? "checking" : ""}` });

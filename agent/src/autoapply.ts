@@ -1,28 +1,40 @@
 import { kvGet, kvSet, logActivity } from "./db.js";
-import { ACTION_KINDS, type ActionKind } from "./actions.js";
+import { GROUPS, groupOf, isFinal, type ActionKind, type Group } from "./actions.js";
 
 /**
- * Which changes Opus does straight away when you ask for them in your own words, and which wait for your tap.
- * Straight away only applies when Opus has not read anything from outside during that answer (an email, a file, a web
- * page, your card shop names or calendar titles), because those can carry text that tries to give Opus orders.
- * Anything it did can be taken back with Undo.
+ * When you ask Opus for a change in your own words, it does it. You can tell it to wait for your tap instead, one part of
+ * Opus at a time. Two things always wait: a change that can't be taken back, and any change asked for in an answer where
+ * Opus read something from outside first (an email, a file, a web page), because those can carry text that tries to give
+ * Opus orders. Anything it did can be taken back with Undo.
  */
 
-export type AutoApply = Record<ActionKind, boolean>;
-export const AUTO_DEFAULT: AutoApply = { reminder: true, calendar_event: true, budget_move: false, budget_set: false, budget_add: false, automation: false };
+export type AutoApply = Record<Group, boolean>;
+export const AUTO_DEFAULT: AutoApply = { hours: true, budget: true, reminders: true, calendar: true, clients: true, settings: true };
+const KEY = "straight_away";
 
-export function normaliseAuto(raw: unknown): AutoApply {
+export function normaliseAuto(raw: unknown, base: AutoApply = AUTO_DEFAULT): AutoApply {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const out = { ...AUTO_DEFAULT };
-  for (const k of ACTION_KINDS) if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
+  const out = { ...base };
+  for (const g of GROUPS) if (typeof r[g] === "boolean") out[g] = r[g] as boolean;
   return out;
 }
-export function getAuto(): AutoApply { try { return normaliseAuto(JSON.parse(kvGet("auto_apply") ?? "{}")); } catch { return { ...AUTO_DEFAULT }; } }
-export const isAuto = (kind: ActionKind) => getAuto()[kind];
+/** Settings from before there were groups. Reminders and calendar were on unless you switched them off, so only that choice of yours is kept. */
+function before(): AutoApply {
+  try {
+    const o = JSON.parse(kvGet("auto_apply") ?? "{}") as Record<string, unknown> | null;
+    return { ...AUTO_DEFAULT, ...(o?.reminder === false ? { reminders: false } : {}), ...(o?.calendar_event === false ? { calendar: false } : {}) };
+  } catch { return { ...AUTO_DEFAULT }; }
+}
+export function getAuto(): AutoApply {
+  const saved = kvGet(KEY);
+  if (!saved) return before();
+  try { return normaliseAuto(JSON.parse(saved)); } catch { return { ...AUTO_DEFAULT }; }
+}
+export const isAuto = (kind: ActionKind) => !isFinal(kind) && getAuto()[groupOf(kind)];
 export function setAuto(raw: unknown): AutoApply {
-  const next = normaliseAuto(raw);
-  kvSet("auto_apply", JSON.stringify(next));
-  const on = ACTION_KINDS.filter((k) => next[k]);
-  logActivity({ kind: "system", job: "approvals", summary: `You changed what Opus does straight away: ${on.length ? on.join(", ") : "nothing, everything waits for your tap"}` });
+  const next = normaliseAuto(raw, getAuto());
+  kvSet(KEY, JSON.stringify(next));
+  const wait = GROUPS.filter((g) => !next[g]);
+  logActivity({ kind: "system", job: "approvals", summary: `You changed what Opus does straight away: ${wait.length ? `${wait.join(", ")} wait for your tap` : "everything you ask for"}` });
   return next;
 }

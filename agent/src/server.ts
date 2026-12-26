@@ -7,12 +7,12 @@ import { gzipSync } from "node:zlib";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { config } from "./config.js";
-import { get, logActivity, nowIso, run } from "./db.js";
+import { all, get, logActivity, nowIso, run } from "./db.js";
 import { getContract, saveSettings, updateContract, buildPdf, createContract } from "./contracts.js";
 import { decideApproval, revertApproval, runAsk, runTriage, runWebInquiry, undoApproval, type Deps } from "./jobs.js";
 import { sendContract, sendDraft, SendRefused } from "./send.js";
 import { cancelSend, DraftError, dismissDraft, editDraft, getDraft, queueSend, recipientOf, releaseStuckSends, SEND_DELAY_MS } from "./drafts.js";
-import { checkDraft, draftExists, mailboxAddress, pushDraft } from "./gmailsync.js";
+import { checkDraft, checkWaiting, draftExists, mailboxAddress, pushDraft } from "./gmailsync.js";
 import { forget as forgetSender } from "./senders.js";
 import { unlockAttachment, UnlockError } from "./unlock.js";
 import { reportIfAuthError } from "./reminders.js";
@@ -24,9 +24,10 @@ import { captureAllowed, CaptureError, handleCapture, newCaptureKey } from "./ca
 import { clearFeed, refreshCalendar, setFeed } from "./calendar.js";
 import { isBriefKind, makeNow, setBriefPrefs } from "./brief.js";
 import { setAuto } from "./autoapply.js";
+import { runners } from "./changes.js";
 import { RouterError, setTier } from "./router.js";
 import { UnsafeUrl } from "./netsafe.js";
-import { addShift, confirmShift, newTrackerToken, onPhoneMessage, rejectShift, setWork, trackerAllowed, WorkError } from "./work.js";
+import { addShift, checkPayDay, setPayDay, confirmShift, newTrackerToken, onPhoneMessage, rejectShift, setWork, trackerAllowed, WorkError } from "./work.js";
 import { clearStubPassword, setStubPassword } from "./paystubs.js";
 import { watchWork } from "./workcheck.js";
 import { cancelReminder } from "./actions.js";
@@ -152,7 +153,28 @@ function noteMiss(ip: string) {
 
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "DELETE"]);
 
+/** A draft changed through chat is changed in Opus. This brings its copy in Gmail up to date too, as saving it on the page does. */
+function freshenDrafts(approvals: string[]) {
+  const ids = new Set<number>();
+  for (const id of approvals) {
+    const a = get<{ payload: string }>("SELECT payload FROM approvals WHERE id = ? AND kind = 'draft_edit' AND status IN ('approved', 'undone')", id);
+    const draft = a ? Number((JSON.parse(a.payload) as { id?: unknown }).id) : 0;
+    if (draft && get("SELECT id FROM drafts WHERE id = ? AND status = 'waiting'", draft)) ids.add(draft);
+  }
+  for (const id of ids) void pushDraft(id, true).catch((e) => console.warn("[drafts] Gmail copy not updated:", e instanceof DraftError ? e.message : "Gmail did not answer"));
+}
+
 export function startServer(deps: Deps) {
+  // Jobs you can ask for by name in chat ("check my mail now").
+  const mail = config.mock ? null : deps.mailbox;
+  Object.assign(runners, {
+    mail: async () => { await runTriage(deps); await checkWaiting(); },
+    paystubs: () => watchWork(mail, deps.llm, { force: true }),
+    bank: () => syncAll(deps.llm),
+    calendar: refreshCalendar,
+    backup: async () => backupNow("you asked"),
+    ...Object.fromEntries((["morning", "evening", "weekly", "monthly"] as const).map((k) => [k, () => makeNow(k, mail)])),
+  });
   const limiter = new RateLimiter();
   const aiGate = new Gate(2); // at most two calls to the model at once
   const server = createServer(async (req, res) => {
@@ -242,6 +264,7 @@ export function startServer(deps: Deps) {
         const revert = /^\/api\/approvals\/([^/]+)\/revert$/.exec(path);
         if (req.method === "POST" && revert) {
           const r = await revertApproval(revert[1]!);
+          if (r.ok) freshenDrafts([revert[1]!]);
           return json(res, r.ok ? 200 : 400, r.ok ? buildState() : { error: r.message });
         }
         if (req.method === "PUT" && path === "/api/router") {
@@ -286,6 +309,7 @@ export function startServer(deps: Deps) {
           const [, kind, id, action] = m as unknown as [string, string, string, string];
           if (kind === "approvals" && (action === "approve" || action === "dismiss")) {
             await decideApproval(deps, id, action);
+            freshenDrafts([id]);
           } else if (kind === "subscriptions" && action === "keep") {
             run("UPDATE subscriptions SET verdict = 'keep', source = 'user', updated_at = ? WHERE id = ?", nowIso(), id);
             const s = get<{ name: string }>("SELECT name FROM subscriptions WHERE id = ?", id);
@@ -317,7 +341,8 @@ export function startServer(deps: Deps) {
           const history = (Array.isArray(body.history) ? body.history : [])
             .filter((h): h is { role: "user" | "assistant"; content: string } => !!h && (h.role === "user" || h.role === "assistant") && typeof h.content === "string")
             .map((h) => ({ role: h.role, content: h.content.slice(0, 3000) }));
-          const result = await runAsk(deps, message, history);
+          const from = nowIso(), result = await runAsk(deps, message, history);
+          freshenDrafts(all<{ id: string }>("SELECT id FROM approvals WHERE kind = 'draft_edit' AND decided_at >= ?", from).map((x) => x.id));
           return json(res, 200, { ...result, state: buildState() });
         }
 
@@ -533,6 +558,7 @@ export function startServer(deps: Deps) {
         // ---- Hours at work and your paystubs ----
         try {
           if (req.method === "POST" && path === "/api/work/settings") { setWork(await body()); return json(res, 200, buildState()); }
+          if (req.method === "POST" && path === "/api/work/pay-day") { const b = await body(); setPayDay(String(b.date ?? ""), checkPayDay(b)); return json(res, 200, buildState()); }
           if (req.method === "POST" && path === "/api/work/tracker-key") { const key = newTrackerToken(); return json(res, 200, { ...buildState(), trackerKey: key }); }
           if (req.method === "POST" && path === "/api/work/shifts") { addShift(await body()); return json(res, 200, buildState()); }
           if (req.method === "POST" && (c = /^\/api\/work\/shifts\/(\d+)\/confirm$/.exec(path))) { confirmShift(Number(c[1]), await body()); return json(res, 200, buildState()); }

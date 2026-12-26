@@ -3,8 +3,8 @@ import { googleOk } from "./reminders.js";
 import { config } from "./config.js";
 
 /**
- * Puts events straight into your Google Calendar. It can create an event, and take back one it created itself.
- * It never edits or deletes anything you made: the delete path checks that the event carries Opus's own marker first.
+ * Puts events straight into your Google Calendar. It can create an event, and change or take back one it created itself.
+ * It never edits or deletes anything you made: both paths check that the event carries Opus's own marker first.
  * Needs the calendar.events permission, which the sign-in (`npm run auth`) asks for.
  */
 
@@ -17,6 +17,8 @@ export interface NewEvent { title: string; start: string; end: string; location:
 /** The few calls this file needs, so tests can stand in for Google. */
 export interface CalendarApi {
   insert(ev: NewEvent): Promise<{ id: string; link: string }>;
+  /** Changes an event Opus made. False when it is gone or is not one of Opus's. */
+  changeOurs(id: string, ev: NewEvent): Promise<boolean>;
   /** Returns false when the event is gone or is not one Opus made. */
   removeOurs(id: string): Promise<boolean>;
 }
@@ -39,32 +41,33 @@ function realApi(): CalendarApi {
     if (code === 403 || code === 401 || /insufficient|scope|invalid_grant/i.test(msg)) throw new CalendarUnavailable("Google has not allowed Opus to use your calendar yet.", "needs-reauth");
     throw e;
   };
+  const body = (ev: NewEvent) => ({
+    summary: ev.title, location: ev.location, description: ev.notes,
+    start: { dateTime: ev.start, timeZone: ev.tz }, end: { dateTime: ev.end, timeZone: ev.tz },
+    extendedProperties: { private: MARK },
+  });
+  /** Runs only on an event that carries Opus's marker and is still there. */
+  const ifOurs = async (id: string, then: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      const got = await cal.events.get({ calendarId: "primary", eventId: id });
+      if (got.data.extendedProperties?.private?.opus !== "1" || got.data.status === "cancelled") return false;
+      await then();
+      return true;
+    } catch (e) {
+      const code = (e as { code?: number })?.code;
+      if (code === 404 || code === 410) return false;
+      return wrap(e);
+    }
+  };
   return {
     async insert(ev) {
       try {
-        const r = await cal.events.insert({
-          calendarId: "primary",
-          requestBody: {
-            summary: ev.title, location: ev.location || undefined, description: ev.notes || undefined,
-            start: { dateTime: ev.start, timeZone: ev.tz }, end: { dateTime: ev.end, timeZone: ev.tz },
-            extendedProperties: { private: MARK },
-          },
-        });
+        const r = await cal.events.insert({ calendarId: "primary", requestBody: body(ev) });
         return { id: r.data.id ?? "", link: r.data.htmlLink ?? "" };
       } catch (e) { return wrap(e); }
     },
-    async removeOurs(id) {
-      try {
-        const got = await cal.events.get({ calendarId: "primary", eventId: id });
-        if (got.data.extendedProperties?.private?.opus !== "1" || got.data.status === "cancelled") return false;
-        await cal.events.delete({ calendarId: "primary", eventId: id });
-        return true;
-      } catch (e) {
-        const code = (e as { code?: number })?.code;
-        if (code === 404 || code === 410) return false;
-        return wrap(e);
-      }
-    },
+    changeOurs: (id, ev) => ifOurs(id, () => cal.events.patch({ calendarId: "primary", eventId: id, requestBody: body(ev) })),
+    removeOurs: (id) => ifOurs(id, () => cal.events.delete({ calendarId: "primary", eventId: id })),
   };
 }
 

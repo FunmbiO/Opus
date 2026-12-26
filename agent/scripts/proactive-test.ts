@@ -296,7 +296,7 @@ const mailboxWith = (lastFrom: Record<string, string>): Mailbox => ({
   const mailbox = {} as Mailbox;
 
   // 1. a dictated reminder is set at once
-  let r = await cap.handleCapture({ mailbox, llm: mk((t) => (t === 1 ? use("propose_change", { kind: "reminder", details: { text: "Call the dentist", at: when }, reason: "you said so" }, t) : { content: [{ type: "text", text: "Reminder set." }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } })) }, { text: "remind me to call the dentist" });
+  let r = await cap.handleCapture({ mailbox, llm: mk((t) => (t === 1 ? use("make_change", { kind: "reminder", details: { text: "Call the dentist", at: when }, reason: "you said so" }, t) : { content: [{ type: "text", text: "Reminder set." }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } })) }, { text: "remind me to call the dentist" });
   assert.equal(r.reply, "Reminder set.");
   assert.equal(all("SELECT id FROM reminders WHERE status = 'waiting'").length, 1, "set straight away");
   assert.equal(all("SELECT id FROM approvals WHERE status = 'pending'").length, 0);
@@ -306,7 +306,7 @@ const mailboxWith = (lastFrom: Record<string, string>): Mailbox => ({
   run("INSERT INTO budget_lines (kind, name, amount, created_at) VALUES ('expense', 'Dining', 300, ?)", nowIso());
   run("INSERT INTO budget_lines (kind, name, amount, created_at) VALUES ('expense', 'Groceries', 200, ?)", nowIso());
   const ids = all<{ id: number }>("SELECT id FROM budget_lines ORDER BY id").map((x) => x.id);
-  r = await cap.handleCapture({ mailbox, llm: mk((t) => (t === 1 ? use("propose_change", { kind: "budget_move", details: { fromId: ids[0], toId: ids[1], amount: 50 }, reason: "x" }, t) : undefined)) }, { text: "move fifty from dining to groceries" });
+  r = await cap.handleCapture({ mailbox, llm: mk((t) => (t === 1 ? use("make_change", { kind: "budget_move", details: { fromId: ids[0], toId: ids[1], amount: 50 }, reason: "x" }, t) : undefined)) }, { text: "move fifty from dining to groceries" });
   assert.equal(all("SELECT id FROM approvals WHERE status = 'pending' AND kind = 'budget_move'").length, 1);
   assert.equal(get<{ a: number }>("SELECT amount AS a FROM budget_lines WHERE id = ?", ids[0]!)!.a, 300, "nothing moved");
 
@@ -342,7 +342,7 @@ const mailboxWith = (lastFrom: Record<string, string>): Mailbox => ({
 {
   const { executeTool } = await import("../src/tools.js");
   for (const job of ["triage", "inquiry", "paystubs", "brief"]) {
-    const res = await executeTool({ job, mailbox: {} as Mailbox }, "propose_change", { kind: "reminder", details: { text: "x y", at: new Date(Date.now() + 86_400_000).toISOString() }, reason: "r" });
+    const res = await executeTool({ job, mailbox: {} as Mailbox }, "make_change", { kind: "reminder", details: { text: "x y", at: new Date(Date.now() + 86_400_000).toISOString() }, reason: "r" });
     assert.equal(res.isError, true, job);
   }
   const t = await executeTool({ job: "ask", mailbox: {} as Mailbox }, "calendar_agenda", { days: 3 });

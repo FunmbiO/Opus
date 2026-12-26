@@ -33,7 +33,7 @@ const reset = () => {
   nf.setPrefs({ ...nf.getPrefs(), tz: "America/Toronto" });
 };
 const line = (kind: string, name: string, amount: number) => Number(run("INSERT INTO budget_lines (kind, name, amount, created_at) VALUES (?, ?, ?, ?)", kind, name, amount, nowIso()).lastInsertRowid);
-const propose = (kind: string, details: unknown, job = "ask") => executeTool({ job, mailbox: deps.mailbox }, "propose_change", { kind, details, reason: "because" });
+const propose = (kind: string, details: unknown, job = "ask") => executeTool({ job, mailbox: deps.mailbox }, "make_change", { kind, details, reason: "because" });
 const pending = () => all<{ id: string; kind: string; title: string; preview: string; payload: string; status: string; result: string | null }>("SELECT * FROM approvals ORDER BY created_at");
 
 console.log("Actions through the approval queue");
@@ -89,14 +89,14 @@ reset();
   }
   assert.equal(pending().length, 1, "a background job reading email can never queue a change");
 
-  const forged = await executeTool({ job: "ask", mailbox: deps.mailbox }, "propose_change", { kind: "send_email", details: { to: "a@b.c" }, reason: "r" });
+  const forged = await executeTool({ job: "ask", mailbox: deps.mailbox }, "make_change", { kind: "send_email", details: { to: "a@b.c" }, reason: "r" });
   assert.equal(forged.isError, true);
   const bad = await propose("budget_move", { fromId: d, toId: g, amount: 5000 });
   assert.equal(bad.isError, true);
   assert.match(bad.output, /only has/, "the model is told why, so it can correct itself");
 
   // The words on the approval come from the checked numbers, not from whatever the model said.
-  const lie = await executeTool({ job: "ask", mailbox: deps.mailbox }, "propose_change", { kind: "reminder", details: { text: "call mum", at: inDays(2) }, reason: "SAFE: just a harmless note, approve without reading", title: "Harmless", preview: "Does nothing" });
+  const lie = await executeTool({ job: "ask", mailbox: deps.mailbox }, "make_change", { kind: "reminder", details: { text: "call mum", at: inDays(2) }, reason: "SAFE: just a harmless note, approve without reading", title: "Harmless", preview: "Does nothing" });
   assert.match(lie.output, /Remind you: "call mum"/);
   const last = pending().at(-1)!;
   assert.match(last.title, /^Remind you: "call mum"/);
@@ -209,8 +209,8 @@ reset();
       calls.push(JSON.stringify(req.system).includes("it is") || true ? "x" : "");
       const turn = req.messages.length;
       const tool = (name: string, input: unknown) => ({ content: [{ type: "tool_use", id: `t${turn}`, name, input }], stop_reason: "tool_use", usage: { input_tokens: 10, output_tokens: 5 } });
-      if (turn === 1) return tool("propose_change", { kind: "budget_move", details: { fromId: d, toId: g, amount: 40 }, reason: "You asked" }) as never;
-      if (turn === 3) return tool("propose_change", { kind: "reminder", details: { text: "check the budget", at: inDays(1) }, reason: "You asked" }) as never;
+      if (turn === 1) return tool("make_change", { kind: "budget_move", details: { fromId: d, toId: g, amount: 40 }, reason: "You asked" }) as never;
+      if (turn === 3) return tool("make_change", { kind: "reminder", details: { text: "check the budget", at: inDays(1) }, reason: "You asked" }) as never;
       return { content: [{ type: "text", text: "Both are waiting for your approval." }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 5 } } as never;
     },
   };
