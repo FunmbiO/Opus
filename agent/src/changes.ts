@@ -10,6 +10,7 @@ import { all, get, kvGet, kvSet, logActivity, nowIso, run } from "./db.js";
 import { dismissDraft, editDraft, recipientOf, waitingDrafts, type DraftRow } from "./drafts.js";
 import { addBill, addGoal, buildFinance, removeBill, removeGoal, removeLine, setAside, undoSetAside, updateGoal } from "./finance.js";
 import { deleteFile, listFiles } from "./files.js";
+import { addDays, addInvoice, editInvoice, fromContract, INVOICE_KINDS, invoiceProblems, invoiceTotals, listInvoices, removeInvoice, type Invoice, type InvoiceEdit, type InvoiceKind, type Line as InvoiceLine, type NewInvoice } from "./invoices.js";
 import { setShopRule } from "./moneyalerts.js";
 import { NOTE_KINDS, pausedKinds, removeNote, setPausedKinds, updateNote, type NoteRow } from "./notes.js";
 import { getPrefs, KINDS, markRead, setPrefs } from "./notifications.js";
@@ -477,6 +478,141 @@ const senderOf = (want: unknown): string => {
   return pick(byAddr, want, { what: "sender", id: (x) => x.addr, label: (x) => x.s, outside: true, missing: "Opus has not seen mail from them. Give their email address." }).addr;
 };
 
+// ---- invoices
+
+const invoiceOf = (i: In): Invoice => {
+  const all = listInvoices(), want = i.invoice ?? i.client ?? i.id, asked = clean(want, 80).toLowerCase();
+  if (!all.length) return bad("There are no invoices yet. Use invoice_add.");
+  const byNumber = all.filter((v) => v.number.toLowerCase() === asked);
+  return byNumber[0] ?? pick(all, want, { what: "invoice", id: (v) => v.id, label: (v) => `${v.number} ${v.clientName}`, also: (v) => `${v.clientEmail} ${v.kind} ${v.event}`, outside: true });
+};
+const linesOf = (v: unknown): InvoiceLine[] => {
+  if (!Array.isArray(v) || !v.length) return bad("Send items as a list of {label, detail?, qty?, rate}.");
+  return (v as In[]).slice(0, 40).map((x) => ({ label: clean(x?.label, 160) || bad("Each line needs a label."), detail: clean(x?.detail, 300), qty: x?.qty === undefined ? 1 : amountOf(x.qty, "quantity"), rate: amountOf(x?.rate ?? x?.amount, "price", true) }));
+};
+const INVOICE_NO = /^[A-Za-z0-9][A-Za-z0-9-]{0,23}$/;
+const invoiceNo = (v: unknown) => { const n = clean(v, 40).toUpperCase(); return INVOICE_NO.test(n) ? n : bad("An invoice number is letters, digits and dashes, like JM-2026-004."); };
+const block = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\r/g, "").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, max) : bad("Send that as text."));
+/** The parts of an invoice you can set in words, checked. */
+function invoiceFacts(i: In): InvoiceEdit {
+  const s: InvoiceEdit = {};
+  if (has(i, "number")) s.number = invoiceNo(i.number);
+  if (has(i, "email")) s.clientEmail = email(i.email);
+  if (has(i, "address")) s.clientAddress = block(i.address, 240);
+  if (has(i, "event")) s.event = clean(i.event, 60);
+  if (has(i, "eventDate")) s.eventDate = dayOrNone(i.eventDate, "event date");
+  if (has(i, "venue")) s.venue = clean(i.venue, 120);
+  if (has(i, "discount")) s.discount = amountOf(i.discount, "discount", true);
+  if (has(i, "taxRate")) { s.taxRate = amountOf(i.taxRate, "tax rate", true); if (s.taxRate > 30) bad("The tax rate can't be over 30."); }
+  if (has(i, "credit")) s.credit = amountOf(i.credit, "amount already received", true);
+  if (has(i, "issueDate")) s.issueDate = dayOf(i.issueDate, "issue date");
+  if (has(i, "dueDate")) s.dueDate = dayOf(i.dueDate, "due date");
+  if (has(i, "notes")) s.notes = block(i.notes, 600);
+  return s;
+}
+const lineSays = (l: InvoiceLine) => `${l.label} ${l.qty === 1 ? "" : `${l.qty} x `}${usd(l.rate)}`;
+const KIND_SAYS: Record<InvoiceKind, string> = { retainer: "retainer", balance: "final balance", full: "full amount", custom: "" };
+const FIELD: Partial<Record<keyof InvoiceEdit, string>> = { number: "number", clientName: "client", clientEmail: "email", clientAddress: "address", event: "for", venue: "venue", notes: "notes", coverSubject: "email subject", coverBody: "email wording" };
+const invoiceSays = (s: InvoiceEdit) => list((Object.keys(s) as (keyof InvoiceEdit)[]).map((k) => (k === "items" ? `lines ${s.items!.map(lineSays).join(", ")}` : k === "discount" || k === "credit" || k === "paid" ? `${{ discount: "discount", credit: "already received", paid: "paid so far" }[k]} ${usd(s[k]!)}` : k === "taxRate" ? `tax ${s.taxRate}%`
+  : k === "issueDate" || k === "dueDate" || k === "eventDate" ? `${{ issueDate: "issued", dueDate: "due", eventDate: "event date" }[k]} ${s[k] ? niceDay(s[k]!) : "cleared"}` : k === "coverBody" || k === "notes" ? `new ${FIELD[k]}` : `${FIELD[k]} ${clean(s[k], 80) || "cleared"}`)));
+const invoiceNeeds = (v: Invoice) => { const p = invoiceProblems(v); return p.length ? ` Before you can send it: ${p.join(" ")}` : ""; };
+const invoiceRow = (id: number): Scope[] => [{ table: "invoices", where: "id = ?", args: [id] }];
+const plainError = <T>(fn: () => T): T => { try { return fn(); } catch (e) { return bad(e instanceof Error ? e.message : "That did not work."); } };
+
+const invoices = {
+  invoice_add: kind<{ invoice: NewInvoice }>({
+    group: "clients",
+    use: `{client, for?: retainer | balance | full, items?: [{label, detail?, qty?, rate}], package?, email?, address?, event?, eventDate?, venue?, discount?, taxRate?, credit?, issueDate?, dueDate?, notes?, number?}: make a branded PDF invoice. client is someone on the list or any new name. for takes the lines and prices from their contract: retainer (the deposit), balance (everything less the retainer) or full. Otherwise send items with the prices the user gave, or package for the price list. rate is for one, before tax. Leave out what you were not told: tax, dates and the number have defaults. Never make up a price`,
+    read: (i) => {
+      const today = dayOf("today", "day"), s = getSettings(), set = invoiceFacts(i), want = clean(i.client, 120);
+      if (!want && typeof i.client !== "number") bad("Say who the invoice is for.");
+      const rows = all<Client>("SELECT * FROM inquiries ORDER BY id DESC");
+      // Someone on the list by name, or a new name. Two people who fit is a question, not a guess.
+      let c: Client | null = null;
+      try { c = pick(rows, i.client, { what: "client", id: (x) => x.id, label: (x) => x.name || x.email, also: (x) => x.email, outside: true }); } catch (e) { if (!(e instanceof Error) || /^More than one/.test(e.message) || typeof i.client === "number") throw e; }
+      const contract = c ? get<{ id: number }>("SELECT id FROM contracts WHERE inquiry_id = ?", c.id) : undefined;
+      const asked = has(i, "for") ? ((INVOICE_KINDS as unknown[]).includes(i.for) ? (i.for as InvoiceKind) : bad("An invoice is for the retainer, the balance or the full amount.")) : undefined;
+      const priced = has(i, "items") ? linesOf(i.items) : has(i, "package") ? [((p) => ({ label: p.name, detail: p.description, qty: 1, rate: p.price }))(packageOf(i.package))] : null;
+      let n: NewInvoice;
+      if (!priced && contract && asked !== "custom") {
+        n = fromContract(contract.id, asked ?? "full", today, s);
+        const twin = listInvoices().find((v) => v.inquiryId === c!.id && v.kind === n.kind);
+        if (twin) bad(`${twin.clientName} already has an invoice for the ${KIND_SAYS[n.kind]}: ${twin.number}. Change that one with invoice_edit.`, true);
+        if (!n.items.length || invoiceTotals({ ...n, paid: 0 }).total <= 0) bad("Their contract has no prices on it yet.");
+      } else {
+        if (!priced) return bad(`${c ? `${who(c)} has no contract to take the price from` : `${want} is not on your client list`}. Ask what to charge, then send items${s.packages.length ? `, or a package: ${s.packages.map((p) => p.name).join(", ")}` : ""}.`, !!c);
+        n = { kind: asked ?? "custom", inquiryId: c?.id ?? null, clientName: c ? who(c) : want, clientEmail: c?.email ?? "", clientAddress: "", event: "", eventDate: c?.event_date ?? null, venue: c?.venue ?? "", items: priced, discount: 0, taxRate: s.taxRate, taxFixed: null, credit: 0, issueDate: today, dueDate: "", notes: "" };
+      }
+      n = { ...n, ...set } as NewInvoice;
+      if (priced) n.items = priced;
+      if (has(i, "discount") || has(i, "taxRate")) n.taxFixed = null;
+      if (!n.dueDate || (set.issueDate && !set.dueDate)) n.dueDate = addDays(n.issueDate, n.kind === "retainer" ? Math.min(7, s.dueDays) : s.dueDays);
+      if (n.dueDate < n.issueDate) bad("The due date is before the issue date.");
+      if (invoiceTotals({ ...n, paid: 0 }).total <= 0) bad("The invoice adds up to nothing. Give at least one price.");
+      return { invoice: n };
+    },
+    preview: ({ invoice: n }) => { const t = invoiceTotals({ ...n, paid: 0 }); return `Make an invoice for ${n.clientName}${KIND_SAYS[n.kind] ? ` (${KIND_SAYS[n.kind]})` : ""}: ${n.items.map(lineSays).join(", ")}. ${usd(t.due)} due ${niceDay(n.dueDate)}. It is not sent.`; },
+    touches: () => [{ table: "invoices" }],
+    run: ({ invoice: n }) => {
+      const v = plainError(() => addInvoice(n)), t = invoiceTotals(v);
+      log("invoices", `You made invoice ${v.number}`);
+      return `Invoice ${v.number} is ready for ${v.clientName}: ${usd(t.due)} due ${niceDay(v.dueDate)}${t.tax > 0 ? `, with ${usd(t.tax)} ${getSettings().taxLabel}` : ""}${v.credit > 0 ? `, after ${usd(v.credit)} already received` : ""}. It is not sent.${invoiceNeeds(v)}`;
+    },
+  }),
+  invoice_edit: kind<{ id: number; number: string; set: InvoiceEdit }>({
+    group: "clients", use: "{invoice: its number or the client, items? (replaces every line), addItems?, client?, email?, address?, event?, eventDate?, venue?, discount?, taxRate?, credit?, paid?, issueDate?, dueDate?, notes?, number?, coverSubject?, coverBody?}: change an invoice, or the email that carries it",
+    read: (i) => {
+      const v = invoiceOf({ invoice: i.invoice ?? i.id ?? i.client }), set = invoiceFacts(i);
+      if (has(i, "client") && (has(i, "invoice") || has(i, "id"))) set.clientName = clean(i.client, 120) || bad("Say the client's name.");
+      if (has(i, "items")) set.items = linesOf(i.items);
+      if (has(i, "addItems")) set.items = [...(set.items ?? v.items), ...linesOf(i.addItems)];
+      if (has(i, "paid")) { set.paid = amountOf(i.paid, "amount paid", true); set.paidAt = set.paid > 0 ? v.paidAt ?? dayOf("today", "day") : null; }
+      if (has(i, "coverSubject")) set.coverSubject = clean(i.coverSubject, 150);
+      if (has(i, "coverBody")) set.coverBody = block(i.coverBody, 4000);
+      something(set as In, "the lines, a price, the due date, the client's details, tax, discount or notes");
+      const next = { ...v, ...set };
+      if (next.dueDate < next.issueDate) bad("The due date is before the issue date.");
+      return { id: v.id, number: v.number, set };
+    },
+    preview: (p) => `Change invoice ${p.number}: ${invoiceSays(p.set)}.`,
+    touches: (p) => invoiceRow(p.id),
+    run: (p) => {
+      const was = listInvoices().find((x) => x.id === p.id) ?? bad("That invoice is gone.");
+      const v = plainError(() => editInvoice(p.id, p.set));
+      log("invoices", `You changed invoice ${v.number}`);
+      return `Changed invoice ${v.number}: ${invoiceSays(p.set)}. ${usd(invoiceTotals(v).due)} is due.${was.status === "sent" && v.status === "draft" ? " They have the old version, so send it again." : ""}${v.status === "draft" ? invoiceNeeds(v) : ""}`;
+    },
+  }),
+  invoice_paid: kind<{ id: number; number: string; name: string; amount: number; date: string }>({
+    group: "clients", use: "{invoice: its number or the client, amount?, date?}: record that a client paid. Leave amount out when they paid all of it",
+    read: (i) => {
+      // "Dana paid" means the one that still has money owing.
+      const owing = listInvoices().filter((v) => invoiceTotals(v).due > 0), want = clean(i.invoice ?? i.client, 80).toLowerCase(), mine = owing.filter((v) => v.clientName.toLowerCase() === want || v.clientName.toLowerCase().split(" ")[0] === want);
+      const v = mine.length === 1 ? mine[0]! : invoiceOf(i), due = invoiceTotals(v).due;
+      if (due <= 0) bad(`${v.number} is already paid in full.`);
+      const amount = has(i, "amount") ? amountOf(i.amount) : due;
+      if (amount > due) bad(`Only ${usd(due)} is due on ${v.number}. Ask the user about the difference.`);
+      return { id: v.id, number: v.number, name: v.clientName, amount, date: has(i, "date") ? dayOf(i.date, "day") : dayOf("today", "day") };
+    },
+    preview: (p) => `Record ${usd(p.amount)} from ${p.name} on ${niceDay(p.date)}, for invoice ${p.number}.`,
+    touches: (p) => invoiceRow(p.id),
+    run: (p) => {
+      const v = listInvoices().find((x) => x.id === p.id) ?? bad("That invoice is gone.");
+      if (invoiceTotals(v).due < p.amount) bad("Less than that is due on it now, so nothing was recorded.");
+      const due = invoiceTotals(editInvoice(p.id, { paid: round2(v.paid + p.amount), paidAt: p.date })).due;
+      log("invoices", `You recorded a payment on invoice ${p.number}`);
+      return `Recorded ${usd(p.amount)} from ${p.name} for ${p.number}. ${due > 0 ? `${usd(due)} is still due.` : "It is paid in full."}`;
+    },
+  }),
+  invoice_remove: kind<{ id: number; number: string; name: string; sent: boolean }>({
+    group: "clients", use: "{invoice: its number or the client}: remove an invoice from Opus",
+    read: (i) => { const v = invoiceOf(i); return { id: v.id, number: v.number, name: v.clientName, sent: !!v.sentAt }; },
+    preview: (p) => `Remove invoice ${p.number} for ${p.name}.${p.sent ? " The client still has the copy you sent." : ""}`,
+    touches: (p) => invoiceRow(p.id),
+    run: (p) => { if (!removeInvoice(p.id)) bad("That invoice is already gone."); log("invoices", `You removed invoice ${p.number}`); return `Removed invoice ${p.number} for ${p.name}.${p.sent ? " The client still has the copy you sent." : ""}`; },
+  }),
+};
+
 const clients = {
   client_add: kind<{ set: In }>({
     group: "clients", use: "{name, email?, phone?, service?, eventDate?, venue?, guests?, message?}: add a client by hand",
@@ -547,10 +683,12 @@ const clients = {
     run: (p) => { try { updateContract(p.id, p.set); } catch (e) { bad(e instanceof Error ? e.message : "It could not be changed."); } return `Changed ${p.name}'s contract: ${contractSays(p.set)}. It has not been sent.`; },
   }),
   business_settings: kind<{ set: In; says: string }>({
-    group: "clients", use: "{packages?: [{package, price?, name?, description?, remove?: true}], taxRate?, taxLabel?, depositPct?, terms?, coverSubject?, coverBody?, business?: {name, email, phone, location, signer}}: the price list and contract defaults. A package that does not exist is added",
+    group: "clients", use: "{packages?: [{package, price?, name?, description?, remove?: true}], taxRate?, taxLabel?, depositPct?, terms?, coverSubject?, coverBody?, howToPay?, taxNumber?, dueDays?, business?: {name, email, phone, location, signer}}: the price list, and what contracts and invoices say. howToPay is how clients pay, printed on every invoice. dueDays is how long they get. A package that does not exist is added",
     read: (i) => {
-      const cur = getSettings(), says: string[] = [], set: In = only(i, ["taxLabel", "terms", "coverSubject", "coverBody"]);
-      for (const k of Object.keys(set)) { if (typeof set[k] !== "string") bad(`Send ${k} as text.`); says.push(`new ${{ taxLabel: "tax name", terms: "contract terms", coverSubject: "cover email subject", coverBody: "cover email" }[k]}`); }
+      const cur = getSettings(), says: string[] = [], set: In = only(i, ["taxLabel", "terms", "coverSubject", "coverBody", "howToPay", "taxNumber"]);
+      for (const k of Object.keys(set)) { if (typeof set[k] !== "string") bad(`Send ${k} as text.`); says.push(k === "howToPay" ? `clients pay you by "${clean(set[k], 300)}"` : k === "taxNumber" ? `tax number ${clean(set[k], 30)}` : `new ${{ taxLabel: "tax name", terms: "contract terms", coverSubject: "cover email subject", coverBody: "cover email" }[k]}`); }
+      if (has(set, "howToPay")) set.howToPay = block(set.howToPay, 300);
+      if (has(i, "dueDays")) { set.dueDays = Math.round(amountOf(i.dueDays, "number of days", true)); if ((set.dueDays as number) > 120) bad("Give them 120 days at most."); says.push(`${set.dueDays} days to pay an invoice`); }
       if (has(i, "taxRate")) { set.taxRate = amountOf(i.taxRate, "tax rate", true); if ((set.taxRate as number) > 30) bad("The tax rate can't be over 30."); says.push(`tax ${set.taxRate}%`); }
       if (has(i, "depositPct")) { set.depositPct = amountOf(i.depositPct, "deposit", true); if ((set.depositPct as number) > 100) bad("The deposit can't be over 100."); says.push(`deposit ${set.depositPct}%`); }
       if (i.business && typeof i.business === "object") { set.business = Object.fromEntries(Object.entries(only(i.business as In, ["name", "email", "phone", "location", "signer"])).map(([k, v]) => [k, k === "email" ? email(v) : clean(v, 80)])); says.push(...Object.entries(set.business as In).map(([k, v]) => `business ${k} ${v}`)); }
@@ -709,6 +847,6 @@ const settings = {
 
 export const themeChoice = (): { theme: "dark" | "light" | "system"; at: string } | null => { try { const t = JSON.parse(kvGet("theme") ?? "null"); return t && ["dark", "light", "system"].includes(t.theme) && typeof t.at === "string" ? t : null; } catch { return null; } };
 
-export const CHANGES = { ...hours, ...budget, ...reminders, ...clients, ...settings };
+export const CHANGES = { ...hours, ...budget, ...reminders, ...clients, ...invoices, ...settings };
 export type ChangeKind = keyof typeof CHANGES;
 export type { BriefKind };

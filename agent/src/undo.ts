@@ -13,7 +13,7 @@ import { syncBudgetAlerts } from "./finance.js";
 const KEY = {
   shifts: "id", pay_days: "date", kv: "key", budget_lines: "id", goals: "id", goal_contributions: "id", subscriptions: "id", charges: "id",
   transactions: "id", merchant_rules: "merchant_key", bank_accounts: "id", bank_items: "id", reminders: "id", automations: "id", notes: "id", alerts: "id",
-  notifications: "id", money_rules: "merchant_key", inquiries: "id", contracts: "id", drafts: "id", threads: "id", senders: "addr",
+  notifications: "id", money_rules: "merchant_key", inquiries: "id", contracts: "id", invoices: "id", drafts: "id", threads: "id", senders: "addr",
 } as const;
 export type Table = keyof typeof KEY;
 /** Which rows to watch. The `where` must not depend on what the change alters, or a changed row would look deleted. */

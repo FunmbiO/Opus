@@ -22,6 +22,7 @@ const work = await import("../src/work.js");
 const { workSummary, buildWork } = await import("../src/workstate.js");
 const { setPay } = await import("../src/pay.js");
 const { buildState } = await import("../src/state.js");
+const I = await import("../src/invoices.js");
 const { buildFinance } = await import("../src/finance.js");
 type LLM = import("../src/llm.js").LLM;
 
@@ -217,6 +218,24 @@ console.log("Changing Opus from chat");
   await both("client_remove", { client: "Dana Sample" }, /Removed Dana Sample/, () => { assert.equal(c("Dana Sample"), undefined); assert.equal(all("SELECT id FROM contracts").length, 0); });
   await both("business_settings", { depositPct: 40, packages: [{ package: pkg.name, price: 999 }, { package: "Mini session", price: 150 }] }, /Mini session at \$150\.00/, () => { const s = JSON.parse(kvGet("jaded-settings")!); assert.equal(s.depositPct, 40); assert.equal(s.packages.find((p: { id: string }) => p.id === pkg.id).price, 999); });
   await both("business_settings", { packages: [{ package: "Mini session", remove: true }] }, /remove Mini session/, () => assert.ok(!kvGet("jaded-settings")!.includes("Mini session")));
+  const inv = (no: string) => { const v = I.listInvoices().find((x) => x.number === no)!; return { ...v, t: I.invoiceTotals(v) }; }, yr = today.slice(0, 4);
+  await change("client_add", { name: "Dana Rivers", email: "dana@clientmail.example", eventDate: day(200) }); await change("contract_start", { client: "dana", package: pkg.name });
+  await both("invoice_add", { client: "dana", for: "retainer" }, new RegExp(`Invoice \\w+-${yr}-001 is ready.*It is not sent`), () => assert.equal(I.listInvoices()[0]!.kind, "retainer"));
+  const first = I.listInvoices()[0]!, code = first.number.slice(0, -4);
+  await refused("invoice_add", { client: "dana", for: "retainer" }, /already has an invoice for the retainer/);
+  await both("invoice_paid", { invoice: "dana" }, /It is paid in full/, () => assert.equal(inv(first.number).t.due, 0));
+  await refused("invoice_paid", { invoice: first.number }, /already paid in full/);
+  await both("invoice_add", { client: "Sam Okafor", items: [{ label: "Car shoot", detail: "Half day", rate: 400 }, { label: "Extra hour", qty: 2, rate: 60 }], email: "sam@example.com", dueDate: day(10) }, /for Sam Okafor: \$520\.00 due/, () => { const v = inv(`${code}-002`); assert.equal(v.t.total, 520); assert.equal(v.inquiryId, null); });
+  await both("invoice_edit", { invoice: "sam", discount: 20, addItems: [{ label: "Prints", rate: 50 }] }, /\$550\.00 is due/, () => assert.equal(inv(`${code}-002`).items.length, 3));
+  await both("invoice_paid", { invoice: "sam", amount: 200, date: "yesterday" }, /\$350\.00 is still due/, () => assert.equal(inv(`${code}-002`).paidAt, day(-1)));
+  await refused("invoice_paid", { invoice: "sam", amount: 999 }, /Only \$350\.00 is due/);
+  await refused("invoice_add", { client: "Someone New" }, /Ask what to charge/);
+  await refused("invoice_add", { client: "Someone New", items: [{ label: "Free", rate: 0 }] }, /adds up to nothing/);
+  await refused("invoice_add", { client: "Someone New", items: [{ label: "Shoot", rate: 10 }], dueDate: day(-3) }, /before the issue date/);
+  await refused("invoice_add", { client: "Someone New", number: first.number, items: [{ label: "Shoot", rate: 10 }] }, /already an invoice/);
+  await both("invoice_remove", { invoice: `${code}-002` }, /Removed invoice/, () => assert.equal(I.listInvoices().length, 1));
+  await change("client_remove", { client: "Dana Rivers" }); assert.equal(I.listInvoices().length, 1, "removing a client keeps the invoices they were given");
+  await both("business_settings", { howToPay: "Interac e-transfer to pay@example.com", taxNumber: "12345 RT0001", dueDays: 21 }, /clients pay you by "Interac e-transfer to pay@example\.com"/, () => assert.equal(JSON.parse(kvGet("jaded-settings")!).dueDays, 21));
   run("INSERT INTO drafts (thread_id, subject, sender, category, body, created_at, updated_at) VALUES ('w1', 'Re: Wedding in June', 'Ada Sample <ada@example.com>', 'jaded', 'Hello Ada', ?, ?)", nowIso(), nowIso());
   const d = () => get<{ body: string; status: string }>("SELECT * FROM drafts")!;
   await both("draft_edit", { draft: "wedding", body: "Hi Ada, yes!" }, /It is not sent/, () => assert.equal(d().body, "Hi Ada, yes!"));
@@ -283,7 +302,7 @@ console.log("Changing Opus from chat");
   assert.match((await change("draft_edit", { draft: "wedding", to: "stranger@example.net" }, { tainted: true })).output, /has NOT been done/, "but where it goes does wait");
   assert.equal((await tool("undo_change", {}, { tainted: true })).isError, true);
   const s1 = { tainted: false }; await tool("look_up", { what: "budget" }, s1); assert.equal(s1.tainted, false);
-  for (const what of ["clients", "drafts", "files", "changes"]) { const st = { tainted: false }; assert.equal((await tool("look_up", { what }, st)).isError, undefined); assert.equal(st.tainted, true, what); }
+  for (const what of ["clients", "invoices", "drafts", "files", "changes"]) { const st = { tainted: false }; assert.equal((await tool("look_up", { what }, st)).isError, undefined); assert.equal(st.tainted, true, what); }
   for (const what of ["hours", "budget", "reminders", "settings"]) assert.ok((await tool("look_up", { what })).output.length > 40, what);
   const s2 = { tainted: false }; await change("client_edit", { client: "nobody here", venue: "x" }, s2); // no clients at all: nothing outside was shown
   assert.equal(s2.tainted, false);
