@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Invoice, State } from "../types";
 import { invoiceFile } from "../api";
+import { gmailApp as iPhone } from "../gmail";
 import { longDate, money } from "../format";
 import { Icon } from "./Icons";
 
@@ -13,10 +14,10 @@ export const invoiceLine = (v: Invoice) => (v.state === "paid" ? `Paid${v.paidAt
 const revision = (v: Invoice, s: State) => JSON.stringify([v.id, v.updatedAt, s.jaded.business, s.jaded.howToPay, s.jaded.taxNumber, s.jaded.taxLabel]);
 
 /**
- * The invoice as the client will see it, and one button to share it. The PDF is fetched before the button is pressed,
- * because an iPhone only opens its share sheet straight from a tap.
+ * The invoice as the client will see it, and one button to download it. An iPhone saves a file through its
+ * share sheet, which only opens straight from a tap, so the PDF is fetched before the button is pressed.
  */
-export function InvoicePage({ v, s, children }: { v: Invoice; s: State; children?: React.ReactNode }) {
+export function InvoicePage({ v, s, main, children }: { v: Invoice; s: State; main?: boolean; children?: React.ReactNode }) {
   const demo = s.mode === "demo", rev = revision(v, s);
   const [pic, setPic] = useState("");
   const [pdf, setPdf] = useState<File | null>(null);
@@ -30,8 +31,8 @@ export function InvoicePage({ v, s, children }: { v: Invoice; s: State; children
     invoiceFile(v.id, "pdf").then((b) => live && setPdf(new File([b], `Invoice-${v.number}.pdf`, { type: "application/pdf" }))).catch(() => live && setFailed(true));
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [demo, rev]); // eslint-disable-line
-  const canShare = !!pdf && !!navigator.canShare?.({ files: [pdf] });
-  const share = async () => {
+  const canShare = iPhone() && !!pdf && !!navigator.canShare?.({ files: [pdf] });
+  const download = async () => {
     if (!pdf) return;
     if (canShare) {
       try { await navigator.share({ files: [pdf] }); return; }
@@ -50,7 +51,7 @@ export function InvoicePage({ v, s, children }: { v: Invoice; s: State; children
           </button>
         ) : <div className="inv-page blank" role="status">{failed ? "The page could not be drawn. Close it and open it again." : "Drawing it…"}</div>}
       <div className="sub-actions inv-actions">
-        {!demo && <button className="btn" disabled={!pdf} onClick={() => void share()}>{canShare || !pdf ? "Share or save PDF" : "Download PDF"}</button>}
+        {!demo && <button className={main ? "btn primary inv-main" : "btn"} disabled={!pdf} onClick={() => void download()}>Download PDF</button>}
         {children}
       </div>
     </>
@@ -61,7 +62,7 @@ export function InvoicePage({ v, s, children }: { v: Invoice; s: State; children
 export function InvoiceCard({ v, s, open }: { v: Invoice; s: State; open: (id: number) => void }) {
   return (
     <section className="inv-card" aria-label={`Invoice ${v.number}`}>
-      <InvoicePage v={v} s={s}><button className={v.sent ? "btn" : "btn primary"} onClick={() => open(v.id)}>{v.sent ? "Open invoice" : "Review and send"}</button></InvoicePage>
+      <InvoicePage v={v} s={s} main><button className="btn ghost" onClick={() => open(v.id)}>{v.sent ? "Open invoice" : "Email it from Opus"}</button></InvoicePage>
     </section>
   );
 }

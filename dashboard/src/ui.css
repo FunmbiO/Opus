@@ -566,6 +566,7 @@ main:has(> .ask) { display: flex; flex-direction: column; min-height: 100vh; min
 .inv-page.big img { width: 200%; max-width: none; }
 .inv-page.blank { display: grid; place-items: center; padding: 24px; color: var(--ink-2); text-align: center; cursor: default; }
 .inv-actions { margin: 0; }
+.inv-main { flex: 1 1 100%; justify-content: center; }
 .inv-view { display: flex; flex-direction: column; gap: 18px; }
 .inv-view > .back { align-self: flex-start; }
 .inv-view .cl-msg p { margin: 10px 0 0; }
@@ -576,4 +577,5 @@ main:has(> .ask) { display: flex; flex-direction: column; min-height: 100vh; min
 .inv-paid { background: var(--green-soft); color: var(--green); }
 @media (max-width: 560px) {
   .inv-actions .btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
+  .inv-actions .inv-main { flex-basis: 100%; }
 }
