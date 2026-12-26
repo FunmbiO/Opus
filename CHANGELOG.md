@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+### Invoices, made in chat
+- **"Invoice Dana for the retainer"** or **"Invoice Sam $400 for the car shoot"** makes a finished PDF in the Jaded Media branding and shows it under the answer. Change it, mark it paid or undo it the same way.
+- A retainer or balance takes its lines and prices from the client's contract. The two always add up to the contract's total.
+- **Sending stays your tap.** Share the PDF from your phone, or press Send and Opus emails it once, to the address on the screen.
+- Clients has a list of invoices. One past its due date shows on Today until it is paid.
+- Set once: how clients pay you, under Clients, Pricing & terms, or by telling Ask. A tax number is needed only if you charge tax.
+- Tests: `test:invoices`, and an invoice journey in `check:live`. `docs/INVOICES.md`.
 ### Tell Opus to change something, and it does
 - **Ask can change almost everything in Opus**, 52 kinds of change instead of 6: hours, what a day pays, budget, goals, bills, how purchases are filed, reminders, rules, memory, calendar events it added, clients, contracts, prices, drafts, alerts, briefs, quiet hours and how it looks. It does it first and says so in a sentence. `docs/ACTIONS.md`.
 - **Days that pay differently.** "Change my pay for today to double time" now works, along with any rate, one amount for the day, or money on top. It counts in your pay period and in the paystub check.

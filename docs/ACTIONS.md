@@ -12,6 +12,7 @@ Say it in Ask, in your own words: "change my pay for today to double time", "put
 | **Reminders, rules and notes** | Set, move, reword or cancel a reminder. Make, change, pause or remove a rule. Correct or forget something Opus remembers. Put something on Today away. |
 | **Calendar** | Add an event. Move, rename or remove one that Opus added. |
 | **Clients and drafts** | Add, change or remove a client, book them, move the job along. Start or change a contract. Change package prices, tax, deposit and terms. Rewrite or drop an email draft. "Never draft replies to them." |
+| **Invoices** | "Invoice Dana for the retainer." "Invoice Sam $400 for the car shoot, sam@example.com." "Add two extra hours at $60." "Dana paid." More in [INVOICES.md](INVOICES.md). |
 | **Opus itself** | Briefs and their times, which alerts buzz, quiet hours, one shop's alerts, time zone, light or dark, which model does a job. "Check my mail now." "Write my morning brief now." |
 
 You can name things the way you say them. If two things fit, Opus asks which one. `agent/src/changes.ts` is the full list.
@@ -25,7 +26,7 @@ paystub is checked against it. These are Opus's figures for what you should be p
 
 ## What stays in your hands
 
-- **Sending email.** Opus writes it, you press Send.
+- **Sending email.** Opus writes it, you press Send. That includes contracts and invoices.
 - **Real money.** Opus can't pay or move any. A "budget move" changes your plan, not your account. Taking a bill off the list
   does not cancel it with the company.
 - **Passwords, keys, sign-ins, linking or unlinking a bank**, and which changes wait for your tap.

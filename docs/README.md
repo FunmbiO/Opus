@@ -14,6 +14,7 @@
 | [PERFORMANCE.md](PERFORMANCE.md) | The memory and disk budget on a 2 GB server, what was measured, how to measure it |
 | [OUTLOOK.md](OUTLOOK.md) | The financial outlook: tight stretches ahead, what is free to spend, when a purchase fits, and how it is worked out |
 | [INBOX.md](INBOX.md) | Replies you edit and send, email from chat, sender learning, calendar events added directly |
+| [INVOICES.md](INVOICES.md) | Branded invoices made from chat, sent with your tap |
 | [WORK.md](WORK.md) | Hours at work from your phone, what you should be paid, paystubs read from email and checked |
 | [NOTIFICATIONS.md](NOTIFICATIONS.md) | The bell, push alerts on your phone, quiet hours and privacy |
 | [approval-queue.md](approval-queue.md) | How the approval queue works |
