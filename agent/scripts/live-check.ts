@@ -5,7 +5,7 @@
 // Needs Playwright on the machine (a dev tool, not a dependency). No real account, inbox or model is touched.
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -135,13 +135,19 @@ try {
   const sheet = page.locator(".msg.assistant").last().locator(".inv-page img"); await sheet.waitFor(); await page.waitForTimeout(600);
   assert.equal(await sheet.evaluate((e) => (e as unknown as { naturalWidth: number }).naturalWidth > 1000), true, "the page itself is in the chat"); assert.match((await sheet.getAttribute("alt")) ?? "", /JM-\d{4}-001 for Chidi Eze: Highlight film\. \$400\.00 due/);
   await shot("invoice-chat");
-  await page.locator(".inv-card button", { hasText: "Review and send" }).click(); await page.locator(".inv-view .inv-page img").waitFor(); await page.waitForTimeout(400); await shot("invoice-page");
-  assert.ok(await page.locator(".inv-actions button", { hasText: /Share or save PDF|Download PDF/ }).count());
+  // One tap, a real PDF.
+  const saving = (page as unknown as { waitForEvent(n: string): Promise<{ suggestedFilename(): string; path(): Promise<string> }> }).waitForEvent("download");
+  await page.locator(".inv-card button", { hasText: "Download PDF" }).click(); const file = await saving;
+  assert.match(file.suggestedFilename(), /^Invoice-JM-\d{4}-001\.pdf$/); assert.equal(readFileSync(await file.path()).subarray(0, 5).toString(), "%PDF-");
+  await page.locator("form.composer textarea").first().fill("Show me the invoice for Chidi"); await page.locator("form.composer button[type=submit], form.composer .send").first().click();
+  await page.locator(".msg.assistant").nth(1).locator(".inv-page img").waitFor(); await page.waitForTimeout(400); await shot("invoice-again");
+  await page.locator(".inv-card button", { hasText: "Email it from Opus" }).last().click(); await page.locator(".inv-view .inv-page img").waitFor(); await page.waitForTimeout(400); await shot("invoice-page");
+  assert.ok(await page.locator(".inv-actions button", { hasText: "Download PDF" }).count());
   await page.locator(".cl-send button", { hasText: "Send" }).click(); await page.locator("button", { hasText: "Yes, send it to chidi@example.com" }).click(); await page.locator(".cl-sent", { hasText: "Sent to chidi@example.com" }).waitFor();
   await page.locator(".inv-actions button", { hasText: "Mark as paid" }).click(); await page.locator(".inv-lede", { hasText: "Paid" }).waitFor();
   await page.reload(); await page.locator(".view").first().waitFor(); await open("clients"); await page.locator("button", { hasText: "Show 1 paid" }).click();
   assert.match(await page.locator(".inv-list .cl-row").first().innerText(), /Chidi Eze[\s\S]*\$400\.00[\s\S]*Paid/); await shot("invoice-list");
-  ok("Invoices: asked for in chat, the finished page shows there, one Send, marked paid, kept after a reload");
+  ok("Invoices: asked for in chat, the finished page shows there, one tap downloads the PDF, asking again brings it back; one Send, marked paid, kept after a reload");
 
   // ---- Ask: change something, see it on its page, and take it back
   const tell = async (t: string) => { await page.locator("form.composer textarea").first().fill(t); await page.locator("form.composer button[type=submit], form.composer .send").first().click(); await page.locator(".msg.assistant").last().locator(".made.change").first().waitFor(); };

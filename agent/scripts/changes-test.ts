@@ -300,6 +300,9 @@ console.log("Changing Opus from chat");
   run("UPDATE drafts SET status = 'waiting'");
   assert.match((await change("draft_edit", { draft: "wedding", body: "Better words" }, { tainted: true })).output, /^DONE/);
   assert.match((await change("draft_edit", { draft: "wedding", to: "stranger@example.net" }, { tainted: true })).output, /has NOT been done/, "but where it goes does wait");
+  assert.match((await change("invoice_add", { client: "Late Reader", items: [{ label: "Shoot", rate: 10 }] }, { tainted: true })).output, /^DONE/, "a new invoice is only a page to look at");
+  assert.match((await change("invoice_edit", { invoice: "Late Reader", email: "stranger@example.net" }, { tainted: true })).output, /has NOT been done/, "changing one still waits");
+  run("DELETE FROM approvals WHERE kind LIKE 'invoice_%'");
   assert.equal((await tool("undo_change", {}, { tainted: true })).isError, true);
   const s1 = { tainted: false }; await tool("look_up", { what: "budget" }, s1); assert.equal(s1.tainted, false);
   for (const what of ["clients", "invoices", "drafts", "files", "changes"]) { const st = { tainted: false }; assert.equal((await tool("look_up", { what }, st)).isError, undefined); assert.equal(st.tainted, true, what); }
