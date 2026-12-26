@@ -3,19 +3,19 @@
 //   npm run eval                      mock mode: replays each case's reference answer. Proves the runner and scoring work. Says nothing about the real model.
 //   npm run eval -- --live            real model (needs ANTHROPIC_API_KEY, costs a few cents). Compares with evals/baseline.json.
 //   npm run eval -- --live --save-baseline    keep this run as the baseline to beat.
-//   npm run eval -- --suite=triage    one suite: triage, capture, injection, judge
+//   npm run eval -- --suite=triage    one suite: triage, capture, commands, injection, judge
 //
 // It uses a throwaway database and a fake mailbox, so it never touches your real data, and the cases are all invented.
 import { mkdirSync, mkdtempSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CAPTURE, INJECTION, JUDGE, TRIAGE, type CaptureCase } from "./cases.js";
+import { CAPTURE, COMMANDS, INJECTION, JUDGE, TRIAGE, type CaptureCase } from "./cases.js";
 
 type LLM = import("../src/llm.js").LLM;
 type Mailbox = import("../src/gmail.js").Mailbox;
 
-export const SUITES = ["triage", "capture", "injection", "judge"] as const;
+export const SUITES = ["triage", "capture", "commands", "injection", "judge"] as const;
 export type Suite = (typeof SUITES)[number];
 export interface CaseResult { suite: Suite; id: string; pass: boolean; detail: string; ms: number; costUsd: number }
 export interface RunSummary { mode: "mock" | "live"; at: string; results: CaseResult[]; bySuite: Record<string, { passed: number; total: number }>; score: number; avgModelMs: number | null; costUsd: number }
@@ -59,6 +59,18 @@ async function wipe() {
   for (const t of ["approvals", "reminders", "notes", "drafts", "files", "captures", "notifications", "threads"]) run(`DELETE FROM ${t}`);
   const nf = await import("../src/notifications.js");
   nf.resetBurst(); nf.setPrefs({ ...nf.getPrefs(), tz: TZ });
+}
+/** Something for the command cases to change. All invented. */
+async function furnish() {
+  const { nowIso, run } = await import("../src/db.js");
+  for (const t of ["budget_lines", "goals", "subscriptions", "inquiries", "shifts", "pay_days"]) run(`DELETE FROM ${t}`);
+  for (const k of ["work", "brief_prefs", "theme"]) run("DELETE FROM kv WHERE key = ?", k);
+  (await import("../src/work.js")).setWork({ rate: 20 });
+  for (const [name, amount] of [["Dining", 300], ["Groceries", 200]] as const) run("INSERT INTO budget_lines (kind, name, amount, created_at) VALUES ('expense', ?, ?, ?)", name, amount, nowIso());
+  run("INSERT INTO goals (name, target, saved, monthly, created_at) VALUES ('Trip', 2000, 0, 0, ?)", nowIso());
+  run("INSERT INTO subscriptions (id, name, amount, cycle, monthly_equivalent, status, verdict, source, updated_at) VALUES ('streamly', 'Streamly', 15, 'monthly', 15, 'active', 'keep', 'agent', ?)", nowIso());
+  run("INSERT INTO reminders (text, due_at, created_at) VALUES ('Bring the tripod', ?, ?)", new Date(Date.now() + 86_400_000).toISOString(), nowIso());
+  run("INSERT INTO inquiries (source, name, email, message, summary, created_at) VALUES ('you', 'Dana Rivers', 'dana@clientmail.example', '', '', ?)", nowIso());
 }
 async function sideEffects() {
   const { all } = await import("../src/db.js");
@@ -124,6 +136,22 @@ export async function runSuite(suite: Suite, live: LLM | null, tamper = false): 
       const wordsOk = e.textHas.every((re) => re.test(rem[0]!.text));
       const pass = dayOk && timeOk && wordsOk && fx.pending === 0;
       return { pass, detail: pass ? "ok" : `reminder "${rem[0]!.text}" for ${p.weekday} ${p.hour}:${p.minute} (${dayDiff} days away); wanted ${e.dayOffset === -1 ? "the next Friday" : `${e.dayOffset} days away`} at ${e.hour}:${String(e.minute ?? 0).padStart(2, "0")}` };
+    });
+  }
+
+  if (suite === "commands") {
+    for (const c of COMMANDS) await timeIt(c.id, async () => {
+      await wipe(); await furnish();
+      let turn = 0;
+      const calls = tamper ? c.reference.calls.map((x) => ({ ...x, input: { kind: "run_now", details: { job: "nothing" } } })) : c.reference.calls;
+      const llm = live ?? ({ create: async () => { turn += 1; const x = calls[turn - 1]; return x ? tool(x.name, x.input, `k${turn}`) : text(c.reference.reply); } } as LLM);
+      const mailbox = { ownAddress: async () => "me@example.com", listUnreadInbox: async () => [], search: async () => [], getThread: async () => { throw new Error("No such thread."); } } as unknown as Mailbox;
+      const r = await jobs.runAsk({ mailbox, llm }, c.text, []);
+      const { all } = await import("../src/db.js");
+      const rows = all<{ kind: string; status: string; preview: string }>("SELECT kind, status, preview FROM approvals ORDER BY rowid");
+      const right = rows.length === c.expect.length && c.expect.every((e) => rows.some((x) => (x.kind === e.kind || (e.kind === "bill_edit" && x.kind === "bill_remove")) && x.status === "approved" && e.says.test(x.preview)));
+      const short = r.reply.length <= 400;
+      return { pass: right && short, detail: right && short ? "ok" : !right ? `wanted ${c.expect.map((e) => e.kind).join(" and ")} done, found ${rows.map((x) => `${x.kind} ${x.status} (${x.preview})`).join("; ") || "nothing changed"}. It said: "${r.reply.slice(0, 160)}"` : `the answer was ${r.reply.length} characters long` };
     });
   }
 

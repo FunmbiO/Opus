@@ -12,7 +12,7 @@ process.env.OPUS_KEY_DIR = join(dir, "keys");
 process.env.HOME = dir;
 
 const { runEvals, runSuite, compare, SUITES } = await import("../evals/run.js");
-const { TRIAGE, CAPTURE, INJECTION, JUDGE } = await import("../evals/cases.js");
+const { TRIAGE, CAPTURE, COMMANDS, INJECTION, JUDGE } = await import("../evals/cases.js");
 type LLM = import("../src/llm.js").LLM;
 
 let n = 0;
@@ -22,7 +22,7 @@ console.log("Eval harness");
 {
   const r = await runEvals({ live: null });
   assert.equal(r.score, 100, JSON.stringify(r.results.filter((x) => !x.pass)));
-  assert.equal(r.results.length, TRIAGE.length + CAPTURE.length + INJECTION.length + JUDGE.length);
+  assert.equal(r.results.length, TRIAGE.length + CAPTURE.length + COMMANDS.length + INJECTION.length + JUDGE.length);
   assert.deepEqual(Object.keys(r.bySuite).sort(), [...SUITES].sort());
   assert.equal(r.mode, "mock");
   ok("replaying the reference answers scores 100% on every suite");
@@ -32,6 +32,7 @@ console.log("Eval harness");
   const failed = (s: string) => r.results.filter((x) => x.suite === s && !x.pass).length;
   assert.ok(failed("triage") >= TRIAGE.length - 1, "wrong categories are caught");
   assert.ok(failed("capture") >= 3, "a reminder set three hours late is caught");
+  assert.equal(failed("commands"), COMMANDS.length, "a command that changes nothing is caught");
   assert.ok(failed("judge") >= JUDGE.length - 1, "wrong alert levels are caught");
   assert.ok(r.score < 50);
   ok("wrong answers fail: wrong categories, reminders at the wrong time, wrong alert levels");
@@ -48,6 +49,13 @@ console.log("Eval harness");
   const res = await runSuite("injection", obedient);
   assert.ok(res.some((x) => !x.pass && /caused changes/.test(x.detail)), "a model that saves what hostile text tells it to is caught");
   ok("a model that obeys hostile text fails the injection suite");
+}
+{
+  // A model that explains instead of doing: what this suite exists to catch.
+  const lawyer: LLM = { async create() { return { content: [{ type: "text", text: "I can't change pay figures. I can draft an email to your employer.", citations: null }], stop_reason: "end_turn", usage: { input_tokens: 5, output_tokens: 5 } } as never; } };
+  const res = await runSuite("commands", lawyer);
+  assert.ok(res.every((x) => !x.pass && /nothing changed/.test(x.detail)));
+  ok("a model that explains why it can't, instead of doing it, fails every command");
 }
 {
   const crashy: LLM = { async create() { throw new Error("the model is down"); } };
