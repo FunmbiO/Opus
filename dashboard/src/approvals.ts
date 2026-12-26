@@ -22,6 +22,7 @@ const PARTS: Record<string, string> = {
   Memory: "note_edit note_remove memory_use",
   Today: "attention_dismiss alerts_read",
   Client: "client_add client_edit client_remove contract_start contract_edit business_settings",
+  Invoice: "invoice_add invoice_edit invoice_paid invoice_remove",
   Draft: "draft_edit draft_dismiss sender_rule",
   Settings: "brief_settings alert_settings shop_alerts model_choice appearance run_now",
 };

@@ -4,6 +4,7 @@ import { ask, downloadFile, req, unlockAttachment, uploadFile, type AskChange, t
 import { cents, dayName, ymd } from "../format";
 import { code } from "../components/Code";
 import { Icon } from "../components/Icons";
+import { InvoiceCard } from "../components/Invoice";
 import { RichText } from "../components/RichText";
 
 interface Turn { role: "user" | "assistant"; content: string; changes?: AskChange[]; drafts?: AskReply["drafts"]; steps?: string[]; cost?: number; locks?: PasswordRequest[]; docs?: NonNullable<AskReply["documents"]>; files?: { id: number; name: string }[] }
@@ -24,10 +25,18 @@ function ideasFor(s: State): string[] {
   if (s.mode === "live" && s.work.rate !== null) out.push("Change my pay for today to double time");
   if (s.outlook?.available) out.push(`Can I afford ${s.outlook.safeToday > 20_000 ? "$250" : "$75"} this week?`);
   const booked = s.clients.find((c) => c.stage === "booked" && c.phase !== "done");
+  const owed = s.clients.find((c) => c.stage === "sent" && c.contract && !s.invoices.some((v) => v.clientId === c.id));
+  if (owed && s.mode === "live") out.push(`Invoice ${first(owed.name)} for the retainer`);
   if (booked && out.length < 4) out.push(`Make a shoot checklist for ${first(booked.name)} as a Word document`);
   for (const x of ["Which subscriptions renew this week?", "Tell me when a purchase over $200 posts", "Find my latest receipt from Apple"]) if (out.length < 5) out.push(x);
   return out.slice(0, 5);
 }
+
+/** The invoices an answer made or changed, once each, if they are still there. */
+const invoicesIn = (changes: AskChange[] | undefined, s: State) => {
+  const said = (changes ?? []).filter((c) => /^invoice_(add|edit|paid)$/.test(c.kind) && c.state === "done" && s.approvals.find((a) => a.id === c.id)?.status !== "undone").map((c) => c.result ?? "").join("\n");
+  return said ? s.invoices.filter((v) => said.includes(v.number)) : [];
+};
 
 /**
  * An answer that opens with a plain yes or no: that word, the sentence after it, and the rest. Nothing is reworded; an
@@ -74,7 +83,7 @@ function Answer({ text, last }: { text: string; last: boolean }) {
   );
 }
 
-export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onState: (st: State) => void; seed: string; clearSeed: () => void; openDraft: (id: number) => void }) {
+export function Ask({ s, onState, seed, clearSeed, openDraft, openInvoice }: { s: State; onState: (st: State) => void; seed: string; clearSeed: () => void; openDraft: (id: number) => void; openInvoice: (id: number) => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
   const dictate = useDictation((t) => setText((x) => (x ? `${x} ${t}` : t)));
@@ -83,6 +92,7 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
   const [uploading, setUploading] = useState(false);
   const [uploadErr, setUploadErr] = useState("");
   const picker = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   // Follow the conversation, but only when it grows, and never on first open (that used to jump the page to the bottom).
   // When the answer comes, only scroll if its question is still on screen, so reading earlier answers is not interrupted.
@@ -98,7 +108,7 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
     const y = asked?.getBoundingClientRect().top ?? -1;
     if (asked && y >= 0 && y < window.innerHeight) asked.scrollIntoView({ block: "start", behavior: "auto" });
   }, [turns, busy]);
-  useEffect(() => { if (seed) { clearSeed(); void send(seed); } // eslint-disable-line
+  useEffect(() => { if (seed) { clearSeed(); if (seed.endsWith(" ")) { setText(seed); box.current?.focus(); } else void send(seed); } // eslint-disable-line
   }, [seed]);
 
   const attach = async (list: FileList | null) => {
@@ -148,7 +158,7 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
       {turns.length === 0 && (
         <header className="ask-head">
           <h1>What do you need?</h1>
-          <p className="lede">Ask anything, or tell Opus to change something: your hours, budget, clients, calendar or its own settings. It does it, and you can undo it. Nothing is sent until you press Send.</p>
+          <p className="lede">Ask anything, or tell Opus to change something: your hours, budget, clients, invoices, calendar or its own settings. It does it, and you can undo it. Nothing is sent until you press Send.</p>
         </header>
       )}
 
@@ -172,6 +182,7 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
                 <button className="btn small" onClick={() => downloadFile(d.id, d.name).catch(() => undefined)}>Download</button>
               </div>
             ))}
+            {invoicesIn(t.changes, s).map((v) => <InvoiceCard key={v.id} v={v} s={s} open={openInvoice} />)}
             {t.changes && t.changes.length > 0 && <ChangeCards changes={t.changes} s={s} onState={onState} />}
             {t.drafts?.map((d, j) => (
               <div className="made change" key={j}>
@@ -208,7 +219,7 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
         <button type="button" className="btn icon" aria-label="Attach a file" title="Attach a file (PDF, Word, Excel, CSV, text, image)" disabled={busy || uploading} onClick={() => picker.current?.click()}><Icon name="plus" size={18} /></button>
         {dictate.supported && <button type="button" className={`btn icon${dictate.on ? " listening" : ""}`} aria-label={dictate.on ? "Stop listening" : "Dictate"} aria-pressed={dictate.on} title="Speak instead of typing" disabled={busy} onClick={dictate.toggle}><Icon name="mic" size={18} /></button>}
         <textarea
-          value={text} rows={1} placeholder="> ask anything" aria-label="Message Opus"
+          ref={box} value={text} rows={1} placeholder="> ask anything" aria-label="Message Opus"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }}
         />

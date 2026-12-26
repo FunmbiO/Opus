@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Client, Contract, Item, JadedSettings, Phase, Stage, State } from "../types";
 import { ago, calcTotals, longDate, money } from "../format";
 import { Icon } from "../components/Icons";
+import { InvoiceRows, InvoiceView, type InvoiceActions } from "../components/Invoice";
 
 export interface ClientActions {
   scan: () => void;
@@ -40,13 +41,24 @@ const toEdit = (c: Contract): Edit => ({
   coverSubject: c.coverSubject, coverBody: c.coverBody,
 });
 
-export function Clients({ s, a, openDraft, openId, setOpenId }: { s: State; a: ClientActions; openDraft?: (id: number) => void; openId: number | null; setOpenId: (id: number | null) => void }) {
+interface Props {
+  s: State; a: ClientActions; inv: InvoiceActions; openDraft?: (id: number) => void;
+  openId: number | null; setOpenId: (id: number | null) => void; invoiceId: number | null; setInvoiceId: (id: number | null) => void;
+}
+export function Clients({ s, a, inv, openDraft, openId, setOpenId, invoiceId, setInvoiceId }: Props) {
   const [settings, setSettings] = useState(false);
+  const [allPaid, setAllPaid] = useState(false);
+  const invoice = s.invoices.find((v) => v.id === invoiceId);
+  const at = settings ? "settings" : `${invoiceId}/${openId}`;
+  // Each of these is a page of its own, so it starts at its top, where the way back is.
+  useEffect(() => { if (at !== "null/null") window.scrollTo(0, 0); }, [at]);
   const open = s.clients.find((c) => c.id === openId);
 
-  if (settings) return <SettingsPanel initial={s.jaded} a={a} back={() => setSettings(false)} />;
-  if (open) return <Detail c={open} s={s} a={a} openDraft={openDraft} back={() => setOpenId(null)} />;
+  if (settings) return <SettingsPanel initial={s.jaded} a={a} back={() => setSettings(false)} from={invoice ? "The invoice" : "All clients"} />;
+  if (invoice) return <InvoiceView key={invoice.id} v={invoice} s={s} a={inv} back={() => setInvoiceId(null)} settings={() => setSettings(true)} />;
+  if (open) return <Detail c={open} s={s} a={a} inv={inv} openInvoice={setInvoiceId} openDraft={openDraft} back={() => setOpenId(null)} />;
 
+  const owing = s.invoices.filter((v) => v.state !== "paid"), paid = s.invoices.filter((v) => v.state === "paid");
   const active = s.clients.filter((c) => c.stage !== "booked" && c.stage !== "declined");
   const count = (st: Stage) => s.clients.filter((c) => c.stage === st).length;
   const needs = s.clients.filter((c) => c.stage === "contract" || c.stage === "replied" || c.stage === "new").length;
@@ -72,6 +84,14 @@ export function Clients({ s, a, openDraft, openId, setOpenId }: { s: State; a: C
         ))}
       </div>
 
+      <section className="inv-list" aria-label="Invoices">
+        <div className="panel-head"><h2>Invoices</h2><button className="textbtn" onClick={() => inv.say("Invoice ")}>New invoice</button></div>
+        {s.invoices.length === 0 && <p className="empty">None yet. In Ask, say who it is for and what to charge: “Invoice Sam $400 for the car shoot”.</p>}
+        <InvoiceRows list={allPaid ? [...owing, ...paid] : owing} open={setInvoiceId} />
+        {paid.length > 0 && <button className="textbtn" onClick={() => setAllPaid(!allPaid)}>{allPaid ? "Hide paid" : `Show ${paid.length} paid`}</button>}
+      </section>
+
+      <div className="panel-head"><h2>Inquiries</h2></div>
       {s.clients.length === 0 && <p className="empty big">No inquiries yet. When one arrives, it shows up here with a drafted reply and contract.</p>}
       <div className="rows">
         {s.clients.map((c) => (
@@ -94,7 +114,7 @@ export function Clients({ s, a, openDraft, openId, setOpenId }: { s: State; a: C
 
 // ---- One client ------------------------------------------------------------
 
-function Detail({ c, s, a, back, openDraft }: { c: Client; s: State; a: ClientActions; back: () => void; openDraft?: (id: number) => void }) {
+function Detail({ c, s, a, inv, openInvoice, back, openDraft }: { c: Client; s: State; a: ClientActions; inv: InvoiceActions; openInvoice: (id: number) => void; back: () => void; openDraft?: (id: number) => void }) {
   const k = c.contract;
   const [f, setF] = useState<Edit | null>(k ? toEdit(k) : null);
   const [confirm, setConfirm] = useState(false);
@@ -108,6 +128,7 @@ function Detail({ c, s, a, back, openDraft }: { c: Client; s: State; a: ClientAc
 
   const dirty = useMemo(() => !!(k && f && JSON.stringify(f) !== JSON.stringify(toEdit(k))), [k, f]);
   const sent = k?.status === "sent";
+  const theirs = s.invoices.filter((v) => v.clientId === c.id), has = (kind: string) => theirs.some((v) => v.kind === kind || v.kind === "full");
   const t = f ? calcTotals(f.items, f.discount, f.taxRate, f.depositPct) : null;
   const set = <K extends keyof Edit>(key: K, v: Edit[K]) => setF((p) => (p ? { ...p, [key]: v } : p));
   const setItem = (i: number, patch: Partial<Item>) => set("items", f!.items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -255,7 +276,7 @@ function Detail({ c, s, a, back, openDraft }: { c: Client; s: State; a: ClientAc
               )}
               {ready && (
                 <>
-                  <p>This sends <b>{k.coverSubject}</b> to <b>{k.clientEmail}</b> with the agreement PDF attached ({money(k.totals.total)} total). It is the only email Opus ever sends, and only when you press the button.</p>
+                  <p>This sends <b>{k.coverSubject}</b> to <b>{k.clientEmail}</b> with the agreement PDF attached ({money(k.totals.total)} total). Nothing goes out until you press the button.</p>
                   <label className="check"><input type="checkbox" checked={discussed} onChange={(e) => setDiscussed(e.target.checked)} /> I've discussed this with {k.clientName.split(" ")[0] || "the client"}, and I've read the contract.</label>
                   {!confirm ? (
                     <button className="btn primary" disabled={!discussed} onClick={() => setConfirm(true)}><Icon name="send" size={16} /> Approve and send…</button>
@@ -271,6 +292,16 @@ function Detail({ c, s, a, back, openDraft }: { c: Client; s: State; a: ClientAc
           )}
         </>
       )}
+
+      <section className="panel" aria-label="Invoices">
+        <div className="panel-head"><h2>Invoices</h2></div>
+        <InvoiceRows list={theirs} open={openInvoice} />
+        <div className="sub-actions">
+          {k && !has("retainer") && <button className="btn" onClick={() => inv.say(`Invoice ${c.name || c.email} for the retainer`)}>Invoice the retainer</button>}
+          {k && !has("balance") && <button className="btn" onClick={() => inv.say(`Invoice ${c.name || c.email} for the balance`)}>Invoice the balance</button>}
+          <button className="btn ghost" onClick={() => inv.say(`Invoice ${c.name || c.email} for `)}>Something else</button>
+        </div>
+      </section>
 
       <div className="sub-actions cl-foot">
         {c.stage !== "booked" && <button className="btn" onClick={() => a.outcome(c.id, "booked")}>Mark as booked</button>}
@@ -313,7 +344,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 
 // ---- Pricing and terms -----------------------------------------------------
 
-function SettingsPanel({ initial, a, back }: { initial: JadedSettings; a: ClientActions; back: () => void }) {
+function SettingsPanel({ initial, a, back, from }: { initial: JadedSettings; a: ClientActions; back: () => void; from: string }) {
   const [f, setF] = useState(initial);
   const dirty = JSON.stringify(f) !== JSON.stringify(initial);
   const biz = (k: keyof JadedSettings["business"], v: string) => setF({ ...f, business: { ...f.business, [k]: v } });
@@ -321,7 +352,7 @@ function SettingsPanel({ initial, a, back }: { initial: JadedSettings; a: Client
 
   return (
     <div className="view">
-      <button className="textbtn back" onClick={back}>← All clients</button>
+      <button className="textbtn back" onClick={back}>← {from}</button>
       <header className="hero slim">
         <div>
           <div className="eyebrow">Business settings</div>
@@ -351,7 +382,16 @@ function SettingsPanel({ initial, a, back }: { initial: JadedSettings; a: Client
       </section>
 
       <section className="panel">
-        <div className="panel-head"><h2>Your details on the contract</h2></div>
+        <div className="panel-head"><h2>Invoices</h2></div>
+        <Field label="How clients pay you" hint="Printed on every invoice, so write it the way they should read it."><textarea className="inp" rows={2} maxLength={300} value={f.howToPay} placeholder="Interac e-transfer to you@example.com" onChange={(e) => setF({ ...f, howToPay: e.target.value })} /></Field>
+        <div className="fgrid">
+          <Field label="Days to pay"><input className="inp" type="number" min="0" max="120" value={f.dueDays} onChange={(e) => setF({ ...f, dueDays: e.target.valueAsNumber || 0 })} /></Field>
+          <Field label={`${f.taxLabel || "Tax"} number`} hint="Only needed if you charge tax."><input className="inp" maxLength={30} value={f.taxNumber} onChange={(e) => setF({ ...f, taxNumber: e.target.value })} /></Field>
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head"><h2>Your details on contracts and invoices</h2></div>
         <div className="fgrid">
           <Field label="Business name"><input className="inp" value={f.business.name} onChange={(e) => biz("name", e.target.value)} /></Field>
           <Field label="Signed by"><input className="inp" value={f.business.signer} onChange={(e) => biz("signer", e.target.value)} /></Field>

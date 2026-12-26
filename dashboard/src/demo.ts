@@ -3,7 +3,7 @@ import defaults from "../../shared/jaded-defaults.json";
 import { calcTotals } from "./format";
 import { demoBriefOutlook, demoOutlook } from "./demoOutlook";
 import { demoAttention, demoRules, demoTimeline, demoTrajectory, withProgress } from "./demoLife";
-import type { Client, Contract, JadedSettings, Money, Pay, State, Sub, Approval, Alert, Work, Category } from "./types";
+import type { Client, Contract, Invoice, JadedSettings, Money, Pay, State, Sub, Approval, Alert, Work, Category } from "./types";
 
 /**
  * Shown when the dashboard can't reach the agent (for example the standalone preview file).
@@ -55,6 +55,16 @@ function demoClients(): Client[] {
   ];
 }
 
+/** One paid, one waiting: enough to see what the list is for. */
+function demoInvoices(): Invoice[] {
+  const one = (id: number, kind: Invoice["kind"], clientId: number | null, clientName: string, clientEmail: string, item: string, total: number, state: Invoice["state"], due: number): Invoice => ({
+    id, number: `ES-${ymd(0).slice(0, 4)}-00${id}`, kind, clientId, clientName, clientEmail, issueDate: ymd(due - 14), dueDate: ymd(due), paidAt: state === "paid" ? ymd(due - 3) : null, sentAt: state === "draft" ? null : iso(24 * 5), sentTo: state === "draft" ? null : clientEmail,
+    updatedAt: iso(24 * 5), items: [item], totals: { subtotal: total, discount: 0, tax: 0, total, received: state === "paid" ? total : 0, due: state === "paid" ? 0 : total }, state, sent: state !== "draft", problems: [],
+    cover: { subject: `Invoice ES-${ymd(0).slice(0, 4)}-00${id} from Example Studio`, body: `Hi ${clientName.split(" ")[0]},\n\nHere is your invoice for ${item.toLowerCase()}.\n\nThank you,\nAlex` },
+  });
+  return [one(2, "custom", null, "Sam Okafor", "sam@example.com", "Car shoot", 400, "draft", 14), one(1, "retainer", 3, "Chidi & Lola Eze", "lola.eze@example.com", "Retainer for wedding videography", 360, "paid", -50)];
+}
+
 export function demoState(): State {
   const now = new Date();
   const h = (n: number) => new Date(now.getTime() - n * 3_600_000).toISOString();
@@ -77,6 +87,7 @@ export function demoState(): State {
         preview: "Hey Sam, Sunday works. Around 6 is perfect. Want me to bring dessert?\n\n[CONFIRM: that you're free Sunday evening]" },
     ].map((d) => ({ ...d, category: d.category as Category, body: d.preview, to: d.id === 1 ? "priya.nair@example.com" : "sam.okafor@example.com", kind: "reply" as const, tainted: false, status: "waiting" as const, sendAt: null, version: "1", problems: [] as string[] })),
     senders: [{ addr: "news@example.com", source: "opus" as const, reason: "a mass mailing with an unsubscribe link, and you have never written to them" }],
+    invoices: demoInvoices(),
     clients: demoClients().map((c) => (c.id === 3 ? withProgress(c, "editing", 10, now) : c)),
     finance: {
       income: 0, fixed: 290.9, planned: 0, saving: 0, left: -290.9, savingsRate: null, hasIncome: false, unpricedCount: 3,

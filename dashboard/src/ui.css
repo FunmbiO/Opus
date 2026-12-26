@@ -557,3 +557,23 @@ main:has(> .ask) { display: flex; flex-direction: column; min-height: 100vh; min
   html[data-kb] .composer { position: static; }
   html[data-kb] .tabbar { display: none; }
 }
+
+/* Invoices: the page is the client's own (paper, always light), so it sits on the dark like a real sheet. */
+.inv-card { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 520px; }
+.inv-page { display: block; width: 100%; max-width: 640px; aspect-ratio: 612 / 792; padding: 0; border: 0; border-radius: 6px; overflow: auto; background: var(--paper-2); cursor: zoom-in; -webkit-overflow-scrolling: touch; }
+.inv-page img { display: block; width: 100%; height: auto; }
+.inv-page.big { cursor: zoom-out; }
+.inv-page.big img { width: 200%; max-width: none; }
+.inv-page.blank { display: grid; place-items: center; padding: 24px; color: var(--ink-2); text-align: center; cursor: default; }
+.inv-actions { margin: 0; }
+.inv-view { display: flex; flex-direction: column; gap: 18px; }
+.inv-view > .back { align-self: flex-start; }
+.inv-view .cl-msg p { margin: 10px 0 0; }
+.inv-lede { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inv-list { margin-bottom: 28px; }
+.inv-overdue { background: var(--bad-soft); color: var(--bad); }
+.inv-sent { background: var(--accent-soft); color: var(--accent-ink); }
+.inv-paid { background: var(--green-soft); color: var(--green); }
+@media (max-width: 560px) {
+  .inv-actions .btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
+}

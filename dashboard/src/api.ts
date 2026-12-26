@@ -81,6 +81,14 @@ export async function openPdf(id: number) {
   window.open(URL.createObjectURL(await res.blob()), "_blank");
 }
 
+/** An invoice as the client will see it: the PDF, or a picture of its first page. */
+export async function invoiceFile(id: number, what: "pdf" | "picture"): Promise<Blob> {
+  const t = token();
+  const res = await netFetch(`/api/invoices/${id}/${what}`, { headers: t ? { authorization: `Bearer ${t}` } : {} });
+  if (!res.ok) throw new ApiError("Could not draw the invoice.");
+  return res.blob();
+}
+
 /** Sends a decision. In demo mode (no agent) the caller applies it locally instead. */
 export const act = (path: string) => call(`/api/${path}`, "POST");
 

@@ -1,10 +1,11 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Contract, Draft, JadedSettings, State } from "./types";
+import type { Contract, Invoice, Draft, JadedSettings, State } from "./types";
 import { act, ApiError, bankLinkToken, load, makeTrackerKey, openPdf, req, simulateLatePay, simulatePurchase } from "./api";
 import type { OutlookActions } from "./components/FinancialOutlook";
 import { rememberMailbox, useBackFromGmail } from "./gmail";
 import { Approvals, Ask, Boundary, Budget, Clients, DraftDrawer, NotificationCentre, Settings, warmPages } from "./pages";
 import { forgetLink, openPlaid, rememberLink, savedLink } from "./plaid";
+import type { InvoiceActions } from "./components/Invoice";
 import type { ClientActions, Edit } from "./views/Clients";
 import { SignIn } from "./components/SignIn";
 import { Icon } from "./components/Icons";
@@ -58,11 +59,12 @@ export default function App() {
   const [moneyView, setMoneyView] = useState<MoneyView>(start.money ?? "outlook");
   const [setView, setSetView] = useState<SettingsView>("automations");
   const [clientId, setClientId] = useState<number | null>(null);
+  const [invoiceId, setInvoiceId] = useState<number | null>(null);
   const [testAmount, setTestAmount] = useState<string | undefined>();
   // The agent stopped answering. What is on screen stays, marked with when it was last right.
   const [offline, setOffline] = useState(false);
   /** Goes anywhere by name, including the older "subs". */
-  const go = useCallback((t: string) => { const p = place(t); setTab(p.tab); if (p.tab === "budget") { setMoneyView(p.money ?? "outlook"); setTestAmount(undefined); } if (p.tab === "clients") setClientId(null); setMore(false); }, []);
+  const go = useCallback((t: string) => { const p = place(t); setTab(p.tab); if (p.tab === "budget") { setMoneyView(p.money ?? "outlook"); setTestAmount(undefined); } if (p.tab === "clients") { setClientId(null); setInvoiceId(null); } setMore(false); }, []);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   const [theme, setTheme] = useState<Theme>(readTheme);
@@ -307,7 +309,8 @@ export default function App() {
       return { ...p, attention: { ...p.attention, items: back ? [...p.attention.items, back] : p.attention.items, dismissed: p.attention.dismissed.filter((x) => x.id !== id) } };
     }, "Back on your list");
   };
-  const openClient = (id: number) => { setTab("clients"); setClientId(id); };
+  const openClient = (id: number) => { setTab("clients"); setClientId(id); setInvoiceId(null); };
+  const openInvoice = (id: number) => { setTab("clients"); setInvoiceId(id); };
   const testPurchase = (amount?: string) => { setTab("budget"); setMoneyView("outlook"); setTestAmount(amount ?? ""); };
 
   const runTriage = () => run("triage", "run/triage", (p) => p, "Inbox sorted");
@@ -336,6 +339,17 @@ export default function App() {
       exec(`del${inquiryId}`, () => req("POST", `inquiries/${inquiryId}/delete`, { confirmed: true }), (p) => ({ ...p, clients: p.clients.filter((c) => c.id !== inquiryId) }), "Client deleted"),
     progress: (inquiryId, b) => { void exec(`prog${inquiryId}`, () => req("PUT", `inquiries/${inquiryId}/progress`, b), (p) => ({ ...p, clients: p.clients.map((c) => (c.id === inquiryId ? { ...c, ...b } : c)) }), "Saved"); },
     pdf: (id) => { if (s.mode === "demo") say("PDF preview needs the live agent."); else openPdf(id).catch(() => say("Could not build the PDF.")); },
+  };
+
+  const mapInvoice = (id: number, fn: (v: Invoice) => Invoice) => (p: State): State => ({ ...p, invoices: p.invoices.map((v) => (v.id === id ? fn(v) : v)) });
+  const invoiceActions: InvoiceActions = {
+    busy,
+    send: (v) => exec(`inv${v.id}`, () => req("POST", `invoices/${v.id}/send`, { approved: true, to: v.clientEmail, version: v.updatedAt }),
+      (p) => mapInvoice(v.id, (x) => ({ ...x, sent: true, state: "sent", sentAt: p.now, sentTo: x.clientEmail }))(p), s.mode === "demo" ? "Marked as sent. This is the demo, so nothing went out." : "Invoice sent"),
+    paid: (v, paid) => { void exec(`inv${v.id}`, () => req("POST", `invoices/${v.id}/paid`, { paid }),
+      (p) => mapInvoice(v.id, (x) => ({ ...x, state: paid ? "paid" : x.sent ? "sent" : "draft", paidAt: paid ? p.now.slice(0, 10) : null, totals: { ...x.totals, received: paid ? x.totals.total : 0, due: paid ? 0 : x.totals.total } }))(p), paid ? "Marked as paid" : "Marked as not paid"); },
+    remove: (v) => exec(`inv${v.id}`, () => req("POST", `invoices/${v.id}/delete`, { confirmed: true }), (p) => ({ ...p, invoices: p.invoices.filter((x) => x.id !== v.id) }), "Invoice deleted"),
+    say: (words) => { setTab("ask"); setSeed(words); },
   };
 
   const demoNote = (p: State) => p;
@@ -400,7 +414,7 @@ export default function App() {
     busy,
     ask: (q) => { setTab("ask"); setSeed(q); },
   };
-  const attentionActions = { openDraft: (id: number) => setDraft({ id }), openClient, go, decide, dismiss: (id: string) => { void dismissInsight(id); }, restore: (id: string) => { void restoreInsight(id); }, busy };
+  const attentionActions = { openDraft: (id: number) => setDraft({ id }), openClient, openInvoice, go, decide, dismiss: (id: string) => { void dismissInsight(id); }, restore: (id: string) => { void restoreInsight(id); }, busy };
   const askOpus = (q: string) => { setTab("ask"); setSeed(q); };
   const noteActions: NoteActions = {
     busy,
@@ -436,7 +450,8 @@ export default function App() {
     { id: "opening", label: "Play the opening again", group: "Do", icon: "sun", run: () => setOpening("replay") },
     { id: "backup", label: "Back up now", group: "Do", icon: "shield", run: () => { void exec("backup", () => req("POST", "backup"), demoNote, needsLive || "Backed up"); } },
     { id: "theme", label: `Theme: ${theme === "system" ? "match the device (switch to dark)" : theme === "dark" ? "dark (switch to light)" : "light (switch to match the device)"}`, group: "Do", icon: theme === "light" ? "sun" : "moon", run: cycleTheme },
-    ...s.attention.items.map((i) => ({ id: `in-${i.id}`, label: i.title, group: "On your list", icon: "alert", run: () => (i.ref?.type === "draft" ? setDraft({ id: Number(i.ref.id) }) : i.ref?.type === "client" ? openClient(Number(i.ref.id)) : go(i.tab)) })),
+    ...s.attention.items.map((i) => ({ id: `in-${i.id}`, label: i.title, group: "On your list", icon: "alert", run: () => (i.ref?.type === "draft" ? setDraft({ id: Number(i.ref.id) }) : i.ref?.type === "invoice" ? openInvoice(Number(i.ref.id)) : i.ref?.type === "client" ? openClient(Number(i.ref.id)) : go(i.tab)) })),
+    ...s.invoices.map((v) => ({ id: `inv-${v.id}`, label: `${v.number} ${v.clientName}`, group: "Invoices", icon: "file", run: () => openInvoice(v.id) })),
     ...s.clients.map((c) => ({ id: `cl-${c.id}`, label: c.name || c.email, group: "Clients", icon: "clients", run: () => openClient(c.id) })),
     ...s.subscriptions.map((x) => ({ id: `sub-${x.id}`, label: x.name, group: "Subscriptions", icon: "subs", hint: x.amount != null ? money(x.amount) : undefined, run: () => { setQuery(x.name); go("subs"); } })),
     ...s.drafts.map((d) => ({ id: `dr-${d.id}`, label: d.subject || "Draft", group: "Drafts", icon: "draft", run: () => setDraft({ id: d.id }) })),
@@ -498,8 +513,8 @@ export default function App() {
         <Boundary at={tab}>
           <Suspense fallback={<div className="page-wait" aria-label="Loading"><div className="spinner" /></div>}>
             {tab === "today" && <Today s={s} a={attentionActions} testPurchase={() => testPurchase()} runTriage={runTriage} sorting={busy === "triage"} cancelReminder={(id) => run(`rem${id}`, `reminders/${id}/cancel`, (p) => ({ ...p, reminders: p.reminders.filter((x) => x.id !== id), timeline: p.timeline.filter((x) => x.id !== `reminder:${id}`) }), "Reminder cancelled")} />}
-            {tab === "clients" && <Clients s={s} a={clientActions} openDraft={(id) => setDraft({ id })} openId={clientId} setOpenId={setClientId} />}
-            {tab === "ask" && <Ask s={s} onState={setS} seed={seed} clearSeed={() => setSeed("")} openDraft={(id) => setDraft({ id })} />}
+            {tab === "clients" && <Clients s={s} a={clientActions} openDraft={(id) => setDraft({ id })} openId={clientId} setOpenId={setClientId} inv={invoiceActions} invoiceId={invoiceId} setInvoiceId={setInvoiceId} />}
+            {tab === "ask" && <Ask s={s} onState={setS} seed={seed} clearSeed={() => setSeed("")} openDraft={(id) => setDraft({ id })} openInvoice={openInvoice} />}
             {tab === "budget" && <Budget key={testAmount === undefined ? "money" : `test${testAmount}`} s={s} o={outlookActions} a={budgetActions} m={moneyActions} w={workActions} view={moneyView} setView={setMoneyView} amount={testAmount}
               subs={{ keep, prepare, query, setQuery, busy, setAccount: (id, accountId) => { void fin(`acct${id}`, `subscriptions/${encodeURIComponent(id)}/account`, "PUT", { accountId }, "Saved. The outlook uses it now."); } }} />}
             {tab === "approvals" && <Approvals s={s} decide={decide} undo={undo} revert={revert} busy={busy} />}

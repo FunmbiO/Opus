@@ -30,7 +30,7 @@ export interface Insight {
   when: string | null;
   score: number;
   tab: Tab;
-  ref: { type: "draft" | "approval" | "client"; id: string } | { type: "link"; id: string } | null;
+  ref: { type: "draft" | "approval" | "client" | "invoice"; id: string } | { type: "link"; id: string } | null;
   /** Drafts and approvals have their own buttons, so they are decided there and not dismissed here. */
   dismissable: boolean;
 }
@@ -173,7 +173,7 @@ function calendarAndClients({ now, today, tz }: Ctx): Draft[] {
   for (const v of listInvoices()) if (invoiceState(v, today) === "overdue") {
     const late = dayDiff(v.dueDate, today);
     out.push({ id: `invoice:overdue:${v.id}:${v.dueDate}`, lane: "act", area: "clients", weight: late >= 14 ? 3 : 2, when: v.dueDate, title: `${cleanForLog(v.clientName, 40)} has not paid invoice ${v.number}`,
-      detail: `${usd(invoiceTotals(v).due)} was due ${niceDate(v.dueDate)}, ${late} day${late === 1 ? "" : "s"} ago.`, why: "The invoice was sent, its due date has passed, and no payment is recorded. If they did pay, say so in Ask.", sources: ["Your invoices"], tab: "clients", ref: v.inquiryId ? { type: "client", id: String(v.inquiryId) } : null });
+      detail: `${usd(invoiceTotals(v).due)} was due ${niceDate(v.dueDate)}, ${late} day${late === 1 ? "" : "s"} ago.`, why: "The invoice was sent, its due date has passed, and no payment is recorded. If they did pay, say so in Ask.", sources: ["Your invoices"], tab: "clients", ref: { type: "invoice", id: String(v.id) } });
   }
   for (const c of clients) {
     const left = c.event_date ? dayDiff(today, c.event_date) : null;

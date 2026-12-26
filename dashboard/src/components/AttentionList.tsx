@@ -14,6 +14,7 @@ import { Icon } from "./Icons";
 export interface AttentionActions {
   openDraft: (id: number) => void;
   openClient: (id: number) => void;
+  openInvoice: (id: number) => void;
   go: (tab: string) => void;
   decide: (id: string, action: "approve" | "dismiss") => void;
   dismiss: (id: string) => void;
@@ -89,6 +90,7 @@ function Lead({ i, s, a }: { i: Insight; s: State; a: AttentionActions }) {
       <div className="lead-btns">
         {draft ? <button className="btn big" onClick={() => a.openDraft(draft.id)}>{missing.length ? `Finish the ${reply ? "reply" : "email"}` : "Read and send"}</button>
           : approval ? <><button className="btn big" disabled={a.busy === approval.id} onClick={() => a.decide(approval.id, "approve")}>Do it</button><button className="btn big plain" disabled={a.busy === approval.id} onClick={() => a.decide(approval.id, "dismiss")}>Not now</button></>
+          : i.ref?.type === "invoice" ? <button className="btn big" onClick={() => a.openInvoice(Number(i.ref!.id))}>Open invoice</button>
           : i.ref?.type === "client" ? <button className="btn big" onClick={() => a.openClient(Number(i.ref!.id))}>Open client</button>
           : i.ref?.type === "link" && i.ref.id.startsWith("https://mail.google.com/") ? <a className="btn big" {...gmailLink(i.ref.id)}>Open in Gmail</a>
           : i.tab !== "today" ? <button className="btn big" onClick={() => a.go(i.tab)}>Open {PAGE[i.tab] ?? "it"}</button> : null}
@@ -132,6 +134,7 @@ const PAGE: Record<string, string> = { budget: "Money", subs: "Subscriptions", c
 /** The one obvious next step, on the row itself. */
 function Primary({ i, a, approval, toggle }: { i: Insight; a: AttentionActions; approval?: Approval; toggle: () => void }) {
   if (i.ref?.type === "draft") return <button className="btn small" onClick={() => a.openDraft(Number(i.ref!.id))}>Review</button>;
+  if (i.ref?.type === "invoice") return <button className="btn small" onClick={() => a.openInvoice(Number(i.ref!.id))}>Open</button>;
   if (i.ref?.type === "client") return <button className="btn small" onClick={() => a.openClient(Number(i.ref!.id))}>Open</button>;
   if (i.ref?.type === "link" && i.ref.id.startsWith("https://mail.google.com/")) return <a className="btn small" {...gmailLink(i.ref.id)}>Gmail</a>;
   if (approval) return <button className="btn small" onClick={toggle}>Decide</button>;

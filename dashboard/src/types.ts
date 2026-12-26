@@ -64,6 +64,14 @@ export interface Pkg { id: string; name: string; price: number; description: str
 export interface JadedSettings {
   business: { name: string; email: string; phone: string; location: string; signer: string };
   taxLabel: string; taxRate: number; depositPct: number; packages: Pkg[]; terms: string; coverSubject: string; coverBody: string;
+  /** On invoices: how clients pay you, your tax number, and how many days they get. */
+  howToPay: string; taxNumber: string; dueDays: number;
+}
+export interface Invoice {
+  id: number; number: string; kind: "retainer" | "balance" | "full" | "custom"; clientId: number | null; clientName: string; clientEmail: string;
+  issueDate: string; dueDate: string; paidAt: string | null; sentAt: string | null; sentTo: string | null; updatedAt: string; items: string[];
+  totals: { subtotal: number; discount: number; tax: number; total: number; received: number; due: number };
+  state: "draft" | "sent" | "overdue" | "paid"; sent: boolean; cover: { subject: string; body: string }; problems: string[];
 }
 export interface BudgetLine { id: number; kind: "income" | "expense" | "saving"; name: string; amount: number }
 export interface GoalMonth { month: string; planned: number; amount: number }
@@ -153,7 +161,7 @@ export type Area = "money" | "calendar" | "mail" | "clients" | "work" | "system"
 export interface Insight {
   id: string; lane: Lane; area: Area; title: string; detail: string; why: string; sources: string[];
   basis: "confirmed" | "estimated"; when: string | null; score: number; tab: string;
-  ref: { type: "draft" | "approval" | "client" | "link"; id: string } | null; dismissable: boolean;
+  ref: { type: "draft" | "approval" | "client" | "invoice" | "link"; id: string } | null; dismissable: boolean;
 }
 export interface PastInsight { id: string; title: string; lane: Lane; at: string }
 export interface Attention { items: Insight[]; resolved: PastInsight[]; dismissed: PastInsight[] }
@@ -195,6 +203,7 @@ export interface State {
   subscriptions: Sub[];
   approvals: Approval[];
   clients: Client[];
+  invoices: Invoice[];
   finance: Finance;
   money: Money;
   pay: Pay;
