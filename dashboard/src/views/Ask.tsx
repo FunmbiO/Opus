@@ -21,6 +21,7 @@ function ideasFor(s: State): string[] {
   if (s.attention.items.length > 1) out.push("What should I deal with first today?");
   if (next) out.push(`What should I know before ${next.title}${next.date === today ? " today" : ` on ${dayName(next.date, s.now).replace("Tomorrow", "tomorrow").replace(/^on tomorrow/, "tomorrow")}`}?`.replace("on tomorrow", "tomorrow"));
   if (quiet) out.push(`Write a friendly follow-up to ${first(quiet.title)}`);
+  if (s.mode === "live" && s.work.rate !== null) out.push("Change my pay for today to double time");
   if (s.outlook?.available) out.push(`Can I afford ${s.outlook.safeToday > 20_000 ? "$250" : "$75"} this week?`);
   const booked = s.clients.find((c) => c.stage === "booked" && c.phase !== "done");
   if (booked && out.length < 4) out.push(`Make a shoot checklist for ${first(booked.name)} as a Word document`);
@@ -58,7 +59,7 @@ async function demoAnswer(q: string, s: State): Promise<Turn> {
 
 const DEMO_REPLY: Turn = {
   role: "assistant",
-  content: `This is the demo, so there is no inbox or calendar behind it. In the real app this box searches your mail, looks things up, writes drafts and documents, and checks your money. Try "Can I afford $250 this week?", which works here on the sample figures.`,
+  content: `This is the demo, so there is no inbox or calendar behind it. In the real app this box searches your mail, looks things up, writes drafts and documents, checks your money, and changes things in Opus when you tell it to. Try "Can I afford $250 this week?", which works here on the sample figures.`,
 };
 
 function Answer({ text, last }: { text: string; last: boolean }) {
@@ -147,7 +148,7 @@ export function Ask({ s, onState, seed, clearSeed, openDraft }: { s: State; onSt
       {turns.length === 0 && (
         <header className="ask-head">
           <h1>What do you need?</h1>
-          <p className="lede">Opus can look through your mail, calendar, money and clients, search the web, and write documents. Nothing is sent until you press Send.</p>
+          <p className="lede">Ask anything, or tell Opus to change something: your hours, budget, clients, calendar or its own settings. It does it, and you can undo it. Nothing is sent until you press Send.</p>
         </header>
       )}
 

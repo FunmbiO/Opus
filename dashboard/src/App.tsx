@@ -100,6 +100,19 @@ export default function App() {
     try { localStorage.setItem("aide-theme", theme); } catch { /* ignore */ }
     return () => device.removeEventListener("change", bar);
   }, [theme]);
+  // "Switch to light mode" said in chat reaches every device once. A theme you pick on a device afterwards stays.
+  const said = s?.mode === "live" ? s.theme : undefined;
+  useEffect(() => {
+    if (said === undefined) return;
+    try {
+      const seen = localStorage.getItem("aide-theme-said") ?? "";
+      if ((said?.at ?? "") === seen) return;
+      if (!seen) localStorage.setItem("aide-theme-was", readTheme());
+      const was = localStorage.getItem("aide-theme-was");
+      setTheme(said ? said.theme : was === "light" || was === "system" ? was : "dark"); // taken back with Undo: as it was before
+      localStorage.setItem("aide-theme-said", said?.at ?? "");
+    } catch { if (said) setTheme(said.theme); }
+  }, [said?.at, said === undefined]);
   const cycleTheme = () => setTheme((t) => (t === "system" ? "dark" : t === "dark" ? "light" : "system"));
 
   // A focused number box eats the mouse wheel (it changes the number instead of scrolling), which feels like the page froze.
@@ -369,6 +382,7 @@ export default function App() {
       catch (e) { say(e instanceof Error ? e.message : "That didn't work. Try again."); return null; }
       finally { setBusy(null); }
     },
+    normalPay: (date) => exec(`pay${date}`, () => req("POST", "work/pay-day", { date, multiplier: 1 }), (p) => ({ ...p, work: { ...p.work, days: p.work.days?.filter((d) => d.date !== date) } }), "Back to your usual rate."),
     addShift: (b) => exec("workadd", () => req("POST", "work/shifts", b), demoNote, needsLive || "Shift added"),
     confirm: (id, b) => exec(`shift${id}`, () => req("POST", `work/shifts/${id}/confirm`, b ?? {}), (p) => ({ ...p, work: { ...p.work, pending: p.work.pending.filter((x) => x.id !== id) } }), "Confirmed. It counts toward your pay."),
     reject: (id) => exec(`shift${id}`, () => req("POST", `work/shifts/${id}/reject`, {}), (p) => ({ ...p, work: { ...p.work, pending: p.work.pending.filter((x) => x.id !== id) } }), "Left out of your pay."),

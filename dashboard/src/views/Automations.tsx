@@ -5,12 +5,12 @@ import { req } from "../api";
 import { Icon } from "../components/Icons";
 
 const AUTO: { k: keyof State["autoApply"]; label: string; hint: string }[] = [
-  { k: "reminder", label: "Reminders", hint: "Set when you ask. Undo cancels it." },
-  { k: "calendar_event", label: "Calendar events", hint: "Added to Google Calendar when you ask. Undo removes it." },
-  { k: "budget_move", label: "Moving money between budget lines", hint: "Changes your plan, so it asks first unless you turn this on." },
-  { k: "budget_set", label: "Changing a budget line", hint: "Changes your plan, so it asks first unless you turn this on." },
-  { k: "budget_add", label: "Adding a budget line", hint: "Changes your plan, so it asks first unless you turn this on." },
-  { k: "automation", label: "New automations", hint: "It will act on its own later, so it asks first unless you turn this on." },
+  { k: "hours", label: "Hours and pay", hint: "Shifts, what a day pays, your rate and payday." },
+  { k: "budget", label: "Money", hint: "Budget lines, goals, bills and how purchases are filed. Never moves real money." },
+  { k: "reminders", label: "Reminders, rules and notes", hint: "Including what Opus remembers." },
+  { k: "calendar", label: "Calendar", hint: "Events Opus adds to Google Calendar." },
+  { k: "clients", label: "Clients and drafts", hint: "Clients, contracts, prices and email drafts. Never sends anything." },
+  { k: "settings", label: "Opus itself", hint: "Alerts, briefs, quiet hours and how it looks." },
 ];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -75,7 +75,7 @@ export function Automations({ s, onState }: { s: State; onState: (st: State) => 
 
       <section className="panel connections" aria-label="Do it straight away">
         <div className="panel-head"><h2>Do it straight away</h2></div>
-        <p className="hint">When you ask Opus for something in your own words, these happen at once and show an Undo button. Anything else waits in Approvals. If Opus read an email, a file, the web, your shop names or your calendar while answering, everything waits for your tap, whatever you pick here. Opus can never send email, pay or delete.</p>
+        <p className="hint">Ask for a change in your own words and Opus makes it, with an Undo button. Switch a part off and its changes wait for your tap instead. They also wait if Opus read an email, a file or the web while answering, so nothing written there can change anything by itself. Deleting a file always waits.</p>
         {AUTO.map((a) => (
           <label className="conn-row switchrow" key={a.k}>
             <input type="checkbox" checked={s.autoApply[a.k]} disabled={!live || busy === "auto"} onChange={(e) => go("auto", async () => onState(await req("PUT", "auto-apply", { ...s.autoApply, [a.k]: e.target.checked })))} />

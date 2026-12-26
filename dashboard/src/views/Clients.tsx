@@ -118,7 +118,7 @@ function Detail({ c, s, a, back, openDraft }: { c: Client; s: State; a: ClientAc
       <button className="textbtn back" onClick={back}>← All clients</button>
       <header className="hero slim">
         <div>
-          <div className="eyebrow">{c.source === "web" ? "From your website" : "From your inbox"} · {ago(c.createdAt, s.now)}</div>
+          <div className="eyebrow">{c.source === "web" ? "From your website" : c.source === "you" ? "Added by you" : "From your inbox"} · {ago(c.createdAt, s.now)}</div>
           <h1>{c.name || c.email}</h1>
           <Stepper stage={c.stage} />
         </div>

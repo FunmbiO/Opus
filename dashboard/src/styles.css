@@ -413,6 +413,11 @@ a { touch-action: manipulation; -webkit-touch-callout: none; }
 .workstub p { margin: 6px 0 0; }
 .workstub ul { margin: 6px 0 0; padding-left: 20px; color: var(--ink-2); }
 .workstub-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.paydays { list-style: none; margin: 12px 0 0; padding: 0; }
+.paydays li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--hair); }
+.paydays li > span { min-width: 0; overflow-wrap: anywhere; }
+.paydays small { color: var(--ink-3); }
+.paydays .textbtn { flex: none; min-height: 44px; }
 .workrecent { margin-top: 12px; }
 .workrecent summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 650; }
 .workrecent ul { list-style: none; margin: 0; padding: 0; }

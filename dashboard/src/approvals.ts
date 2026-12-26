@@ -14,11 +14,21 @@ export const KIND: Record<string, { label: string; verb: string; outcome: string
 };
 
 const CHANGE = { verb: "Approve", outcome: "Opus makes exactly this change and nothing else." };
-KIND.reminder = { label: "Reminder", ...CHANGE };
-KIND.budget_move = { label: "Budget", ...CHANGE };
-KIND.budget_set = { label: "Budget", ...CHANGE };
-KIND.budget_add = { label: "Budget", ...CHANGE };
+const PARTS: Record<string, string> = {
+  "Hours and pay": "pay_day shift_add shift_edit shift_confirm shift_remove work_settings pay_schedule",
+  Budget: "budget_move budget_set budget_add budget_rename budget_remove goal_add goal_edit goal_remove goal_set_aside bill_add bill_edit bill_remove purchase_category account_tracking outlook_settings",
+  Reminder: "reminder reminder_edit reminder_cancel",
+  Rule: "automation rule_edit rule_remove",
+  Memory: "note_edit note_remove memory_use",
+  Today: "attention_dismiss alerts_read",
+  Client: "client_add client_edit client_remove contract_start contract_edit business_settings",
+  Draft: "draft_edit draft_dismiss sender_rule",
+  Settings: "brief_settings alert_settings shop_alerts model_choice appearance run_now",
+};
+for (const [label, kinds] of Object.entries(PARTS)) for (const k of kinds.split(" ")) KIND[k] = { label, ...CHANGE };
 KIND.calendar_event = { label: "Calendar", verb: "Approve", outcome: "Opus adds the event to your Google Calendar. If calendar access is not set up yet, it saves a file for you to open instead." };
+KIND.calendar_change = KIND.calendar_remove = { label: "Calendar", verb: "Approve", outcome: "Opus changes this one event in your Google Calendar. It only touches events it made." };
+KIND.file_remove = { label: "File", verb: "Delete it", outcome: "The file is deleted from Opus. This can't be undone." };
 
 export const kindMeta = (kind: string) =>
   KIND[kind] ?? { label: kind || "Other", verb: "Approve: prepare it", outcome: "Opus prepares the next step for you to review. Nothing is sent or changed for you." };

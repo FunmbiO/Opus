@@ -200,7 +200,10 @@ export interface State {
   pay: Pay;
   work: Work;
   reminders: { id: number; text: string; dueAt: string }[];
-  autoApply: Record<"reminder" | "calendar_event" | "budget_move" | "budget_set" | "budget_add" | "automation", boolean>;
+  /** Parts of Opus where a change you ask for is made at once instead of waiting for your tap. */
+  autoApply: Record<"hours" | "budget" | "reminders" | "calendar" | "clients" | "settings", boolean>;
+  /** The look you asked for in chat, and when. Null when you never did. Missing in the demo. */
+  theme?: { theme: "light" | "dark" | "system"; at: string } | null;
   /** Where your money is heading. Missing on an agent older than this dashboard. */
   outlook?: Outlook;
   outlookSettings?: OutlookSettings;
@@ -261,5 +264,7 @@ export interface Work {
   recent: WorkShift[];
   current: { period: { start: string; end: string; payday: string }; expected: { hours: number; regular: number; overtime: number; gross: number | null; shifts: number; pendingHours: number; pendingShifts: number }; estimatedNet: number | null } | null;
   netShare: number | null;
+  /** Days that pay something other than your usual rate. Missing on an agent older than this dashboard. */
+  days?: { date: string; pays: string; note: string }[];
   stubs: WorkStub[];
 }

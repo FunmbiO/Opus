@@ -9,6 +9,8 @@ export interface WorkActions {
   addShift: (b: { date: string; from: string; to: string }) => Promise<boolean>;
   confirm: (id: number, b?: { date: string; from: string; to: string }) => Promise<boolean>;
   reject: (id: number) => Promise<boolean>;
+  /** Puts a day back to the usual rate. */
+  normalPay: (date: string) => Promise<boolean>;
   setStubPassword: (password: string) => Promise<boolean>;
   clearStubPassword: () => Promise<boolean>;
   scan: () => Promise<boolean>;
@@ -74,6 +76,18 @@ export function WorkCard({ s, a }: { s: State; a: WorkActions }) {
           <div className="mstat"><span>Payday</span><b>{short(cur.period.payday)}</b><small>{e.pendingHours > 0 ? `${hm(e.pendingHours)} still to confirm` : `${e.shifts} shift${e.shifts === 1 ? "" : "s"} counted`}</small></div>
         </div>
       ) : <p className="soft">Set your payday above and Opus will work out each pay period.</p>}
+
+      {(w.days?.length ?? 0) > 0 && (
+        <ul className="paydays" aria-label="Days that pay differently">
+          {w.days!.map((d) => (
+            <li key={d.date}>
+              <span><b>{day(d.date)}</b> {d.pays}{d.note && <small> {d.note}</small>}</span>
+              <button className="textbtn" disabled={a.busy === `pay${d.date}`} aria-label={`Put ${day(d.date)} back to normal pay`} onClick={() => void a.normalPay(d.date)}>Back to normal</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(w.days?.length ?? 0) === 0 && w.rate !== null && <p className="soft">Holiday or double time? Just say so in Ask: “change my pay for today to double time”.</p>}
 
       {w.stubs.length > 0 && (
         <div className="workstubs">
