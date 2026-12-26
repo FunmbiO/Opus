@@ -327,6 +327,18 @@ CREATE TABLE IF NOT EXISTS shifts (
 );
 CREATE INDEX IF NOT EXISTS shifts_start ON shifts (start_at);
 
+-- Days that do not pay your usual rate, because you said so: double time, a different rate, one flat amount, or money on top.
+-- At most one of mult, rate and amount is set. It counts for that day whether the shift is in yet or not.
+CREATE TABLE IF NOT EXISTS pay_days (
+  date TEXT PRIMARY KEY,                  -- YYYY-MM-DD, the day the shift started
+  mult REAL,                              -- 2 is double time
+  rate REAL,                              -- dollars an hour, instead of your usual rate
+  amount REAL,                            -- the whole day pays this, whatever the hours
+  extra REAL,                             -- dollars on top of whatever the day comes to
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
 -- What your paystubs say, read from your email. One row per paystub PDF.
 CREATE TABLE IF NOT EXISTS paystubs (
   id TEXT PRIMARY KEY,                    -- <thread id>:<attachment number>
@@ -402,6 +414,8 @@ addColumn("bank_accounts", "balance_available", "REAL");
 addColumn("bank_accounts", "credit_limit", "REAL");
 addColumn("bank_accounts", "currency", "TEXT");
 addColumn("bank_accounts", "balance_at", "TEXT");
+// You corrected this one's price or status yourself, so a later look through your email does not put the old one back.
+addColumn("subscriptions", "fixed", "INTEGER NOT NULL DEFAULT 0");
 // Which account a subscription is paid from, when you said so. Empty means Opus works it out from your bank history.
 addColumn("subscriptions", "account_id", "TEXT");
 // Where a booked job has got to (planning, production, editing, review, delivered, done), and when you promised it.

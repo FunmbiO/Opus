@@ -1,7 +1,7 @@
 import { kvGet, kvSet, nowIso } from "./db.js";
 import { addDays, deposits, depositFor, getPayConfig } from "./pay.js";
 import { getPrefs, raise } from "./notifications.js";
-import { closeStale, expectedFor, getWork, lagDays, localDate, netRatio, periodForPayday, periods, type Expected, type Period } from "./work.js";
+import { closeStale, describePayDay, expectedFor, getWork, lagDays, localDate, netRatio, periodForPayday, periods, type Expected, type Period } from "./work.js";
 import { askForPassword, listStubs, scanPaystubs, type Stub } from "./paystubs.js";
 import type { Mailbox } from "./gmail.js";
 import type { LLM } from "./llm.js";
@@ -62,6 +62,7 @@ export function checkStub(stub: Stub, now = new Date(), tz = getPrefs().tz): Che
     if (hoursOff) reasons.push(`The paystub pays ${hrs(stub.hours!)}; you confirmed ${hrs(expected.hours)} (${hrs(Math.abs(hoursDiff!))} ${hoursDiff! < 0 ? "fewer" : "more"}).`);
     if (cfg.rate !== null && stub.rate !== null && Math.abs(stub.rate - cfg.rate) > 0.005) reasons.push(`The paystub's rate is ${usd(stub.rate)} an hour; yours is ${usd(cfg.rate)}.`);
     if (expected.overtime > 0) reasons.push(`Your hours include ${hrs(expected.overtime)} of overtime at ${cfg.otMult}×.`);
+    for (const d of expected.days) reasons.push(`You said ${nice(d.date)} pays ${describePayDay(d, rateUsed)}, which is counted here.`);
     if (expected.pendingHours > 0) reasons.push(`${hrs(expected.pendingHours)} more are still waiting for you to confirm, so they are not counted here.`);
     summary = verdict === "match"
       ? `Paystub for ${range} matches your hours: ${hrs(expected.hours)}, ${usd(stub.gross)} gross, ${usd(stub.net)} net.`

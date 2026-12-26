@@ -273,10 +273,52 @@ export async function closeStale(now = new Date()): Promise<number> {
   return stale.length;
 }
 
+// ---- Days that pay differently --------------------------------------------------------------------------------------
+
+export interface PayDay { date: string; mult: number | null; rate: number | null; amount: number | null; extra: number | null; note: string }
+export const payDays = (from = "0000", to = "9999") => all<PayDay>("SELECT date, mult, rate, amount, extra, note FROM pay_days WHERE date >= ? AND date <= ? ORDER BY date", from, to);
+
+const money = (n: number) => `$${n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const multName = (m: number) => (m === 2 ? "double time" : m === 1.5 ? "time and a half" : m === 3 ? "triple time" : m === 0 ? "nothing" : `${m} times your rate`);
+/** "double time ($38.00 an hour), plus $20.00" */
+export function describePayDay(d: Pick<PayDay, "mult" | "rate" | "amount" | "extra">, usual: number | null): string {
+  const main = d.amount !== null ? `${money(d.amount)} for the day` : d.rate !== null ? `${money(d.rate)} an hour`
+    : d.mult !== null ? `${multName(d.mult)}${usual !== null && d.mult > 0 ? ` (${money(round2(usual * d.mult))} an hour)` : ""}` : "your usual rate";
+  return d.extra ? `${main}, plus ${money(d.extra)}` : main;
+}
+
+/** Checks what you said about a day's pay. Null means the day goes back to normal. */
+export function checkPayDay(b: Record<string, unknown>): Omit<PayDay, "date"> | null {
+  const num = (k: string, hi: number, why: string) => {
+    const v = b[k];
+    if (v === undefined || v === null || v === "") return null;
+    const n = Number(typeof v === "string" ? v.replace(/[$,\s]/g, "") : v);
+    if (!Number.isFinite(n) || n < 0 || n > hi) bad(why);
+    return round2(n);
+  };
+  const mult = num("multiplier", 10, "Say how many times your rate the day pays, like 2 for double time.");
+  const rate = num("rate", 10_000, "Give the day's hourly rate, like 30.");
+  const amount = num("amount", 100_000, "Give what the whole day pays, like 200.");
+  const extra = num("extra", 100_000, "Give the extra dollars on top, like 50.") || null;
+  if ([mult, rate, amount].filter((x) => x !== null).length > 1) bad("Pick one: times your rate, an hourly rate, or one amount for the day.");
+  if (mult === null && rate === null && amount === null && extra === null) bad("Say what the day pays: a multiplier (2 for double time, 1 for normal), an hourly rate, one amount, or money on top.");
+  const note = typeof b.note === "string" ? b.note.replace(/[\u0000-\u001f\u2028\u2029]+/g, " ").trim().slice(0, 80) : "";
+  const plain = (mult === null || mult === 1) && rate === null && amount === null && extra === null;
+  return plain ? null : { mult: mult === 1 ? null : mult, rate, amount, extra, note };
+}
+export function setPayDay(date: string, d: Omit<PayDay, "date"> | null) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) bad("Pick a day.");
+  run("DELETE FROM pay_days WHERE date = ?", date);
+  if (d) run("INSERT INTO pay_days (date, mult, rate, amount, extra, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", date, d.mult, d.rate, d.amount, d.extra, d.note, nowIso());
+  logActivity({ kind: "system", job: "work", summary: d ? `You set ${date} to pay ${describePayDay(d, null)}` : `${date} pays your usual rate again` });
+}
+
 // ---- What you should be paid ----------------------------------------------------------------------------------------
 
 export interface Period { start: string; end: string; payday: string }
-export interface Expected { hours: number; regular: number; overtime: number; gross: number | null; shifts: number; pendingHours: number; pendingShifts: number }
+export interface Expected { hours: number; regular: number; overtime: number; gross: number | null; shifts: number; pendingHours: number; pendingShifts: number;
+  /** The days in this period that pay differently, and the hours confirmed on each so far. */
+  days: (PayDay & { hours: number })[] }
 
 /** Where the last paystub says the pay period ends relative to payday, if there is one. */
 function learnedLag(): number | null {
@@ -313,12 +355,17 @@ export function rateNow(c = getWork()): { rate: number | null; source: "you" | "
   return r?.rate ? { rate: r.rate, source: "paystub" } : { rate: null, source: null };
 }
 
-/** Confirmed hours in a pay period, split into regular and overtime by the week they fall in. */
+/**
+ * Confirmed hours in a pay period, split into regular and overtime by the week they fall in.
+ * A day you marked as double time (or another rate) pays that for all its hours. Where the day is also overtime, the
+ * better of the two applies, not both on top of each other.
+ */
 export function expectedFor(p: Pick<Period, "start" | "end">, tz = getPrefs().tz, c = getWork()): Expected {
   const rate = rateNow(c).rate;
   const rows = all<ShiftRow>("SELECT * FROM shifts WHERE status IN ('confirmed','pending') AND end_at IS NOT NULL ORDER BY start_at");
   const weekTotal = new Map<string, number>();
-  let regular = 0, overtime = 0, shifts = 0, pendingHours = 0, pendingShifts = 0;
+  const special = new Map(payDays(p.start, p.end).map((d) => [d.date, { ...d, hours: 0 }]));
+  let regular = 0, overtime = 0, shifts = 0, pendingHours = 0, pendingShifts = 0, pay = 0;
   for (const s of rows) {
     const day = localDate(s.start_at, tz);
     const h = paidHours(s, c.roundMin);
@@ -332,12 +379,18 @@ export function expectedFor(p: Pick<Period, "start" | "end">, tz = getPrefs().tz
     if (day < p.start || day > p.end) continue;
     const ot = c.otAfter === null ? 0 : Math.max(0, Math.min(h, before + h - c.otAfter));
     regular += h - ot; overtime += ot; shifts += 1;
+    const d = special.get(day), usual = rate ?? 0;
+    if (d) d.hours = round2(d.hours + h);
+    if (d && d.amount !== null) continue;             // paid by the day, added below
+    const base = d?.rate ?? usual * (d?.mult ?? 1);
+    pay += (h - ot) * base + ot * Math.max(base, usual * c.otMult);
   }
+  for (const d of special.values()) pay += (d.amount ?? 0) + (d.extra ?? 0);
   const hours = round2(regular + overtime);
   return {
     hours, regular: round2(regular), overtime: round2(overtime), shifts,
-    gross: rate === null ? null : round2(regular * rate + overtime * rate * c.otMult),
-    pendingHours: round2(pendingHours), pendingShifts,
+    gross: rate === null ? null : round2(pay),
+    pendingHours: round2(pendingHours), pendingShifts, days: [...special.values()],
   };
 }
 
