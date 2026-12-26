@@ -381,11 +381,12 @@ function ChangeCards({ changes, s, onState }: { changes: AskChange[]; s: State; 
     } catch (e) { setErr(e instanceof Error ? e.message : "That didn't work. Try again."); }
     setBusy("");
   };
-  void s;
+  /** Taken back somewhere else, by saying "undo that" or under Approvals: the card says so too. */
+  const elsewhere = (c: AskChange) => { const a = s.approvals.find((x) => x.id === c.id); return a?.status === "undone" ? { state: "undone" as const, result: a.result, undoable: false } : {}; };
   return (
     <>
       {changes.map((c) => {
-        const v = { ...c, ...(over[c.id] ?? {}) };
+        const v = { ...c, ...elsewhere(c), ...(over[c.id] ?? {}) };
         const failed = v.state === "done" && /^Not done:/.test(v.result ?? "");
         return (
           <div className={`made change ${failed ? "bad" : v.state}`} key={c.id}>

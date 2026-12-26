@@ -407,7 +407,7 @@ ${notesForPrompt(message)}`;
   });
 
   const drafts = all<{ id: number; subject: string; view_url: string | null; to_addr: string; kind: string }>("SELECT id, subject, view_url, to_addr, kind FROM drafts WHERE id > ? ORDER BY id", before).map((d) => ({ id: d.id, subject: d.subject, viewUrl: d.view_url, to: d.to_addr, kind: d.kind }));
-  const steps = all<{ summary: string }>("SELECT summary FROM activity WHERE id > ? AND job = 'ask' AND kind = 'tool' ORDER BY id", actBefore).map((a) => a.summary);
+  const steps = all<{ summary: string }>("SELECT summary FROM activity WHERE id > ? AND job = 'ask' AND kind = 'tool' AND tool IS NOT 'make_change' ORDER BY id", actBefore).map((a) => a.summary);
   logActivity({ kind: "system", job: "ask", summary: `You asked: "${message.slice(0, 80)}"${drafts.length ? ` (${drafts.length} draft saved)` : ""}` });
   const reply = res.text.trim() || (res.stoppedBy === "done" ? "Done." : "I ran out of steps before finishing. Try asking in smaller pieces.");
   const documents = all<{ id: number; name: string; kind: string; size: number }>("SELECT id, name, kind, size FROM files WHERE id > ? AND source = 'opus' ORDER BY id", filesBefore);

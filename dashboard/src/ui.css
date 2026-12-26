@@ -164,6 +164,14 @@ main { width: 100%; max-width: 1120px; padding: 30px clamp(20px, 3.4vw, 52px) 72
 .auth .btn { justify-content: center; min-height: 46px; }
 .made { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: var(--r); background: var(--paper-2); }
 .made div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.made > .change-btns { flex: none; width: auto; flex-direction: row; }
+@media (max-width: 720px) {
+  /* Undo sits beside a finished change. A change that waits gets a row of its own for its buttons. */
+  .made.change:not(.done) { flex-wrap: wrap; }
+  .made.change:not(.done) > div:not(.change-btns) { flex: 1 1 70%; }
+  .made.change:not(.done) > .change-btns { flex: 1 0 100%; }
+  .made.change:not(.done) > .change-btns:empty { display: none; }
+}
 .made small { color: var(--ink-2); }
 .made svg { flex: none; color: var(--green); }
 .made.doc svg { color: var(--accent-ink); }
