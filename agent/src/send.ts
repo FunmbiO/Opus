@@ -3,6 +3,8 @@ import { cleanRecipients, encodeHeader } from "./mailsafe.js";
 import { buildDraftRaw, threadRefs, wrap64 } from "./mailraw.js";
 import { alreadySent, recordSent } from "./gmailsync.js";
 import { buildPdf, getContract, getSettings, problems, type Contract } from "./contracts.js";
+import { buildInvoicePdf } from "./invoicepdf.js";
+import { getInvoice, invoiceCover, invoiceProblems } from "./invoices.js";
 import { get, logActivity, nowIso, run } from "./db.js";
 import { gmailClient } from "./gmail.js";
 import { notify } from "./notify.js";
@@ -15,8 +17,8 @@ import { addrOf, learn, markReplied } from "./senders.js";
  * - Not a model tool: nothing the model can call reaches this file.
  * - Only server.ts imports it, and only from the "Approve and send" route
  *   that you trigger by hand in the dashboard. `npm run safety` enforces both.
- * - It sends two things: the saved contract PDF plus its cover note, to the
- *   address on the contract, exactly as it was when you approved it; and an
+ * - It sends three things: the saved contract PDF, or an invoice PDF, plus its
+ *   cover note, to the address on it, exactly as it was when you approved it; and an
  *   email draft (a reply, or a new email you asked for in chat) exactly as you
  *   last saw it, after a 10 second countdown you can cancel.
  */
@@ -38,6 +40,40 @@ const safeName = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/
 function fillCover(c: Contract) {
   const s = getSettings();
   return { subject: c.coverSubject, body: c.coverBody, signer: s.business.name };
+}
+
+/** An email with one PDF attached, from your business address. */
+function pdfMail(m: { to: string; subject: string; headers?: string[]; body: string; pdf: Buffer; filename: string }): string {
+  // The address comes from a form and from you; a line break in it would let someone add a hidden Bcc.
+  let to: string;
+  try { to = cleanRecipients(m.to); } catch (e) { throw new SendRefused(e instanceof Error ? e.message : "The client's email address is not valid."); }
+  const boundary = `opus_${Date.now().toString(36)}`;
+  // Send as your business address. Gmail only honours this if it is set up under
+  // Settings > Accounts > "Send mail as"; otherwise it quietly uses your own address.
+  const biz = getSettings().business;
+  const from = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(biz.email) ? [`From: ${encodeHeader(biz.name)} <${biz.email}>`, `Reply-To: ${biz.email}`] : [];
+  return [
+    ...from,
+    `To: ${to}`,
+    `Subject: ${encodeHeader(m.subject)}`,
+    ...(m.headers ?? []),
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrap(b64(m.body)),
+    `--${boundary}`,
+    `Content-Type: application/pdf; name="${m.filename}"`,
+    "Content-Transfer-Encoding: base64",
+    `Content-Disposition: attachment; filename="${m.filename}"`,
+    "",
+    wrap(m.pdf.toString("base64")),
+    `--${boundary}--`,
+    "",
+  ].join("\r\n");
 }
 
 export interface Approval {
@@ -87,38 +123,7 @@ export async function sendContract(a: Approval): Promise<{ messageId: string }> 
       }
     }
 
-    // The address comes from a form and from you; a line break in it would let someone add a hidden Bcc.
-    let to: string;
-    try { to = cleanRecipients(c.clientEmail); } catch (e) { throw new SendRefused(e instanceof Error ? e.message : "The client's email address is not valid."); }
-    const boundary = `opus_${Date.now().toString(36)}`;
-    const filename = `${safeName(getSettings().business.name)}-Agreement-${safeName(c.clientName)}.pdf`;
-    // Send as your business address. Gmail only honours this if it is set up under
-    // Settings > Accounts > "Send mail as"; otherwise it quietly uses your own address.
-    const biz = getSettings().business;
-    const from = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(biz.email) ? [`From: ${encodeHeader(biz.name)} <${biz.email}>`, `Reply-To: ${biz.email}`] : [];
-    const raw = [
-      ...from,
-      `To: ${to}`,
-      `Subject: ${encodeHeader(subject)}`,
-      ...extra,
-      "MIME-Version: 1.0",
-      `Content-Type: multipart/mixed; boundary="${boundary}"`,
-      "",
-      `--${boundary}`,
-      'Content-Type: text/plain; charset="UTF-8"',
-      "Content-Transfer-Encoding: base64",
-      "",
-      wrap(b64(body)),
-      `--${boundary}`,
-      `Content-Type: application/pdf; name="${filename}"`,
-      "Content-Transfer-Encoding: base64",
-      `Content-Disposition: attachment; filename="${filename}"`,
-      "",
-      wrap(pdf.toString("base64")),
-      `--${boundary}--`,
-      "",
-    ].join("\r\n");
-
+    const raw = pdfMail({ to: c.clientEmail, subject, headers: extra, body, pdf, filename: `${safeName(getSettings().business.name)}-Agreement-${safeName(c.clientName)}.pdf` });
     const res = await gmail.users.messages.send({ userId: "me", requestBody: { raw: Buffer.from(raw).toString("base64url"), threadId } });
     messageId = res.data.id ?? messageId;
   }
@@ -130,6 +135,38 @@ export async function sendContract(a: Approval): Promise<{ messageId: string }> 
   return { messageId };
 }
 
+
+// ---- invoices -----------------------------------------------------------------------------------------------------------
+
+/** Being sent right now, so a second tap can't send it twice. */
+const leaving = new Set<number>();
+
+/** Sends one invoice as it was on your screen when you approved it. */
+export async function sendInvoice(a: { invoiceId: number; to: string; version: string }): Promise<{ messageId: string }> {
+  const v = getInvoice(a.invoiceId);
+  if (!v) throw new SendRefused("No such invoice.");
+  if (leaving.has(v.id)) throw new SendRefused("It is already on its way.");
+  if (v.status === "sent") throw new SendRefused(`This invoice was already sent on ${v.sentAt?.slice(0, 10)}.`);
+  if (v.updatedAt !== a.version) throw new SendRefused("The invoice changed after you opened it. Look at it again, then send it.");
+  if (v.clientEmail.trim().toLowerCase() !== a.to.trim().toLowerCase()) throw new SendRefused("The recipient does not match the invoice.");
+  const issues = invoiceProblems(v);
+  if (issues.length) throw new SendRefused("The invoice is not ready to send.", issues);
+  leaving.add(v.id);
+  try {
+    const pdf = await buildInvoicePdf(v), { subject, body } = invoiceCover(v);
+    const raw = pdfMail({ to: v.clientEmail, subject, body, pdf, filename: `${safeName(getSettings().business.name)}-Invoice-${safeName(v.number)}.pdf` });
+    let messageId = `mock-${Date.now()}`;
+    if (config.mock && !testGmail) console.log(`[mock] Would send "${subject}" with a ${pdf.length} byte PDF. Nothing was sent.`);
+    else {
+      const res = await (testGmail ?? gmailClient()).users.messages.send({ userId: "me", requestBody: { raw: Buffer.from(raw).toString("base64url") } });
+      messageId = res.data.id ?? messageId;
+    }
+    run("UPDATE invoices SET status = 'sent', sent_at = ?, sent_to = ?, message_id = ? WHERE id = ?", nowIso(), v.clientEmail.trim(), messageId, v.id);
+    logActivity({ kind: "system", job: "invoices", summary: `You approved and sent invoice ${v.number} to ${v.clientEmail.trim()}${config.mock ? " [mock, not really sent]" : ""}` });
+    await notify(`Invoice ${v.number} sent to ${v.clientName}.`, { kind: "client", tab: "clients" });
+    return { messageId };
+  } finally { leaving.delete(v.id); }
+}
 
 // ---- email drafts -------------------------------------------------------------------------------------------------------
 

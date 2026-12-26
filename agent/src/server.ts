@@ -10,7 +10,9 @@ import { config } from "./config.js";
 import { all, get, logActivity, nowIso, run } from "./db.js";
 import { getContract, saveSettings, updateContract, buildPdf, createContract } from "./contracts.js";
 import { decideApproval, revertApproval, runAsk, runTriage, runWebInquiry, undoApproval, type Deps } from "./jobs.js";
-import { sendContract, sendDraft, SendRefused } from "./send.js";
+import { sendContract, sendDraft, sendInvoice, SendRefused } from "./send.js";
+import { buildInvoicePdf, invoicePicture } from "./invoicepdf.js";
+import { editInvoice, getInvoice, invoiceTotals, removeInvoice } from "./invoices.js";
 import { cancelSend, DraftError, dismissDraft, editDraft, getDraft, queueSend, recipientOf, releaseStuckSends, SEND_DELAY_MS } from "./drafts.js";
 import { checkDraft, checkWaiting, draftExists, mailboxAddress, pushDraft } from "./gmailsync.js";
 import { forget as forgetSender } from "./senders.js";
@@ -27,7 +29,7 @@ import { setAuto } from "./autoapply.js";
 import { runners } from "./changes.js";
 import { RouterError, setTier } from "./router.js";
 import { UnsafeUrl } from "./netsafe.js";
-import { addShift, checkPayDay, setPayDay, confirmShift, newTrackerToken, onPhoneMessage, rejectShift, setWork, trackerAllowed, WorkError } from "./work.js";
+import { localDate, addShift, checkPayDay, setPayDay, confirmShift, newTrackerToken, onPhoneMessage, rejectShift, setWork, trackerAllowed, WorkError } from "./work.js";
 import { clearStubPassword, setStubPassword } from "./paystubs.js";
 import { watchWork } from "./workcheck.js";
 import { cancelReminder } from "./actions.js";
@@ -39,7 +41,7 @@ import { backupNow } from "./backups.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { AuthError, changePassword, createSession, endOtherSessions, endSession, passwordSet, sessionValid, setPassword, verifyPassword } from "./auth.js";
 import { notify } from "./notify.js";
-import { clearNotifications, learnZone, markRead, raise, setPrefs } from "./notifications.js";
+import { clearNotifications, getPrefs, learnZone, markRead, raise, setPrefs } from "./notifications.js";
 import { setShopRule } from "./moneyalerts.js";
 import { addDevice, publicKey, PushError, removeDevice } from "./push.js";
 import { Gate, RateLimiter, classify, clientIp, hostAllowed, isDirectLocal, publicMessage, safeJoin, setSecurityHeaders } from "./security.js";
@@ -366,6 +368,32 @@ export function startServer(deps: Deps) {
           const pdf = await buildPdf(k);
           res.writeHead(200, { "content-type": "application/pdf", "content-disposition": 'inline; filename="agreement.pdf"', "cache-control": "no-store" });
           return res.end(pdf);
+        }
+        if ((c = /^\/api\/invoices\/(\d+)\/(pdf|picture|paid|send|delete)$/.exec(path))) {
+          const v = getInvoice(Number(c[1])), what = c[2]!, read = what === "pdf" || what === "picture";
+          if (req.method !== (read ? "GET" : "POST")) return json(res, 405, { error: "Not allowed." });
+          if (!v) return json(res, 404, { error: "That invoice is gone." });
+          if (read) {
+            const pdf = await buildInvoicePdf(v), out = what === "pdf" ? pdf : await invoicePicture(pdf);
+            res.writeHead(200, { "content-type": what === "pdf" ? "application/pdf" : "image/png", "content-disposition": `inline; filename="Invoice-${v.number}.${what === "pdf" ? "pdf" : "png"}"`, "cache-control": "no-store" });
+            return res.end(out);
+          }
+          const b = await body();
+          if (what === "paid") {
+            // Paid: whatever was still due. Not paid after all: back to nothing received on this invoice.
+            const yes = b.paid !== false;
+            editInvoice(v.id, yes ? { paid: Math.round((v.paid + invoiceTotals(v).due) * 100) / 100, paidAt: localDate(new Date(), getPrefs().tz) } : { paid: 0, paidAt: null });
+            logActivity({ kind: "system", job: "invoices", summary: `You marked invoice ${v.number} as ${yes ? "paid" : "not paid"}` });
+          } else if (what === "delete") {
+            if (b.confirmed !== true) return json(res, 400, { error: "Confirm the delete first." });
+            removeInvoice(v.id); logActivity({ kind: "system", job: "invoices", summary: `You deleted invoice ${v.number}` });
+          } else {
+            // Needs your explicit approval in the request, like a contract.
+            if (b.approved !== true || typeof b.to !== "string" || typeof b.version !== "string") return json(res, 400, { error: "Approval is required." });
+            try { await sendInvoice({ invoiceId: v.id, to: b.to, version: b.version }); }
+            catch (e) { if (e instanceof SendRefused) return json(res, 409, { error: e.message, problems: e.problems }); throw e; }
+          }
+          return json(res, 200, buildState());
         }
         if (req.method === "POST" && (c = /^\/api\/inquiries\/(\d+)\/contract$/.exec(path))) {
           const b = await body();
