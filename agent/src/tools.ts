@@ -28,7 +28,8 @@ const approvalId = () => `ap-${Date.now().toString(36)}-${randomBytes(4).toStrin
 /**
  * The complete list of things the agent can do. If a capability is not in
  * this file, the agent does not have it. There is deliberately no tool to
- * send email, delete anything, or cancel a subscription. Those stay with you.
+ * send email, touch anything in your Gmail but a draft, pay, or cancel with a company. Those stay with you.
+ * make_change edits Opus's own records: see actions.ts and changes.ts.
  */
 
 export const TOOL_DEFS: Record<string, Tool> = {
