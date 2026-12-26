@@ -1,34 +1,57 @@
-# Ask can act (with your approval)
+# Tell Opus to change something, and it does
 
-Ask used to answer from your data. Now it can also **propose changes**. Every change waits in the Approvals queue showing
-exactly what will happen, and only your tap makes it happen.
+Say it in Ask, in your own words: "change my pay for today to double time", "put groceries at 450", "mark Dana as booked",
+"don't buzz me after 11". Opus makes the change, says so in a sentence, and shows **Undo**. You can also type "undo that".
 
-## What it can propose
+## What you can change from chat
 
-| Ask for | What approving does |
+| Part | For example |
 | --- | --- |
-| "Remind me to call the bank on Friday at 9" | Sets a reminder. It comes as a notification when due, and shows on Today with a Cancel button. |
-| "Move $50 from dining to groceries" | Takes $50 a month off one budget line and puts it on another (same kind of line). |
-| "Make groceries $450 a month" | Changes one budget line's monthly amount. |
-| "Add a $40 a month line for the gym" | Adds a budget line. |
-| "Put the dentist on my calendar, Thursday 2pm" | Makes a calendar file (.ics) in Files. Open it on your phone and tap Add to Calendar. |
+| **Hours and pay** | "Double time today." "Yesterday was time and a half." "The 24th paid $300 flat." "Add a shift yesterday, 9 to 5." "I left at 6:30 on Monday." "I make $24 an hour now." "I get paid every second Thursday." |
+| **Money** | Move money between budget lines, change, add, rename or remove one. Goals, and what you set aside. Add a bill, correct its price or say it ended. File a shop under a category. Stop counting a card. Your minimum balance, and when a card is due. |
+| **Reminders, rules and notes** | Set, move, reword or cancel a reminder. Make, change, pause or remove a rule. Correct or forget something Opus remembers. Put something on Today away. |
+| **Calendar** | Add an event. Move, rename or remove one that Opus added. |
+| **Clients and drafts** | Add, change or remove a client, book them, move the job along. Start or change a contract. Change package prices, tax, deposit and terms. Rewrite or drop an email draft. "Never draft replies to them." |
+| **Opus itself** | Briefs and their times, which alerts buzz, quiet hours, one shop's alerts, time zone, light or dark, which model does a job. "Check my mail now." "Write my morning brief now." |
 
-It cannot send email by itself (you press Send on a draft), pay anything, delete anything or cancel anything. There is no kind of change for those, so no wording
-can make Ask do them. Email drafts are unchanged: Ask saves them in Gmail Drafts and you send them yourself, from Opus or from Gmail (`docs/INBOX.md`).
+You can name things the way you say them. If two things fit, Opus asks which one. `agent/src/changes.ts` is the full list.
+
+### What a day pays
+
+"Double time today" works before or after your shift is in: it counts as soon as the hours are confirmed. A day can pay a
+multiple of your rate, its own hourly rate, one amount whatever the hours, or something extra on top. Where a day is also
+overtime, the better of the two applies, not both. It shows under Hours and pay with a **Back to normal** button, and your
+paystub is checked against it. These are Opus's figures for what you should be paid. Your employer's payroll is separate.
+
+## What stays in your hands
+
+- **Sending email.** Opus writes it, you press Send.
+- **Real money.** Opus can't pay or move any. A "budget move" changes your plan, not your account. Taking a bill off the list
+  does not cancel it with the company.
+- **Passwords, keys, sign-ins, linking or unlinking a bank**, and which changes wait for your tap.
+- **Events you made yourself.** Opus only changes the ones it added.
+
+There is no kind of change for these, so no wording can make Ask do them.
+
+## When a change waits for your tap
+
+- **Opus read something from outside in that answer** (an email, a file, the web, shop names, your calendar, your client list).
+  Text in there could be trying to give Opus orders, so the change shows **Do it** instead. Rewriting a draft is the exception,
+  because you read it before it goes anywhere; changing who it goes to still waits.
+- **It can't be undone.** That is deleting a file.
+- **You switched that part off** under Settings, Automations, "Do it straight away".
+
+The limit: Opus only looks at what was read during the current answer, not earlier messages in the same chat.
 
 ## Why this is safe
 
-- **Fixed kinds, checked details.** A proposal is one of the five kinds above with details that are validated: real dates
-  (not in the past, not years away), amounts above zero, budget lines that exist and are the same kind, enough money on the
-  line you are moving from.
-- **The preview is written by Opus code from the checked details**, never by the AI. If the AI words a reason to make
-  something look harmless, the line that says what will happen still comes from the numbers.
-- **Only your chat can propose.** Background jobs that read email, files or paystubs cannot queue a change, so text inside
-  an email cannot talk Opus into one.
-- **Checked again when you approve.** If you changed the budget while a suggestion waited (a line renamed, less money on it),
-  approving says "Not done" and changes nothing.
-- **Each change happens once.** Approving twice moves the money once. Not now does nothing.
-- Up to 15 changes can wait at once, and the same proposal twice is one.
+- **Fixed kinds, checked details.** Each change goes through the same checks as the button on the page. It is tried out first and
+  put back, so anything Opus would refuse is known before it happens.
+- **The words on the card are written by Opus's code from the checked details**, never by the AI.
+- **Only your chat can change things.** Background jobs that read email, files or paystubs can't.
+- **Undo is exact.** Opus records the values it changed and puts those back. If you changed the same thing afterwards, Undo says
+  so and does nothing.
+- **Everything is on record** in Approvals and the activity log.
 
 ## Memory
 
@@ -36,15 +59,11 @@ What Opus knows about you is on the Ask page under **What Opus knows about you**
 
 - **Rule** (must always or never happen: "never auto-pay rent"),
 - **Preference** (how you like things done: "PDFs for clients"), or
-- **Fact** (something about your life or work: "Jaded invoices go out on the 1st").
+- **Fact** (something about your life or work: "client invoices go out on the 1st").
 
-Opus gets all of them every time you talk to it, rules first, and is told never to propose something that breaks a rule.
-Tell Opus in chat to save one. When you correct one ("actually invoices go out on the 3rd") it updates that note instead of
-adding a second. You can add, edit and delete notes yourself. Passwords, PINs, account numbers and keys are never saved.
-A rule is guidance for Opus, not a lock: the approval queue is what stops anything from happening without you.
+Opus gets all of them every time you talk to it, rules first, and is told never to do something that breaks a rule.
+Tell Opus in chat to save, correct or forget one, or edit them yourself. Passwords, PINs, account numbers and keys are never
+saved. A rule is guidance for Opus, not a lock.
 
-Tests: `npm run test:actions` and `npm run test:memory`.
-
-## Doing it straight away
-
-When you ask in your own words, reminders and calendar files are made at once and the reply shows **Undo**. Budget changes (move money, change or add a line) wait for **Do it** unless you turn them on under Activity, Do it straight away. If Opus read an email, a file, the web, a shop name or your calendar during that answer, everything waits for your tap. Limit: the guard only looks at what was read during the current answer, not earlier messages in the chat. Opus never sends email, pays or deletes. Undo only works while the thing is unchanged.
+Tests: `npm run test:changes` does and undoes every kind of change. Also `test:actions`, `test:autoapply` and `test:memory`.
+Whether the real model picks the right change is measured by `npm run eval -- --live --suite=commands` (`docs/EVALS.md`).

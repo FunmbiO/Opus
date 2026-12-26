@@ -7,7 +7,7 @@
 | [SECURITY.md](SECURITY.md) | What protects Opus, what it assumes, and how to report a problem |
 | [EMBED.md](EMBED.md) | Showing a public, sample-data demo inside your portfolio site |
 | [PHONE.md](PHONE.md) | Using Opus on a phone |
-| [ACTIONS.md](ACTIONS.md) | Ask can set reminders, change the budget and make calendar files, through your approval; memory |
+| [ACTIONS.md](ACTIONS.md) | What you can tell Opus to change in chat, what stays yours, Undo, and memory |
 | [PROACTIVE.md](PROACTIVE.md) | Morning brief, weekly money review, reply nudges, read-only calendar, quick capture from your iPhone |
 | [EVALS.md](EVALS.md) | A small suite of anonymised cases that measures each change to a prompt or model |
 | [ATTENTION.md](ATTENTION.md) | What needs you, the timeline, rules you make, client stages, notes that end |

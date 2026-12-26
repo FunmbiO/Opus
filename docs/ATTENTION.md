@@ -34,7 +34,7 @@ Settings, **Automations**. Or ask: "tell me when Netflix charges me more than $2
 - **When:** a time, payday, a charge, a low balance, an email from someone, or some hours before a calendar event.
 - **Then:** send you a message, or write a brief. That is the whole list. No rule can pay, send, delete or run code.
 - Up to 20 rules. Each thing sets a rule off once, and a rule that fires more than 5 times in a day goes quiet until tomorrow.
-- A rule made in Ask waits for your yes, unless you switch "New automations" on under "Do it straight away".
+- A rule you ask for in Ask is made at once, with Undo, unless you switch "Reminders, rules and notes" off under "Do it straight away".
 
 ## Clients
 

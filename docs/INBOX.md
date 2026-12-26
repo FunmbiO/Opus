@@ -41,7 +41,7 @@ Every draft has an **Open in Gmail** button. What is on your screen is saved to 
 - `src/gmailsync.ts` does this with the permissions Opus already has. It can write a draft, never send or delete one, and the model cannot reach it. `npm run safety` checks both.
 
 ## Calendar
-"Put dinner with Sam on Friday at 7" adds the event to your Google Calendar straight away, with Undo. Undo removes only events Opus made (they carry a private marker). Opus never edits or deletes anything else on your calendar.
+"Put dinner with Sam on Friday at 7" adds the event to your Google Calendar straight away, with Undo. You can also tell Opus to move, rename or remove an event it made (they carry a private marker). It never edits or deletes anything else on your calendar.
 
 **One-time step:** the calendar permission is new, so run the sign-in once more on the server and allow calendar access: `cd ~/Opus/agent && npm run auth`, paste the address back as before, put the new `GOOGLE_REFRESH_TOKEN` in `.env`, `npm run protect` if you seal it, then restart. Until you do, Opus falls back to a calendar file and tells you how to fix it.
 

@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+### Tell Opus to change something, and it does
+- **Ask can change almost everything in Opus**, 52 kinds of change instead of 6: hours, what a day pays, budget, goals, bills, how purchases are filed, reminders, rules, memory, calendar events it added, clients, contracts, prices, drafts, alerts, briefs, quiet hours and how it looks. It does it first and says so in a sentence. `docs/ACTIONS.md`.
+- **Days that pay differently.** "Change my pay for today to double time" now works, along with any rate, one amount for the day, or money on top. It counts in your pay period and in the paystub check.
+- **Undo for all of it**, by button or by saying "undo that". It puts back exactly what was there, and refuses if you changed the same thing since.
+- **Changed default:** budget changes and new rules you ask for are now made at once, like reminders were. "Do it straight away" has one switch for each part of Opus.
+- A price or an ending you correct on a subscription is no longer overwritten by an older receipt.
+- Still yours alone: sending email, real money, passwords and bank links. A change asked for in an answer where Opus read an email, a file or the web still waits for your tap, and so does deleting a file.
+- Tests: `test:changes` does and undoes every kind. `npm run eval -- --live --suite=commands` scores the real model on 14 plain commands.
 ### Finish a draft in Gmail
 - **Open in Gmail** on every draft. On an iPhone it opens the Gmail app: a reply in its conversation, a new email filled in. Other email links open the app too. Google does not document these links, so there is a second way under the button. `docs/INBOX.md`.
 - **Opus and Gmail keep the same draft.** Before, changes you made in Opus stayed in Opus until you sent, and changes you made in Gmail never reached it.

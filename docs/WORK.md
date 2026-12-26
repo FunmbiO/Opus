@@ -53,6 +53,8 @@ If the key leaks, make a new one. The old one stops working at once.
 
 For each pay period Opus adds up your **confirmed** hours and multiplies by your rate. Overtime is worked out week by
 week (Monday to Sunday), so a week that straddles two pay periods puts the overtime on the days that went over.
+A day can pay something else: tell Ask "double time today", "Monday paid $300 flat" or "add $20 on top of today"
+(`docs/ACTIONS.md`).
 
 - The pay period comes from your pay schedule (the Payday card above it). The days between the end of the period and
   payday are **assumed to be 6** until a paystub tells Opus the real number, or you set it.

@@ -40,8 +40,8 @@ Make a key under Settings, Connections, then build a Shortcut. Opus shows the st
 2. Get Dictionary Value `reply`, Show Notification. Put it on your Home Screen or say "Hey Siri, Tell Opus".
 3. For the Share Sheet (forward a receipt): Base64 Encode the input and send `{"text": "...", "file": {"name": "receipt.pdf", "data": "<base64>"}}`.
 
-What happens: "remind me to call the dentist Friday at 2" is set straight away (you just said it). A budget move or a calendar
-event goes to Approvals. A receipt is read and summarised. Anything else is noted. Tailscale must be on for the phone to reach Opus.
+What happens: "remind me to call the dentist Friday at 2" is set straight away (you just said it), and so is any other change
+you dictate ("double time today"). `docs/ACTIONS.md` says what waits for a tap. A receipt is read and summarised. Anything else is noted. Tailscale must be on for the phone to reach Opus.
 
 ## Dictation in Ask
 
