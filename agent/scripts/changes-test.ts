@@ -34,7 +34,9 @@ const TZ = "America/Toronto";
 /** Everything Opus stores, except the logs and the record of changes itself. */
 const SKIP = new Set(["activity", "approvals", "sqlite_sequence", "notifications"]);
 const tables = all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").map((t) => t.name).filter((t) => !SKIP.has(t));
-const snapshot = () => JSON.stringify(Object.fromEntries(tables.map((t) => [t, all<Record<string, unknown>>(`SELECT * FROM ${t}`).map((r) => { const { updated_at: _u, ...rest } = r; return rest; })])));
+const snapshot = () => Object.fromEntries(tables.map((t) => [t, all<Record<string, unknown>>(`SELECT * FROM ${t}${t === "alerts" ? " WHERE id NOT LIKE 'budget-%'" : ""}`) // budget alerts are worked out from the rest
+  .map((r) => { const { updated_at: _u, ...rest } = r; return JSON.stringify(rest); }).sort()]));
+const same = (before: ReturnType<typeof snapshot>, why: string) => { const now = snapshot(); for (const t of tables) assert.deepEqual(now[t], before[t], `${why} (${t})`); };
 
 const tool = (name: string, input: unknown, state = { tainted: false }, job = "ask") => executeTool({ job, mailbox, state }, name, input as Record<string, unknown>);
 const change = (kind: string, details: unknown, state?: { tainted: boolean }) => tool("make_change", { kind, details, reason: "You asked" }, state);
@@ -48,10 +50,10 @@ async function both(kind: string, details: unknown, said: RegExp, check: () => v
   check();
   const u = await tool("undo_change", {});
   assert.match(u.output, /^DONE\. Took back/, `${kind}: ${u.output}`);
-  assert.equal(snapshot(), before, `${kind}: undo puts every value back`);
+  same(before, `${kind}: undo puts every value back`);
   assert.match((await change(kind, details)).output, /^DONE/); check();
 }
-const refused = async (kind: string, details: unknown, why: RegExp) => { const b = snapshot(); const r = await change(kind, details); assert.equal(r.isError, true, `${kind} ${JSON.stringify(details)} should be refused, got: ${r.output}`); assert.match(r.output, why); assert.equal(snapshot(), b, `${kind}: a refusal changes nothing`); };
+const refused = async (kind: string, details: unknown, why: RegExp) => { const b = snapshot(); const r = await change(kind, details); assert.equal(r.isError, true, `${kind} ${JSON.stringify(details)} should be refused, got: ${r.output}`); assert.match(r.output, why); same(b, `${kind}: a refusal changes nothing`); };
 
 nf.setPrefs({ ...nf.getPrefs(), tz: TZ });
 const today = work.localDate(new Date(), TZ);
@@ -64,8 +66,8 @@ console.log("Changing Opus from chat");
 {
   work.setWork({ rate: 20, otAfter: 44, otMult: 1.5, lagDays: 0 });
   setPay({ anchor: day(5), everyDays: 14, amount: null });
-  work.addShift({ date: today, from: "00:00", to: "00:01" }); run("DELETE FROM shifts"); // the clock may be early, so the shift itself is written below
-  const put = (d: string, from: string, to: string) => run("INSERT INTO shifts (place, start_at, end_at, status, source, created_at, updated_at) VALUES ('Work', ?, ?, 'confirmed', 'typed', ?, ?)", work.localToIso(d, from, TZ), work.localToIso(d, to, TZ), nowIso(), nowIso());
+  // Written straight to the table, because the clock may say it is too early for a shift that ends at five.
+  const put = (d: string, from: string, to: string) => run("INSERT INTO shifts (start_at, end_at, status, source, created_at) VALUES (?, ?, 'confirmed', 'you', ?)", work.localToIso(d, from, TZ), work.localToIso(d, to, TZ), nowIso());
   put(today, "09:00", "17:00"); put(day(-1), "09:00", "13:00");
   assert.equal(gross(), 240);
 
@@ -122,12 +124,12 @@ console.log("Changing Opus from chat");
   await both("shift_add", { date: day(-1), from: "09:00", to: "17:00" }, /Added a shift .* 09:00 to 17:00\. This pay period is now 8 hours and \$160\.00/, () => assert.equal(shift(day(-1))!.status, "confirmed"));
   await refused("shift_add", { date: day(-1), from: "10:00", to: "12:00" }, /already/i);
   await both("shift_edit", { date: day(-1), to: "18:30" }, /now 09:00 to 18:30/, () => assert.equal(shift(day(-1))!.end_at, work.localToIso(day(-1), "18:30", TZ)));
-  run("INSERT INTO shifts (place, start_at, end_at, status, source, created_at, updated_at) VALUES ('Work', ?, ?, 'pending', 'phone', ?, ?)", work.localToIso(day(-2), "09:00", TZ), work.localToIso(day(-2), "15:00", TZ), nowIso(), nowIso());
+  run("INSERT INTO shifts (start_at, end_at, status, source, created_at) VALUES (?, ?, 'pending', 'phone', ?)", work.localToIso(day(-2), "09:00", TZ), work.localToIso(day(-2), "15:00", TZ), nowIso());
   await both("shift_confirm", { all: true }, /Confirmed/, () => assert.equal(shift(day(-2))!.status, "confirmed"));
   await refused("shift_confirm", { all: true }, /No shifts are waiting/);
   await both("shift_remove", { date: day(-2) }, /Took out your shift/, () => assert.equal(shift(day(-2)), undefined));
   await refused("shift_remove", { date: day(-30) }, /There is no shift on/);
-  run("INSERT INTO shifts (place, start_at, end_at, status, source, created_at, updated_at) VALUES ('Work', ?, NULL, 'open', 'phone', ?, ?)", work.localToIso(day(-3), "09:00", TZ), nowIso(), nowIso());
+  run("INSERT INTO shifts (start_at, end_at, status, source, created_at) VALUES (?, NULL, 'open', 'phone', ?)", work.localToIso(day(-3), "09:00", TZ), nowIso());
   await refused("shift_edit", { date: day(-3), from: "08:00" }, /Say when that shift finished/);
   await both("shift_edit", { date: day(-3), to: "16:00" }, /09:00 to 16:00/, () => assert.equal(shift(day(-3))!.status, "confirmed"));
   await both("work_settings", { rate: 25, otMult: 2 }, /hourly rate is \$25\.00 an hour; overtime pays is 2 times/, () => assert.equal(work.getWork().rate, 25));
@@ -162,8 +164,8 @@ console.log("Changing Opus from chat");
   await both("bill_remove", { bill: "rent" }, /Took Rent off/, () => assert.ok(!buildFinance().fixedItems.some((x) => x.name === "Rent")));
   // the bank
   run("INSERT INTO bank_items (id, institution, access_token, created_at) VALUES ('it', 'Sample Bank', 'x', ?)", nowIso());
-  for (const [id, name, mask, type, sub] of [["chq", "Everyday Chequing", "0377", "depository", "checking"], ["visa", "Gold Visa", "4821", "credit", "credit card"]] as const) run("INSERT INTO bank_accounts (id, item_id, name, mask, type, subtype, tracked) VALUES (?, 'it', ?, ?, ?, ?, 1)", id, name, mask, type, sub);
-  const buy = (id: string, merchant: string, d: string) => run("INSERT INTO transactions (id, account_id, date, name, merchant, amount, category, category_source, pending, created_at, updated_at) VALUES (?, 'visa', ?, ?, ?, 12, 'Shopping', 'auto', 0, ?, ?)", id, d, merchant, merchant, nowIso(), nowIso());
+  for (const [id, name, mask, type, sub] of [["chq", "Everyday Chequing", "0377", "depository", "checking"], ["visa", "Gold Visa", "4821", "credit", "credit card"]] as const) run("INSERT INTO bank_accounts (id, item_id, name, mask, type, subtype, tracked, created_at) VALUES (?, 'it', ?, ?, ?, ?, 1, ?)", id, name, mask, type, sub, nowIso());
+  const buy = (id: string, merchant: string, d: string) => run("INSERT INTO transactions (id, account_id, date, merchant, amount, category, category_source, pending, created_at, updated_at) VALUES (?, 'visa', ?, ?, 12, 'Shopping', 'rule', 0, ?, ?)", id, d, merchant, nowIso(), nowIso());
   buy("t1", "Corner Cafe", day(-2)); buy("t2", "Corner Cafe", day(-1)); buy("t3", "Book Nook", day(-1));
   const cat = (id: string) => get<{ c: string }>("SELECT category AS c FROM transactions WHERE id = ?", id)!.c;
   const { CATEGORY_LIST } = await import("../src/categorize.js");

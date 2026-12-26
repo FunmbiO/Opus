@@ -37,6 +37,7 @@
     "test:notify": "tsx scripts/notify-test.ts",
     "test:money": "tsx scripts/money-test.ts",
     "test:work": "tsx scripts/work-test.ts",
+    "test:changes": "tsx scripts/changes-test.ts",
     "test:actions": "tsx scripts/actions-test.ts",
     "test:memory": "tsx scripts/memory-test.ts",
     "test:proactive": "tsx scripts/proactive-test.ts",

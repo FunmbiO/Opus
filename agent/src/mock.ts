@@ -250,6 +250,15 @@ export function mockLLM(): LLM {
           if (turn === 0) return done([toolUse("remember", { note: "Prefers PDFs for anything sent to clients" })]);
           return done([text("Noted. I'll remember you prefer PDFs for client documents.")], "end_turn");
         }
+        const pay = /double time|time and a half|normal pay/i.exec(msg)?.[0].toLowerCase();
+        if (pay) {
+          if (turn === 0) return done([toolUse("make_change", { kind: "pay_day", details: { date: /yesterday/i.test(msg) ? "yesterday" : "today", multiplier: pay === "double time" ? 2 : pay === "normal pay" ? 1 : 1.5 }, reason: "You asked" })]);
+          return done([text(/DONE/.test(JSON.stringify(req.messages.at(-1)?.content ?? "")) ? `Done. That day now pays ${pay === "normal pay" ? "your usual rate" : pay}.` : "That needs one tap from you, under this message.")], "end_turn");
+        }
+        if (/^(undo|put (it|that) back)/i.test(msg)) {
+          if (turn === 0) return done([toolUse("undo_change", {})]);
+          return done([text("Done. I put it back.")], "end_turn");
+        }
         if (/afford|what if/i.test(msg)) {
           if (turn === 0) return done([toolUse("finance_whatif", { target: 3000, due: "2027-06-01" })]);
           return done([text("I checked it against your budget. See the numbers above in the steps.")], "end_turn");

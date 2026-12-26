@@ -78,11 +78,13 @@ console.log("Rules");
 {
   reset(); run("DELETE FROM approvals");
   const ask = () => executeTool({ job: "ask", mailbox: {} as never, state: { tainted: false } } as never, "make_change", { kind: "automation", details: { name: "Save", trigger: { type: "payday" }, action: { type: "notify", text: "Move $200 to savings" } }, reason: "You asked" });
+  const { setAuto } = await import("../src/autoapply.js"); setAuto({ reminders: false });
   assert.match((await ask()).output, /Waiting in the user's approval queue: New rule: On payday, tell you: “Move \$200 to savings”\./); assert.equal(R.listRules().length, 0);
   const a = get<{ kind: string; payload: string }>("SELECT kind, payload FROM approvals")!;
   const d = await performUndoable(a.kind, a.payload); assert.equal(R.listRules().length, 1);
   assert.equal(await undoAction("automation", d.undo), "Rule removed."); assert.equal(R.listRules().length, 0);
-  ok("Ask proposes the rule, nothing runs until you approve it, and it can be undone");
+  setAuto({ reminders: true }); assert.match((await ask()).output, /^DONE\. Rule on/); assert.equal(R.listRules().length, 1); run("DELETE FROM automations");
+  ok("a rule you ask for is made at once, or waits if you switched that off, and it can be undone");
 }
 
 console.log("\nNotes");
