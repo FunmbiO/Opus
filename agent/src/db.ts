@@ -171,6 +171,38 @@ CREATE TABLE IF NOT EXISTS contracts (
   updated_at TEXT NOT NULL
 );
 
+-- Invoices. The sums are never stored: they are worked out from the lines each time (invoices.ts).
+CREATE TABLE IF NOT EXISTS invoices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  number TEXT NOT NULL UNIQUE,               -- JM-2026-001
+  kind TEXT NOT NULL DEFAULT 'custom',       -- retainer | balance | full | custom
+  inquiry_id INTEGER,                        -- the client, when they are on your list
+  client_name TEXT NOT NULL DEFAULT '',
+  client_email TEXT NOT NULL DEFAULT '',
+  client_address TEXT NOT NULL DEFAULT '',
+  event TEXT NOT NULL DEFAULT '',
+  event_date TEXT,
+  venue TEXT NOT NULL DEFAULT '',
+  items TEXT NOT NULL DEFAULT '[]',          -- JSON: [{label, detail, qty, rate}]
+  discount REAL NOT NULL DEFAULT 0,
+  tax_rate REAL NOT NULL DEFAULT 0,
+  tax_fixed REAL,                            -- the tax inside a total agreed first; null: worked out from the rate
+  credit REAL NOT NULL DEFAULT 0,            -- received before this invoice, like a retainer
+  paid REAL NOT NULL DEFAULT 0,
+  paid_at TEXT,
+  issue_date TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  cover_subject TEXT NOT NULL DEFAULT '',    -- empty: the standard wording
+  cover_body TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft',      -- draft | sent
+  sent_at TEXT,
+  sent_to TEXT,
+  message_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 -- Every charge on a bill or receipt you gave Opus (history). Recurring ones link to a subscription.
 CREATE TABLE IF NOT EXISTS charges (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

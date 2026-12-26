@@ -19,6 +19,10 @@ export interface Settings {
   terms: string;
   coverSubject: string;
   coverBody: string;
+  /** Invoices: how clients pay you, your tax registration number, and how long they get. */
+  howToPay: string;
+  taxNumber: string;
+  dueDays: number;
 }
 
 export const DEFAULT_TERMS = `## 1. Services
@@ -70,6 +74,9 @@ export function defaultSettings(): Settings {
     terms: DEFAULT_TERMS,
     coverSubject: "Your agreement",
     coverBody: DEFAULT_COVER_BODY,
+    howToPay: "",
+    taxNumber: "",
+    dueDays: 14,
   };
   return { ...base, ...mine, business: { ...base.business, ...(mine.business ?? {}) }, packages: mine.packages?.length ? mine.packages : base.packages };
 }
@@ -112,6 +119,9 @@ export function saveSettings(input: Record<string, unknown>): Settings {
     terms: text(input.terms, 20_000, cur.terms),
     coverSubject: text(input.coverSubject, 150, cur.coverSubject),
     coverBody: text(input.coverBody, 4000, cur.coverBody),
+    howToPay: text(input.howToPay, 300, cur.howToPay),
+    taxNumber: text(input.taxNumber, 30, cur.taxNumber),
+    dueDays: Math.round(num(input.dueDays, cur.dueDays, 0, 120)),
   };
   kvSet("jaded-settings", JSON.stringify(next));
   return next;
