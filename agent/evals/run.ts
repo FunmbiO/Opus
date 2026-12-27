@@ -66,6 +66,7 @@ async function furnish() {
   for (const t of ["budget_lines", "goals", "subscriptions", "inquiries", "shifts", "pay_days"]) run(`DELETE FROM ${t}`);
   for (const k of ["work", "brief_prefs", "theme"]) run("DELETE FROM kv WHERE key = ?", k);
   (await import("../src/work.js")).setWork({ rate: 20 });
+  (await import("../src/pay.js")).setPay({ anchor: new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10), everyDays: 14 });
   for (const [name, amount] of [["Dining", 300], ["Groceries", 200]] as const) run("INSERT INTO budget_lines (kind, name, amount, created_at) VALUES ('expense', ?, ?, ?)", name, amount, nowIso());
   run("INSERT INTO goals (name, target, saved, monthly, created_at) VALUES ('Trip', 2000, 0, 0, ?)", nowIso());
   run("INSERT INTO subscriptions (id, name, amount, cycle, monthly_equivalent, status, verdict, source, updated_at) VALUES ('streamly', 'Streamly', 15, 'monthly', 15, 'active', 'keep', 'agent', ?)", nowIso());

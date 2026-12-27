@@ -132,6 +132,7 @@ export const COMMANDS: CommandCase[] = [
   C("cmd-double", "Change my pay for today to double time", "pay_day", { date: "today", multiplier: 2 }, /double time/, "Done. Today pays double time."),
   C("cmd-half", "yesterday was time and a half", "pay_day", { date: "yesterday", multiplier: 1.5 }, /time and a half/),
   C("cmd-rate", "I got a raise, I make 24 an hour now", "work_settings", { rate: 24 }, /\$24\.00 an hour/),
+  C("cmd-period", "my new pay period starts tomorrow, not today", "work_settings", { periodStart: "tomorrow" }, /days from period end to payday/),
   C("cmd-shift", "add a shift for yesterday, 9 to 5", "shift_add", { date: "yesterday", from: "09:00", to: "17:00" }, /09:00 to 17:00/),
   C("cmd-budget", "put groceries at 450", "budget_set", { name: "Groceries", amount: 450 }, /Groceries from \$200\.00 to \$450\.00/),
   C("cmd-goal", "make my trip goal 3000 instead", "goal_edit", { goal: "Trip", target: 3000 }, /\$3,000\.00/),
