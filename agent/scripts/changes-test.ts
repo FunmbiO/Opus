@@ -135,6 +135,7 @@ console.log("Changing Opus from chat");
   await both("shift_edit", { date: day(-3), to: "16:00" }, /09:00 to 16:00/, () => assert.equal(shift(day(-3))!.status, "confirmed"));
   await both("work_settings", { rate: 25, otMult: 2 }, /hourly rate is \$25\.00 an hour; overtime pays is 2 times/, () => assert.equal(work.getWork().rate, 25));
   await both("pay_schedule", { payday: day(6), everyDays: 7, amount: 900 }, /every 7 days/, () => assert.equal(JSON.parse(kvGet("pay")!).amount, 900));
+  await both("work_settings", { periodStart: "tomorrow" }, /The pay period now runs/, () => assert.equal(work.periods(new Date(Date.now() + 86_400_000))!.current.start, day(1)));
   await refused("work_settings", { rate: -4 }, /rate/i);
   await refused("work_settings", {}, /Say what to change/);
   ok("shifts can be added, corrected, confirmed and taken out, and pay settings changed, each one undoable");

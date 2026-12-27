@@ -20,7 +20,7 @@ import { clearPay, getPayConfig, setPay } from "./pay.js";
 import { JOBS, setTier } from "./router.js";
 import { addrOf, forget, learn } from "./senders.js";
 import type { Scope } from "./undo.js";
-import { addShift, checkPayDay, confirmShift, describePayDay, expectedFor, getWork, localDate, periods, rateNow, rejectShift, setPayDay, setWork, type ShiftRow } from "./work.js";
+import { addShift, checkPayDay, confirmShift, describePayDay, expectedFor, getWork, lagFromStart, localDate, periods, rateNow, rejectShift, setPayDay, setWork, type ShiftRow } from "./work.js";
 
 /**
  * Everything in Opus you can change by asking in chat. Each kind has a fixed shape: `read` checks what was asked against
@@ -90,6 +90,8 @@ const span = (a: string, b: string) => (a === b ? niceDay(a) : `${niceDay(a)} to
 const plusDay = (d: string) => new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 const WORK_KEYS: Record<string, string> = { place: "workplace circle", rate: "hourly rate", otAfter: "overtime starts after", otMult: "overtime pays", lagDays: "days from period end to payday", roundMin: "rounding", stubFrom: "paystub sender" };
+/** The dates that come out of it, which is what a person can check. */
+const periodSays = () => { const p = periods()?.current; return p ? ` The pay period now runs ${niceDay(p.start)} to ${niceDay(p.end)}, paid ${niceDay(p.payday)}.` : ""; };
 const workValue = (k: string, v: unknown) => (v === null || v === "" ? "not set" : k === "rate" ? `${usd(Number(v))} an hour` : k === "otAfter" ? `${v} hours a week` : k === "otMult" ? `${v} times your rate` : k === "roundMin" ? `${v} minutes` : String(v));
 
 const hours = {
@@ -158,11 +160,11 @@ const hours = {
     run: (p) => { const was = periodPay(p.day); rejectShift(p.id); log("work", `You took out a shift: ${p.name}`); return `Took out your shift ${p.name}.${paySay(p.day, was)}`; },
   }),
   work_settings: kind<{ set: In; was: In }>({
-    group: "hours", use: "{rate?, otAfter?, otMult?, lagDays?, roundMin?, place?, stubFrom?}: hourly rate from now on, weekly hours before overtime, what overtime pays, days from period end to payday, rounding (0, 5, 6, 10, 15), work circle name, who sends paystubs. null clears one",
-    read: (i) => { const set = something(only(i, Object.keys(WORK_KEYS)), "hourly rate, overtime, rounding"); const cur = getWork() as unknown as In; return { set, was: Object.fromEntries(Object.keys(set).map((k) => [k, cur[k]])) }; },
+    group: "hours", use: "{rate?, otAfter?, otMult?, periodStart?, roundMin?, place?, stubFrom?}: hourly rate from now on, weekly hours before overtime, what overtime pays, the date any one pay period starts (theirs, if they say the dates are off: 'my new period starts tomorrow'), rounding (0, 5, 6, 10, 15), work circle name, who sends paystubs. null clears one",
+    read: (raw) => { const i = has(raw, "periodStart") ? { ...raw, lagDays: plainError(() => lagFromStart(dayOf(raw.periodStart, "day your pay period starts"))) } : raw; const set = something(only(i, Object.keys(WORK_KEYS)), "hourly rate, overtime, when a pay period starts, rounding"); const cur = getWork() as unknown as In; return { set, was: Object.fromEntries(Object.keys(set).map((k) => [k, cur[k]])) }; },
     preview: (p) => `Change your work settings: ${Object.keys(p.set).map((k) => `${WORK_KEYS[k]} from ${workValue(k, p.was[k])} to ${workValue(k, p.set[k])}`).join("; ")}.`,
     touches: () => [kv("work")],
-    run: (p) => { const now = setWork(p.set) as unknown as In; return `Work settings changed: ${Object.keys(p.set).map((k) => `${WORK_KEYS[k]} is ${workValue(k, now[k])}`).join("; ")}.`; },
+    run: (p) => { const now = setWork(p.set) as unknown as In; return `Work settings changed: ${Object.keys(p.set).map((k) => `${WORK_KEYS[k]} is ${workValue(k, now[k])}`).join("; ")}.${has(p.set, "lagDays") ? periodSays() : ""}`; },
   }),
   pay_schedule: kind<{ set: In; clear: boolean }>({
     group: "hours", use: "{payday?, everyDays?: 7 | 14, amount?, clear?: true}: any one payday date, how often, and what one paycheque is (amount null follows the bank deposits)",

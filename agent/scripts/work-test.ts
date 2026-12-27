@@ -174,6 +174,14 @@ function shiftRow(id: number) { return get<{ start_at: string; end_at: string | 
   assert.deepEqual(p.current, { start: "2026-03-07", end: "2026-03-20", payday: "2026-03-26" });
   assert.deepEqual(p.previous, { start: "2026-02-21", end: "2026-03-06", payday: "2026-03-12" });
 
+  // Said the way a person says it: the day it starts. Any period's first day gives the same answer.
+  for (const [start, lag] of [["2026-03-08", 5], ["2026-03-22", 5], ["2026-02-22", 5], ["2026-03-07", 6], ["2026-03-13", 0], ["2026-03-14", 13]] as const) assert.equal(w.lagFromStart(start), lag, start);
+  w.setWork({ periodStart: "2026-03-08" }); assert.deepEqual(w.periods(now, TZ)!.current, { start: "2026-03-08", end: "2026-03-21", payday: "2026-03-26" });
+  // The day before it starts still belongs to the period that is ending.
+  assert.deepEqual(w.periods(new Date(at("2026-03-07", "12:00")), TZ)!.current, { start: "2026-02-22", end: "2026-03-07", payday: "2026-03-12" });
+  for (const wrong of ["soon", "2026-02-30", null]) assert.throws(() => w.setWork({ periodStart: wrong }), /Pick the day/);
+  w.setWork({ lagDays: 6 });
+
   assert.equal(w.expectedFor(p.current, TZ).gross, null, "no rate yet, no money figure");
   w.setWork({ rate: 20 });
   for (const d of ["2026-03-09", "2026-03-10", "2026-03-11", "2026-03-12", "2026-03-13"]) shift(at(d, "08:00"), at(d, "18:00"));

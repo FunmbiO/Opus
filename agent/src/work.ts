@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { all, get, kvGet, kvSet, logActivity, nowIso, run } from "./db.js";
-import { addDays, getPayConfig, paydaysBetween } from "./pay.js";
+import { addDays, daysBetween, getPayConfig, paydaysBetween } from "./pay.js";
 import { getPrefs, raise } from "./notifications.js";
 
 /**
@@ -54,6 +54,14 @@ function normaliseWork(r: Partial<WorkConfig>): WorkConfig {
     stubFrom: typeof r.stubFrom === "string" ? r.stubFrom.replace(/[^A-Za-z0-9@._+-]/g, "").slice(0, 80) : "",
   };
 }
+/** "My pay period starts Sunday": the day a period starts, turned into the days between a period's end and its payday. */
+export function lagFromStart(start: unknown): number {
+  const pc = getPayConfig();
+  if (!pc) return bad("Say when you get paid first, then when your pay period starts.");
+  if (typeof start !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(start) || Number.isNaN(Date.parse(start)) || addDays(start, 0) !== start) return bad("Pick the day a pay period starts.");
+  const end = addDays(start, -1);
+  return daysBetween(end, paydaysBetween(pc, end, addDays(end, pc.everyDays))[0]!);
+}
 export function setWork(b: Record<string, unknown>): WorkConfig {
   const cur = getWork();
   const next: Partial<WorkConfig> = { ...cur };
@@ -71,6 +79,7 @@ export function setWork(b: Record<string, unknown>): WorkConfig {
     if (b.lagDays === null || b.lagDays === "") next.lagDays = null;
     else { const n = Number(b.lagDays); if (!Number.isInteger(n) || n < 0 || n > 30) bad("Days between the end of a pay period and payday, from 0 to 30."); next.lagDays = n; }
   }
+  if ("periodStart" in b) next.lagDays = lagFromStart(b.periodStart);
   if ("roundMin" in b) { const n = Number(b.roundMin); if (![0, 5, 6, 10, 15].includes(n)) bad("Rounding is 0, 5, 6, 10 or 15 minutes."); next.roundMin = n as WorkConfig["roundMin"]; }
   if ("stubFrom" in b) { if (typeof b.stubFrom !== "string") bad("Give an email address or a part of one, or leave it empty."); next.stubFrom = b.stubFrom as string; }
   const out = normaliseWork(next);
