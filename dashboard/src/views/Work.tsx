@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { State, StubVerdict, Work, WorkShift } from "../types";
 import { money } from "../format";
 
@@ -76,6 +76,10 @@ export function WorkCard({ s, a }: { s: State; a: WorkActions }) {
           <div className="mstat"><span>Payday</span><b>{short(cur.period.payday)}</b><small>{e.pendingHours > 0 ? `${hm(e.pendingHours)} still to confirm` : `${e.shifts} shift${e.shifts === 1 ? "" : "s"} counted`}</small></div>
         </div>
       ) : <p className="soft">Set your payday above and Opus will work out each pay period.</p>}
+
+      {cur && w.lagSource === "assumed" && !settings && (
+        <p className="soft workguess">These dates are a guess until a paystub shows them. <button className="textbtn" onClick={() => setSettings(true)}>Set when it starts</button></p>
+      )}
 
       {(w.days?.length ?? 0) > 0 && (
         <ul className="paydays" aria-label="Days that pay differently">
@@ -184,12 +188,14 @@ function WorkSettings({ w, a, demo }: { w: Work; a: WorkActions; demo: boolean }
   const [rate, setRate] = useState(w.rate !== null && w.rateSource === "you" ? String(w.rate) : "");
   const [ot, setOt] = useState(w.otAfter === null ? "" : String(w.otAfter));
   const [mult, setMult] = useState(String(w.otMult));
-  const [lag, setLag] = useState(w.lagSource === "you" ? String(w.lagDays) : "");
+  const began = w.current?.period.start ?? "";
+  const [start, setStart] = useState(began);
+  useEffect(() => setStart(began), [began]);
   const [round, setRound] = useState(String(w.roundMin));
   const [from, setFrom] = useState(w.stubFrom);
   const [pw, setPw] = useState("");
   const [d, setD] = useState(""); const [f, setF] = useState(""); const [t, setT] = useState("");
-  const save = () => void a.saveSettings({ place, rate: rate.trim() === "" ? null : Number(rate), otAfter: ot.trim() === "" ? null : Number(ot), otMult: Number(mult), lagDays: lag.trim() === "" ? null : Number(lag), roundMin: Number(round), stubFrom: from });
+  const save = () => void a.saveSettings({ place, rate: rate.trim() === "" ? null : Number(rate), otAfter: ot.trim() === "" ? null : Number(ot), otMult: Number(mult), ...(start && start !== began ? { periodStart: start } : {}), roundMin: Number(round), stubFrom: from });
   return (
     <div className="worksettings">
       <h3 className="sect">Your work</h3>
@@ -198,7 +204,7 @@ function WorkSettings({ w, a, demo }: { w: Work; a: WorkActions; demo: boolean }
         <label>Hourly rate before tax{w.rateSource === "paystub" && !rate ? " (using your paystub's)" : ""}<input inputMode="decimal" placeholder={w.rate !== null ? String(w.rate) : "22.50"} value={rate} onChange={(e) => setRate(e.target.value)} /></label>
         <label>Overtime after (hours a week)<input inputMode="decimal" placeholder="none" value={ot} onChange={(e) => setOt(e.target.value)} /></label>
         <label>Overtime pays<input inputMode="decimal" value={mult} onChange={(e) => setMult(e.target.value)} /></label>
-        <label>Days from period end to payday{w.lagSource === "paystub" ? " (learned from a paystub)" : w.lagSource === "assumed" ? " (assumed until a paystub says)" : ""}<input inputMode="numeric" placeholder={String(w.lagDays)} value={lag} onChange={(e) => setLag(e.target.value)} /></label>
+        {began && <label>A pay period starts on{w.lagSource === "paystub" ? " (learned from a paystub)" : w.lagSource === "assumed" ? " (a guess, so check it)" : ""}<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>}
         <label>Round each shift to<select value={round} onChange={(e) => setRound(e.target.value)}><option value="0">the minute</option><option value="5">5 minutes</option><option value="6">6 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option></select></label>
         <label>Paystub emails come from (optional)<input placeholder="part of the sender, like payroll" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <button className="btn primary" disabled={a.busy === "worksave"} onClick={save}>Save</button>

@@ -157,6 +157,15 @@ try {
   await open("budget", "Pay"); await page.locator(".paydays li", { hasText: "double time" }).waitFor(); await shot("pay-day");
   await page.locator(".paydays button", { hasText: "Back to normal" }).click(); await page.waitForTimeout(500);
   await page.reload(); await page.locator(".view").first().waitFor(); await open("budget", "Pay"); await page.locator("#work").waitFor(); assert.equal(await page.locator(".paydays li").count(), 0);
+  // The pay period: a guess says so, and is put right by the day it starts.
+  await page.locator(".workguess").waitFor(); await shot("pay-guess");
+  await page.locator(".workguess button").click(); await page.locator(".worksettings input[type=date]").first().fill(ymd(now + DAY));
+  await page.locator(".worksettings button", { hasText: /^Save$/ }).first().click(); await page.waitForTimeout(500);
+  assert.equal(await page.locator(".workguess").count(), 0, "it is not a guess any more");
+  await page.reload(); await page.locator(".view").first().waitFor(); await open("budget", "Pay"); await page.locator("#work").waitFor();
+  const ends = new Intl.DateTimeFormat("en-CA", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(`${ymd(now)}T12:00:00Z`));
+  assert.ok((await page.locator("#work .mstat").first().innerText()).includes(`to ${ends}`), `starting tomorrow means today, ${ends}, is the last day`);
+  ok("Pay: a guessed pay period says so, and starting tomorrow puts today in the period that is ending");
   await open("ask"); await tell("Switch to light mode");
   await page.waitForTimeout(300); assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
   await page.locator(".msg.assistant").last().locator(".made.change button", { hasText: "Undo" }).click(); await page.waitForTimeout(500);
