@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+### Your pay period starts when you say it does
+- **Fixed:** Opus guessed that a pay period ends 6 days before payday, and showed the dates as if it knew. It now says when they are a guess, with a button to fix them.
+- Say "my pay period starts tomorrow" in Ask, or pick the day under Money, Pay, Settings. No counting days back from payday.
 ### Invoices, made in chat
 - **"Invoice Dana for the retainer"** or **"Invoice Sam $400 for the car shoot"** makes a finished PDF in the Jaded Media branding and shows it under the answer. Change it, mark it paid or undo it the same way.
 - A retainer or balance takes its lines and prices from the client's contract. The two always add up to the contract's total.

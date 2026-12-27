@@ -57,7 +57,9 @@ A day can pay something else: tell Ask "double time today", "Monday paid $300 fl
 (`docs/ACTIONS.md`).
 
 - The pay period comes from your pay schedule (the Payday card above it). The days between the end of the period and
-  payday are **assumed to be 6** until a paystub tells Opus the real number, or you set it.
+  payday are **assumed to be 6** until a paystub tells Opus the real number. The Pay page says so while it is a guess. If the
+  dates are off, tell Ask ("my pay period starts Sunday") or pick the day under Settings there. Your hours stay as they are;
+  they are only counted in the right period.
 - "After tax" is an **estimate**: your usual take-home share, learned from your last paystubs. It is only shown once a
   paystub has been read.
 
